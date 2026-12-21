@@ -54,6 +54,7 @@ public class FeatureService {
     private final ExpansionRepository expansionRepository;
     private final CardCostTagService cardCostTagService;
     private final FeatureModifierService featureModifierService;
+    private final FeatureActionService featureActionService;
     private final ContentAccessService contentAccessService;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditLogger auditLogger;
@@ -663,6 +664,13 @@ public class FeatureService {
                             .deletedAt(modifier.getDeletedAt())
                             .build())
                     .collect(Collectors.toList()));
+        }
+
+        // Expand actions if requested. Unlike costTags/modifiers, there is no always-included
+        // ID list here -- actions belong exclusively to this feature, not shared rows a client
+        // could look up on their own.
+        if (ExpandUtil.shouldExpand(expand, "actions")) {
+            builder.actions(featureActionService.resolveActions(feature.getId()));
         }
 
         return builder.build();

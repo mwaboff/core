@@ -6,6 +6,7 @@ import com.aboff.core.model.dto.dh.request.FeatureInput;
 import com.aboff.core.model.dto.dh.request.FeatureModifierInput;
 import com.aboff.core.model.dto.dh.request.UpdateFeatureRequest;
 import com.aboff.core.model.dto.dh.response.CardCostTagResponse;
+import com.aboff.core.model.dto.dh.response.FeatureActionResponse;
 import com.aboff.core.model.dto.dh.response.FeatureResponse;
 import com.aboff.core.model.dto.response.PagedResponse;
 import com.aboff.core.model.entity.User;
@@ -64,6 +65,9 @@ class FeatureServiceTest {
 
     @Mock
     private FeatureModifierService featureModifierService;
+
+    @Mock
+    private FeatureActionService featureActionService;
 
     @Mock
     private ContentAccessService contentAccessService;
@@ -1271,6 +1275,50 @@ class FeatureServiceTest {
         assertThat(result.getModifiers().get(0).getTarget()).isEqualTo(ModifierTarget.EVASION);
         assertThat(result.getModifiers().get(0).getOperation()).isEqualTo(ModifierOperation.ADD);
         assertThat(result.getModifiers().get(0).getValue()).isEqualTo(-1);
+    }
+
+    @Test
+    void getFeatureById_WithExpandActions_ExpandsActions() {
+        // Arrange
+        Feature feature = Feature.builder()
+                .id(1L)
+                .name("Rally")
+                .description("Spend a Rally Die")
+                .featureType(FeatureType.CLASS)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        FeatureActionResponse actionResponse = FeatureActionResponse.builder().id(9L).displayOrder(0).build();
+
+        when(featureRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(feature));
+        when(featureActionService.resolveActions(1L)).thenReturn(List.of(actionResponse));
+
+        // Act
+        FeatureResponse result = featureService.getFeatureById(1L, "actions");
+
+        // Assert
+        assertThat(result.getActions()).containsExactly(actionResponse);
+        verify(featureActionService).resolveActions(1L);
+    }
+
+    @Test
+    void getFeatureById_WithoutExpandActions_LeavesActionsNull() {
+        // Arrange
+        Feature feature = Feature.builder()
+                .id(1L)
+                .name("Rally")
+                .featureType(FeatureType.CLASS)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        when(featureRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(feature));
+
+        // Act
+        FeatureResponse result = featureService.getFeatureById(1L, null);
+
+        // Assert
+        assertThat(result.getActions()).isNull();
+        verify(featureActionService, never()).resolveActions(anyLong());
     }
 
     @Test
