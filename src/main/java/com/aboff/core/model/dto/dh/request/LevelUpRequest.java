@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * DTO representing a level-up request for a character sheet.
  * <p>
- * Contains the two advancement choices, optional domain card operations,
+ * Contains the advancement choices, optional domain card operations,
  * and tier transition data required to level up a character.
  * </p>
  */
@@ -26,16 +26,16 @@ public class LevelUpRequest {
     /**
      * The advancements applied during this level-up.
      * <p>
-     * The list must contain the two player-chosen advancements and may additionally include
-     * any number of {@link com.aboff.core.model.enums.AdvancementType#FEATURE_DOMAIN_CARD}
-     * entries granted by subclass features (e.g. foundation features with a
-     * {@code BONUS_DOMAIN_CARD_SELECTIONS} modifier). The "exactly 2 player advancements"
-     * invariant is enforced in {@code LevelUpService.validateLevelUpRequest}, counting only
-     * non-{@code FEATURE_DOMAIN_CARD} entries.
+     * The player-chosen entries must fill exactly two slots: one entry for an advancement that
+     * costs both slots ({@code BOOST_PROFICIENCY}, {@code MULTICLASS}), otherwise two entries.
+     * The list may additionally include any number of
+     * {@link com.aboff.core.model.enums.AdvancementType#FEATURE_DOMAIN_CARD} entries granted by
+     * subclass features, which fill no slot. The slot total is enforced in
+     * {@code LevelUpService.validateLevelUpRequest}. Subclass upgrades are applied in list order.
      * </p>
      */
     @NotNull(message = "Advancements are required")
-    @Size(min = 2, message = "At least 2 advancements are required")
+    @Size(min = 1, message = "At least 1 advancement is required")
     @Valid
     private List<AdvancementChoice> advancements;
 
@@ -62,7 +62,7 @@ public class LevelUpRequest {
     private Long unequipDomainCardId;
 
     /**
-     * Optional list of domain card trades.
+     * Optional domain card trade. At most one is allowed per level-up.
      */
     @Valid
     private List<DomainCardTradeRequest> trades;

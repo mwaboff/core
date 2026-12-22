@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * DTO representing a single advancement choice during level-up.
  * <p>
- * Each level-up requires exactly two advancement choices. The fields required
+ * The choices in a level-up must fill exactly two slots. The fields required
  * depend on the advancement type chosen.
  * </p>
  */
@@ -35,7 +35,7 @@ public class AdvancementChoice {
     private List<Trait> traits;
 
     /**
-     * The experience IDs to boost (required for BOOST_EXPERIENCES, exactly 2).
+     * The experience IDs to boost (required for BOOST_EXPERIENCES, exactly 2 different ones).
      */
     private List<Long> experienceIds;
 
@@ -45,7 +45,7 @@ public class AdvancementChoice {
     private Long domainCardId;
 
     /**
-     * Whether to equip the gained domain card (used with GAIN_DOMAIN_CARD).
+     * Whether to equip the gained domain card (used with GAIN_DOMAIN_CARD and FEATURE_DOMAIN_CARD).
      */
     @Builder.Default
     private Boolean equipDomainCard = false;
@@ -54,6 +54,12 @@ public class AdvancementChoice {
      * The subclass card ID (required for UPGRADE_SUBCLASS and MULTICLASS).
      */
     private Long subclassCardId;
+
+    /**
+     * The domain to gain from the new class (required for MULTICLASS). Must be one of that
+     * class's domains the character cannot already access.
+     */
+    private Long multiclassDomainId;
 
     /**
      * Whether to automatically include the newly created tier transition experience
