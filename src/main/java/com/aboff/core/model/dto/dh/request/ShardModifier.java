@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.annotation.JsonNaming;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -39,4 +40,14 @@ public class ShardModifier {
 
     @Valid
     private ShardModifierCondition condition;
+
+    /**
+     * Mirrors the table's CHECK constraint, so a dry run rejects what the write would.
+     *
+     * @return false if both halves of the pair are set
+     */
+    @AssertTrue(message = "modifier.value and modifier.value_expression are mutually exclusive")
+    public boolean isValueExclusive() {
+        return value == null || valueExpression == null;
+    }
 }

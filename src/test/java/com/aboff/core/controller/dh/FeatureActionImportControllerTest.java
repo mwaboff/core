@@ -8,6 +8,8 @@ import com.aboff.core.repository.UserRepository;
 import com.aboff.core.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -270,6 +272,55 @@ class FeatureActionImportControllerTest {
                 .andExpect(jsonPath("$.cardsMatched").value(0))
                 .andExpect(jsonPath("$.cardsFailed").value(1))
                 .andExpect(jsonPath("$.failures[0].cardName").value("Example Test Card"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "false"})
+    void importShard_PayloadViolatingTableConstraints_IsBadRequest(String dryRun) throws Exception {
+        String body = """
+                {
+                  "batch_id": "TEST-03",
+                  "cards": [
+                    {
+                      "name": "Example Test Card",
+                      "card_type": "DOMAIN",
+                      "features": [
+                        {
+                          "description": "Example feature description.",
+                          "actions": [
+                            {
+                              "display_order": 0,
+                              "action_type": "ACTIVE",
+                              "uses_max": 1,
+                              "uses_max_expression": "example",
+                              "synergy_gate": { "domain": "ARCANA" },
+                              "steps": [
+                                {
+                                  "display_order": 0,
+                                  "step_type": "NARRATIVE",
+                                  "renders_chip": false,
+                                  "range": "OUT_OF_RANGE"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """;
+        String action = "cards[0].features[0].actions[0].";
+
+        mockMvc.perform(post("/api/dh/feature-actions/import")
+                        .param("dryRun", dryRun)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .cookie(new Cookie("AUTH_TOKEN", adminToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['" + action + "usesMaxExclusive']").exists())
+                .andExpect(jsonPath("$.fieldErrors['" + action + "synergyGate.minCount']").exists())
+                .andExpect(jsonPath("$.fieldErrors['" + action + "steps[0].rangeAllowed']").exists());
     }
 
     // ==================== HELPER METHODS ====================

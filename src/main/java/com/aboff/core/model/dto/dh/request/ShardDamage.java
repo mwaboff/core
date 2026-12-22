@@ -5,6 +5,7 @@ import com.aboff.core.model.enums.DiceType;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.annotation.JsonNaming;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -37,4 +38,24 @@ public class ShardDamage {
     private String modifierExpression;
 
     private DamageType damageType;
+
+    /**
+     * Mirrors the table's CHECK constraint, so a dry run rejects what the write would.
+     *
+     * @return false if both halves of the pair are set
+     */
+    @AssertTrue(message = "damage.dice_count and damage.dice_count_expression are mutually exclusive")
+    public boolean isDiceCountExclusive() {
+        return diceCount == null || diceCountExpression == null;
+    }
+
+    /**
+     * Mirrors the table's CHECK constraint, so a dry run rejects what the write would.
+     *
+     * @return false if both halves of the pair are set
+     */
+    @AssertTrue(message = "damage.modifier and damage.modifier_expression are mutually exclusive")
+    public boolean isModifierExclusive() {
+        return modifier == null || modifierExpression == null;
+    }
 }
