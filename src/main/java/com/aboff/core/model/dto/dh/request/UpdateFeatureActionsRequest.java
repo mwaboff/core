@@ -24,5 +24,5 @@ public class UpdateFeatureActionsRequest {
      */
     @NotNull(message = "actions is required")
     @Valid
-    private List<FeatureActionInput> actions;
+    private List<@NotNull(message = "must not be null") FeatureActionInput> actions;
 }

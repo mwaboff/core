@@ -305,6 +305,21 @@ class FeatureActionControllerIntegrationTest {
         }
     }
 
+    @Test
+    void update_NullOrBlankWhereAValueIsNeeded_IsNamedToo() throws Exception {
+        String blankText = """
+                {"actionType": "PASSIVE", "steps": [
+                  {"stepType": "NARRATIVE", "rendersChip": false, "text": " "}, null]}
+                """;
+
+        putActions(adminToken, featureId, body("null", blankText))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['actions[0]']").value("must not be null"))
+                .andExpect(jsonPath("$.fieldErrors['actions[1].steps[0].text']")
+                        .value("text is required on a NARRATIVE step"))
+                .andExpect(jsonPath("$.fieldErrors['actions[1].steps[1]']").value("must not be null"));
+    }
+
     // ==================== helpers ====================
 
     private ResultActions getActions(String token, Long id) throws Exception {
