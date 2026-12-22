@@ -3,6 +3,7 @@ package com.aboff.core.controller.dh;
 import com.aboff.core.model.dto.dh.request.AdvancementChoice;
 import com.aboff.core.model.dto.dh.request.CompanionExperienceGrant;
 import com.aboff.core.model.dto.dh.request.CompanionTrainingChoice;
+import com.aboff.core.model.dto.dh.request.DomainCardTradeRequest;
 import com.aboff.core.model.dto.dh.request.LevelUpRequest;
 import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.User;
@@ -97,6 +98,9 @@ class LevelUpControllerIntegrationTest {
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
 
     private User player1;
     private User player2;
@@ -238,6 +242,457 @@ class LevelUpControllerIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void levelUpThenUndo_MulticlassWithCardFromItsDomain_RoundTripsThroughRealDatabase() throws Exception {
+        setLevelByHand(5);
+        Domain sage = saveDomain("Sage");
+        SubclassCard warden = saveFoundation("Warden", saveClass("Druid"), testDomain, sage);
+        DomainCard sageCard = saveDomainCard("Sage Card", sage, 3);
+        LevelUpRequest request = multiclassRequest(warden, sage);
+        request.setNewDomainCardId(sageCard.getId());
+
+        postLevelUp(request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.characterSheet.level").value(6));
+        flushAndClear();
+
+        getOptions()
+                .andExpect(jsonPath("$.domainCardLevelCap").value(7))
+                .andExpect(jsonPath("$.gainDomainCardLevelCap").value(7))
+                .andExpect(jsonPath("$.gainDomainCardLevelCaps[0]").value(7))
+                .andExpect(jsonPath("$.gainDomainCardLevelCaps[1]").value(4))
+                .andExpect(jsonPath("$.domainAccess.length()").value(2))
+                .andExpect(jsonPath("$.domainAccess[?(@.domainId == " + sage.getId() + ")].maxLevel").value(4))
+                .andExpect(jsonPath("$.availableAdvancements[?(@.type == 'MULTICLASS')].remaining").value(0))
+                .andExpect(jsonPath("$.availableAdvancements[?(@.type == 'MULTICLASS')].unavailableReason")
+                        .value("You have already multiclassed"));
+        assertThat(characterSheetDomainCardRepository.findByCharacterSheetId(testSheet.getId())).hasSize(1);
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk()).andExpect(jsonPath("$.level").value(5));
+        flushAndClear();
+
+        assertThat(characterSheetDomainCardRepository.findByCharacterSheetId(testSheet.getId())).isEmpty();
+        getOptions()
+                .andExpect(jsonPath("$.accessibleDomainIds.length()").value(1))
+                .andExpect(jsonPath("$.availableAdvancements[?(@.type == 'MULTICLASS')].remaining").value(1));
+    }
+
+    // ==================== SHEETS EDITED BY HAND ====================
+
+    @Test
+    void levelUp_AfterTheLevelWasLoweredByHand_OnlyCountsLevelsTheCharacterStillHas() throws Exception {
+        setLevelByHand(5);
+        Domain sage = saveDomain("Sage");
+        SubclassCard warden = saveFoundation("Warden", saveClass("Druid"), testDomain, sage);
+        postLevelUp(multiclassRequest(warden, sage)).andExpect(status().isOk());
+        flushAndClear();
+
+        removeSubclassCardByHand(warden);
+        setLevelByHand(5);
+        expectMulticlassRemaining(1);
+        postLevelUp(multiclassRequest(warden, sage)).andExpect(status().isOk());
+        flushAndClear();
+        expectMulticlassRemaining(0);
+
+        undoLastLevelUp().andExpect(status().isOk()).andExpect(jsonPath("$.level").value(5));
+        flushAndClear();
+        expectMulticlassRemaining(1);
+
+        // The first, replaced level-up to 6 must not come back, neither as history nor for undo.
+        setLevelByHand(6);
+        expectMulticlassRemaining(1);
+        undoLastLevelUp().andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void undoLevelUp_AfterTheLevelWasLoweredByHand_UndoesTheCurrentLevel() throws Exception {
+        setLevelByHand(2);
+        postLevelUp(basicRequest()).andExpect(status().isOk());
+        flushAndClear();
+        postLevelUp(requestOf(AdvancementType.BOOST_EVASION, AdvancementType.GAIN_HP)).andExpect(status().isOk());
+        flushAndClear();
+        setLevelByHand(3);
+
+        undoLastLevelUp().andExpect(status().isOk())
+                .andExpect(jsonPath("$.level").value(2))
+                .andExpect(jsonPath("$.stressMax").value(6))
+                .andExpect(jsonPath("$.evasion").value(11)); // the level 4 boost is not touched
+    }
+
+    @Test
+    void getLevelUpOptions_AfterSwappingTheMulticlassSubclassByHand_KeepsTheMulticlassLimits() throws Exception {
+        setLevelByHand(5);
+        Domain sage = saveDomain("Sage");
+        Domain bone = saveDomain("Bone");
+        Class druid = saveClass("Druid");
+        SubclassCard warden = saveFoundation("Warden", druid, sage, bone);
+        SubclassCard renewal = saveFoundation("Renewal", druid, sage, bone);
+        postLevelUp(multiclassRequest(warden, sage)).andExpect(status().isOk());
+        flushAndClear();
+
+        removeSubclassCardByHand(warden);
+        CharacterSheet sheet = characterSheetRepository.findById(testSheet.getId()).orElseThrow();
+        sheet.getSubclassCards().add(subclassCardRepository.findById(renewal.getId()).orElseThrow());
+        flushAndClear();
+
+        getOptions()
+                .andExpect(jsonPath("$.domainAccess.length()").value(2))
+                .andExpect(jsonPath("$.domainAccess[?(@.domainId == " + sage.getId() + ")].maxLevel").value(4))
+                .andExpect(jsonPath("$.domainAccess[?(@.domainId == " + testDomain.getId() + ")].maxLevel").value(7));
+    }
+
+    @Test
+    void levelLoweredByHand_WithTheMulticlassCardKept_KeepsTheMulticlassLimits() throws Exception {
+        setLevelByHand(5);
+        Domain sage = saveDomain("Sage");
+        SubclassCard warden = saveFoundation("Warden", saveClass("Druid"), testDomain, sage, saveDomain("Bone"));
+        postLevelUp(multiclassRequest(warden, sage)).andExpect(status().isOk());
+        flushAndClear();
+
+        setLevelByHand(5);
+        expectOnlyMulticlassDomain(sage, 3);
+
+        postLevelUp(basicRequest()).andExpect(status().isOk());
+        flushAndClear();
+        expectOnlyMulticlassDomain(sage, 4);
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        expectOnlyMulticlassDomain(sage, 3);
+
+        removeSubclassCardByHand(warden);
+        expectMulticlassRemaining(1);
+    }
+
+    @Test
+    void sheetRebuiltByHandAsTheMulticlassClass_TreatsThatClassAsOriginal() throws Exception {
+        SubclassCard wizardFoundation = testSheet.getSubclassCards().iterator().next();
+        setLevelByHand(5);
+        Domain sage = saveDomain("Sage");
+        SubclassCard warden = saveFoundation("Warden", saveClass("Druid"), sage, saveDomain("Bone"));
+        postLevelUp(multiclassRequest(warden, sage)).andExpect(status().isOk());
+        flushAndClear();
+        removeSubclassCardByHand(wizardFoundation);
+        setLevelByHand(1);
+
+        getOptions()
+                .andExpect(jsonPath("$.domainAccess.length()").value(2))
+                .andExpect(jsonPath("$.domainAccess[0].maxLevel").value(2))
+                .andExpect(jsonPath("$.domainAccess[1].maxLevel").value(2));
+        setLevelByHand(4);
+        expectMulticlassRemaining(1);
+
+        // Multiclassing from here makes only the new class a multiclass.
+        LevelUpRequest request = multiclassRequest(wizardFoundation, testDomain);
+        request.setNewExperienceDescription("Started over");
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        expectMulticlassRemaining(0);
+        getOptions()
+                .andExpect(jsonPath("$.domainAccess.length()").value(3))
+                .andExpect(jsonPath("$.domainAccess[?(@.domainId == " + sage.getId() + ")].maxLevel").value(6))
+                .andExpect(jsonPath("$.domainAccess[?(@.domainId == " + testDomain.getId() + ")].maxLevel").value(3));
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        assertThat(heldSubclassCardIds()).containsExactly(warden.getId());
+
+        // Undoing the old multiclass entry must not take away the only class.
+        setLevelByHand(6);
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        assertThat(heldSubclassCardIds()).containsExactly(warden.getId());
+    }
+
+    @Test
+    void undoLevelUp_AfterSwappingTheMulticlassSubclassByHand_RemovesTheWholeClass() throws Exception {
+        setLevelByHand(5);
+        Domain sage = saveDomain("Sage");
+        Class druid = saveClass("Druid");
+        SubclassCard warden = saveFoundation("Warden", druid, sage);
+        SubclassCard renewal = saveFoundation("Renewal", druid, sage);
+        postLevelUp(multiclassRequest(warden, sage)).andExpect(status().isOk());
+        flushAndClear();
+        removeSubclassCardByHand(warden);
+        characterSheetRepository.findById(testSheet.getId()).orElseThrow()
+                .getSubclassCards().add(subclassCardRepository.findById(renewal.getId()).orElseThrow());
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+
+        getOptions().andExpect(jsonPath("$.accessibleDomainIds.length()").value(1));
+        expectMulticlassRemaining(1);
+    }
+
+    @Test
+    void undoLevelUp_WhenTheTradedCardWasAddedBackByHand_LeavesItAsItIs() throws Exception {
+        List<DomainCard> owned = equipFiveCards();
+        DomainCard tradedOut = owned.getFirst();
+        LevelUpRequest request = basicRequest();
+        request.setTrades(List.of(DomainCardTradeRequest.builder()
+                .tradeOutCardIds(List.of(tradedOut.getId()))
+                .tradeInCardIds(List.of(saveDomainCard("Traded In").getId())).build()));
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        characterSheetDomainCardRepository.save(CharacterSheetDomainCard.builder()
+                .characterSheet(characterSheetRepository.getReferenceById(testSheet.getId()))
+                .domainCard(tradedOut).equipped(false).build());
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+
+        assertThat(characterSheetDomainCardRepository.findByCharacterSheetId(testSheet.getId()).stream()
+                .map(card -> card.getDomainCard().getId()).toList())
+                .containsExactlyInAnyOrderElementsOf(owned.stream().map(DomainCard::getId).toList());
+        assertThat(equippedCardIds()).hasSize(4).doesNotContain(tradedOut.getId());
+    }
+
+    @Test
+    void undoLevelUp_WhenTheFreedSlotWasFilledByHand_KeepsTheUnequippedCardInTheVault() throws Exception {
+        List<DomainCard> owned = equipFiveCards();
+        DomainCard gained = saveDomainCard("Gained");
+        LevelUpRequest request = basicRequest();
+        request.setNewDomainCardId(gained.getId());
+        request.setEquipNewDomainCard(true);
+        request.setUnequipDomainCardId(owned.getFirst().getId());
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        assertThat(equippedCardIds()).hasSize(5).contains(gained.getId()).doesNotContain(owned.getFirst().getId());
+
+        DomainCard addedByHand = replaceCardByHand(gained);
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        assertThat(equippedCardIds()).hasSize(5).contains(addedByHand.getId()).doesNotContain(owned.getFirst().getId());
+        assertThat(characterSheetDomainCardRepository.findByCharacterSheetIdAndDomainCardId(
+                testSheet.getId(), owned.getFirst().getId())).isPresent();
+    }
+
+    @Test
+    void undoLevelUp_WhenTheTradedSlotWasFilledByHand_ReturnsTheTradedCardToTheVault() throws Exception {
+        List<DomainCard> owned = equipFiveCards();
+        DomainCard tradedIn = saveDomainCard("Traded In");
+        LevelUpRequest request = basicRequest();
+        request.setTrades(List.of(DomainCardTradeRequest.builder()
+                .tradeOutCardIds(List.of(owned.getFirst().getId()))
+                .tradeInCardIds(List.of(tradedIn.getId()))
+                .equipTradedInCardIds(List.of(tradedIn.getId())).build()));
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+
+        DomainCard addedByHand = replaceCardByHand(tradedIn);
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        assertThat(equippedCardIds()).hasSize(5).contains(addedByHand.getId()).doesNotContain(owned.getFirst().getId());
+        assertThat(characterSheetDomainCardRepository.findByCharacterSheetIdAndDomainCardId(
+                testSheet.getId(), owned.getFirst().getId())).isPresent();
+    }
+
+    @Test
+    void levelUp_NullExperienceId_Returns400() throws Exception {
+        setLevelByHand(2);
+        LevelUpRequest request = requestOf(AdvancementType.BOOST_EXPERIENCES, AdvancementType.GAIN_HP);
+        request.getAdvancements().getFirst().setExperienceIds(java.util.Arrays.asList(null, 5L));
+
+        postLevelUp(request).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void levelUp_NullTradeCardIds_Return400() throws Exception {
+        DomainCard owned = equipFiveCards().getFirst();
+        List<Long> nullId = java.util.Collections.singletonList(null);
+        for (DomainCardTradeRequest trade : java.util.Arrays.asList(
+                DomainCardTradeRequest.builder().tradeOutCardIds(List.of(owned.getId())).tradeInCardIds(nullId).build(),
+                DomainCardTradeRequest.builder().tradeOutCardIds(nullId).tradeInCardIds(List.of(owned.getId())).build(),
+                null)) {
+            LevelUpRequest request = basicRequest();
+            request.setTrades(java.util.Collections.singletonList(trade));
+            postLevelUp(request).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void levelUpThenUndo_EquippedFeatureCard_UsesTheRoomMadeByATrade() throws Exception {
+        List<DomainCard> owned = equipFiveCards();
+        DomainCard tradedIn = saveDomainCard("Traded In");
+        DomainCard featureCard = saveDomainCard("Feature Card");
+        LevelUpRequest request = featureCardRequest(featureCard);
+        request.setTrades(List.of(DomainCardTradeRequest.builder()
+                .tradeOutCardIds(List.of(owned.getFirst().getId()))
+                .tradeInCardIds(List.of(tradedIn.getId())).build()));
+
+        postLevelUp(request).andExpect(status().isOk());
+
+        assertThat(characterAdvancementLogRepository.findByCharacterSheetId(testSheet.getId()).getFirst()
+                .getAdvancementData()).contains("\"domainCardId\":" + featureCard.getId() + ",\"equipped\":true");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(equippedCardIds()).hasSize(5).contains(featureCard.getId())
+                .doesNotContain(tradedIn.getId(), owned.getFirst().getId());
+
+        entityManager.clear();
+        mockMvc.perform(delete("/api/dh/character-sheets/{id}/level-up", testSheet.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", player1Token)))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(equippedCardIds())
+                .containsExactlyInAnyOrderElementsOf(owned.stream().map(DomainCard::getId).toList());
+        assertThat(characterSheetDomainCardRepository.findByCharacterSheetId(testSheet.getId())).hasSize(5);
+    }
+
+    @Test
+    void levelUp_EquippedFeatureCardBeyondFiveActiveCards_Returns400() throws Exception {
+        equipFiveCards();
+
+        postLevelUp(featureCardRequest(saveDomainCard("Feature Card"))).andExpect(status().isBadRequest());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions postLevelUp(LevelUpRequest request) throws Exception {
+        return mockMvc.perform(post("/api/dh/character-sheets/{id}/level-up", testSheet.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request))
+                .cookie(new Cookie("AUTH_TOKEN", player1Token)));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions undoLastLevelUp() throws Exception {
+        return mockMvc.perform(delete("/api/dh/character-sheets/{id}/level-up", testSheet.getId())
+                .cookie(new Cookie("AUTH_TOKEN", player1Token)));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions getOptions() throws Exception {
+        return mockMvc.perform(get("/api/dh/character-sheets/{id}/level-up-options", testSheet.getId())
+                .cookie(new Cookie("AUTH_TOKEN", player1Token))).andExpect(status().isOk());
+    }
+
+    private void expectMulticlassRemaining(int remaining) throws Exception {
+        getOptions().andExpect(jsonPath("$.availableAdvancements[?(@.type == 'MULTICLASS')].remaining").value(remaining));
+        flushAndClear();
+    }
+
+    /** Expects the original domain plus one multiclass domain, and no further multiclass. */
+    private void expectOnlyMulticlassDomain(Domain domain, int maxLevel) throws Exception {
+        getOptions()
+                .andExpect(jsonPath("$.domainAccess.length()").value(2))
+                .andExpect(jsonPath("$.domainAccess[?(@.domainId == " + domain.getId() + ")].maxLevel").value(maxLevel));
+        flushAndClear();
+        expectMulticlassRemaining(0);
+    }
+
+    /** Writes pending changes and detaches everything, so the next request loads its data afresh. */
+    private void flushAndClear() {
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private void setLevelByHand(int level) {
+        characterSheetRepository.findById(testSheet.getId()).orElseThrow().setLevel(level);
+        flushAndClear();
+    }
+
+    private void removeSubclassCardByHand(SubclassCard card) {
+        characterSheetRepository.findById(testSheet.getId()).orElseThrow()
+                .getSubclassCards().removeIf(held -> held.getId().equals(card.getId()));
+        flushAndClear();
+    }
+
+    private List<Long> heldSubclassCardIds() {
+        return characterSheetRepository.findById(testSheet.getId()).orElseThrow()
+                .getSubclassCards().stream().map(SubclassCard::getId).toList();
+    }
+
+    /** Swaps an owned card for a new equipped one, as a sheet edit would. */
+    private DomainCard replaceCardByHand(DomainCard owned) {
+        characterSheetDomainCardRepository.delete(characterSheetDomainCardRepository
+                .findByCharacterSheetIdAndDomainCardId(testSheet.getId(), owned.getId()).orElseThrow());
+        DomainCard added = saveDomainCard("Added By Hand");
+        characterSheetDomainCardRepository.save(CharacterSheetDomainCard.builder()
+                .characterSheet(characterSheetRepository.getReferenceById(testSheet.getId()))
+                .domainCard(added).equipped(true).build());
+        flushAndClear();
+        return added;
+    }
+
+    private Domain saveDomain(String name) {
+        return domainRepository.save(Domain.builder().name(name).expansion(testExpansion).isOfficial(true).build());
+    }
+
+    private Class saveClass(String name) {
+        return classRepository.save(Class.builder().name(name).expansion(testExpansion)
+                .startingEvasion(10).startingHitPoints(6).isOfficial(true).build());
+    }
+
+    private SubclassCard saveFoundation(String name, Class associatedClass, Domain... domains) {
+        SubclassPath path = subclassPathRepository.save(SubclassPath.builder()
+                .name(name).associatedClass(associatedClass).expansion(testExpansion)
+                .associatedDomains(Set.of(domains)).build());
+        return subclassCardRepository.save(SubclassCard.builder()
+                .name(name + " Foundation").level(SubclassLevel.FOUNDATION)
+                .subclassPath(path).expansion(testExpansion).isOfficial(true).build());
+    }
+
+    private LevelUpRequest multiclassRequest(SubclassCard foundation, Domain domain) {
+        return LevelUpRequest.builder()
+                .advancements(List.of(AdvancementChoice.builder().type(AdvancementType.MULTICLASS)
+                        .subclassCardId(foundation.getId()).multiclassDomainId(domain.getId()).build()))
+                .build();
+    }
+
+    private LevelUpRequest basicRequest() {
+        return requestOf(AdvancementType.GAIN_HP, AdvancementType.GAIN_STRESS);
+    }
+
+    private LevelUpRequest requestOf(AdvancementType first, AdvancementType second) {
+        return LevelUpRequest.builder()
+                .advancements(List.of(
+                        AdvancementChoice.builder().type(first).build(),
+                        AdvancementChoice.builder().type(second).build()))
+                .build();
+    }
+
+    private LevelUpRequest featureCardRequest(DomainCard featureCard) {
+        return LevelUpRequest.builder()
+                .advancements(List.of(
+                        AdvancementChoice.builder().type(AdvancementType.GAIN_HP).build(),
+                        AdvancementChoice.builder().type(AdvancementType.GAIN_STRESS).build(),
+                        AdvancementChoice.builder().type(AdvancementType.FEATURE_DOMAIN_CARD)
+                                .domainCardId(featureCard.getId()).equipDomainCard(true).build()))
+                .build();
+    }
+
+    private DomainCard saveDomainCard(String name) {
+        return saveDomainCard(name, testDomain, 1);
+    }
+
+    private DomainCard saveDomainCard(String name, Domain domain, int level) {
+        return domainCardRepository.save(DomainCard.builder()
+                .name(name).associatedDomain(domain).level(level).recallCost(0)
+                .type(DomainCardType.SPELL).expansion(testExpansion).isOfficial(true).build());
+    }
+
+    /** Moves the sheet to level 2 with five equipped cards, detached so requests load it afresh. */
+    private List<DomainCard> equipFiveCards() {
+        testSheet.setLevel(2);
+        testSheet = characterSheetRepository.save(testSheet);
+        List<DomainCard> cards = java.util.stream.IntStream.rangeClosed(1, 5)
+                .mapToObj(i -> saveDomainCard("Owned " + i)).toList();
+        cards.forEach(card -> characterSheetDomainCardRepository.save(CharacterSheetDomainCard.builder()
+                .characterSheet(testSheet).domainCard(card).equipped(true).build()));
+        entityManager.flush();
+        entityManager.clear();
+        return cards;
+    }
+
+    private List<Long> equippedCardIds() {
+        return characterSheetDomainCardRepository.findByCharacterSheetId(testSheet.getId()).stream()
+                .filter(CharacterSheetDomainCard::getEquipped)
+                .map(card -> card.getDomainCard().getId()).toList();
+    }
+
     // ==================== UNDO LEVEL-UP TESTS ====================
 
     @Test
@@ -327,6 +782,53 @@ class LevelUpControllerIntegrationTest {
         // in-memory collection.
         assertThat(companionTrainingRepository.findById(trainingId)).isEmpty();
         assertThat(experienceRepository.findById(experienceId)).isEmpty();
+    }
+
+    /**
+     * The INTELLIGENT training needs one of the companion's Experiences as its target, and the
+     * options response is the only place the level-up page can read them from. The target chosen
+     * here is therefore taken from that response rather than from the database.
+     */
+    @Test
+    void levelUpThenUndo_IntelligentTraining_TargetsAnExperienceListedInTheOptions() throws Exception {
+        Companion companion = createCompanion("Rufus", testSheet);
+        grantCompanionFeature(testSheet);
+        Long trackerId = saveCompanionExperience(companion, "Loyal tracker").getId();
+        Long swimmerId = saveCompanionExperience(companion, "Strong swimmer").getId();
+        setLevelByHand(2);
+
+        String options = getOptions()
+                .andExpect(jsonPath("$.companionTraining.length()").value(1))
+                .andExpect(jsonPath("$.companionTraining[0].currentStats.experiences.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        flushAndClear();
+        List<Integer> listedIds = com.jayway.jsonpath.JsonPath.read(options,
+                "$.companionTraining[0].currentStats.experiences[?(@.description == 'Loyal tracker' && @.modifier == 2)].id");
+        assertThat(listedIds).containsExactly(trackerId.intValue());
+
+        LevelUpRequest request = basicRequest();
+        request.setCompanionTrainings(List.of(CompanionTrainingChoice.builder()
+                .companionId(companion.getId()).option(CompanionTrainingOption.INTELLIGENT)
+                .targetExperienceId(listedIds.getFirst().longValue()).build()));
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+
+        assertThat(experienceRepository.findById(trackerId).orElseThrow().getModifier()).isEqualTo(3);
+        assertThat(experienceRepository.findById(swimmerId).orElseThrow().getModifier()).isEqualTo(2);
+        assertThat(companionRepository.findById(companion.getId()).orElseThrow().getTrainings())
+                .singleElement()
+                .satisfies(training -> {
+                    assertThat(training.getOption()).isEqualTo(CompanionTrainingOption.INTELLIGENT);
+                    assertThat(training.getTargetExperience().getId()).isEqualTo(trackerId);
+                });
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk()).andExpect(jsonPath("$.level").value(2));
+        flushAndClear();
+
+        assertThat(experienceRepository.findById(trackerId).orElseThrow().getModifier()).isEqualTo(2);
+        assertThat(experienceRepository.findById(swimmerId).orElseThrow().getModifier()).isEqualTo(2);
+        assertThat(companionRepository.findById(companion.getId()).orElseThrow().getTrainings()).isEmpty();
     }
 
     /**
@@ -581,5 +1083,10 @@ class LevelUpControllerIntegrationTest {
                 .advancesOnLevelUp(true)
                 .build();
         return companionRepository.save(companion);
+    }
+
+    private Experience saveCompanionExperience(Companion companion, String description) {
+        return experienceRepository.save(Experience.builder()
+                .companion(companion).createdBy(player1).description(description).modifier(2).build());
     }
 }

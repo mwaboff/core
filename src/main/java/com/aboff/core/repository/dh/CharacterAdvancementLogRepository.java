@@ -5,7 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Repository for CharacterAdvancementLog entity operations.
@@ -18,21 +17,16 @@ import java.util.Optional;
 public interface CharacterAdvancementLogRepository extends JpaRepository<CharacterAdvancementLog, Long> {
 
     /**
-     * Finds all advancement logs for a character sheet in a specific tier.
+     * Finds the logs of every level-up that brought a character to a given level.
+     * <p>
+     * There can be more than one if the level was lowered by hand and then gained again.
+     * </p>
      *
      * @param characterSheetId the character sheet ID
-     * @param tier the tier to filter by
-     * @return list of advancement logs in the specified tier
+     * @param toLevel the level reached
+     * @return matching logs, newest first
      */
-    List<CharacterAdvancementLog> findByCharacterSheetIdAndTier(Long characterSheetId, Integer tier);
-
-    /**
-     * Finds the most recent advancement log for a character sheet.
-     *
-     * @param characterSheetId the character sheet ID
-     * @return optional containing the most recent log entry
-     */
-    Optional<CharacterAdvancementLog> findTopByCharacterSheetIdOrderByToLevelDesc(Long characterSheetId);
+    List<CharacterAdvancementLog> findByCharacterSheetIdAndToLevelOrderByIdDesc(Long characterSheetId, Integer toLevel);
 
     /**
      * Finds all advancement logs for a character sheet.

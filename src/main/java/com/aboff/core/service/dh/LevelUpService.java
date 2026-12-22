@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Service for managing character level-up operations in the Daggerheart TTRPG system.
@@ -101,11 +102,16 @@ public class LevelUpService {
         int nextTier = getTierForLevel(nextLevel);
         boolean isTierTransition = nextTier > currentTier;
 
-        List<CharacterAdvancementLog> tierLogs = characterAdvancementLogRepository
-                .findByCharacterSheetIdAndTier(characterSheetId, nextTier);
-        Map<AdvancementType, Integer> usageMap = buildUsageMap(tierLogs);
+        List<CharacterAdvancementLog> logs =
+                characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(characterSheetId);
+        AdvancementHistory history = AdvancementHistory.from(logs, currentLevel, objectMapper);
+        List<DomainAccess.Multiclass> multiclasses = multiclassesOf(logs, sheet);
+        AdvancementSlots slots = new AdvancementSlots(history, nextTier, !multiclasses.isEmpty());
 
-        List<AvailableAdvancement> availableAdvancements = buildAvailableAdvancements(sheet, nextTier, usageMap);
+        List<AvailableAdvancement> availableAdvancements = buildAvailableAdvancements(sheet, nextTier, slots);
+        SortedMap<Long, Integer> maxCardLevelByDomainId =
+                DomainAccess.of(sheet.getSubclassCards(), multiclasses, nextLevel).maxLevelByDomainId();
+        List<Integer> extraCardCaps = openExtraCardCaps(history, slots, nextLevel);
 
         long equippedCount = characterSheetDomainCardRepository.countEquippedByCharacterSheetId(characterSheetId);
 
@@ -131,8 +137,13 @@ public class LevelUpService {
                 .nextTier(nextTier)
                 .isTierTransition(isTierTransition)
                 .availableAdvancements(availableAdvancements)
-                .domainCardLevelCap(getDomainCardLevelCap(nextTier))
-                .accessibleDomainIds(getAccessibleDomainIds(sheet))
+                .domainCardLevelCap(nextLevel)
+                .gainDomainCardLevelCap(extraCardCaps.isEmpty() ? null : extraCardCaps.getFirst())
+                .gainDomainCardLevelCaps(extraCardCaps)
+                .accessibleDomainIds(maxCardLevelByDomainId.keySet())
+                .domainAccess(maxCardLevelByDomainId.entrySet().stream()
+                        .map(entry -> new DomainAccessResponse(entry.getKey(), entry.getValue()))
+                        .toList())
                 .equippedDomainCardCount(equippedCount)
                 .maxEquippedDomainCards(MAX_EQUIPPED_DOMAIN_CARDS)
                 .companionTraining(companionTraining)
@@ -169,9 +180,11 @@ public class LevelUpService {
         int nextTier = getTierForLevel(nextLevel);
         boolean isTierTransition = nextTier > currentTier;
 
-        List<CharacterAdvancementLog> tierLogs = characterAdvancementLogRepository
-                .findByCharacterSheetIdAndTier(characterSheetId, nextTier);
-        Map<AdvancementType, Integer> usageMap = buildUsageMap(tierLogs);
+        List<CharacterAdvancementLog> logs =
+                characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(characterSheetId);
+        AdvancementHistory history = AdvancementHistory.from(logs, currentLevel, objectMapper);
+        List<DomainAccess.Multiclass> multiclasses = multiclassesOf(logs, sheet);
+        AdvancementSlots slots = new AdvancementSlots(history, nextTier, !multiclasses.isEmpty());
 
         // Snapshot eligible companions BEFORE any mutation -- this single snapshot is what gives
         // a companion created or restored later in this same call no Training pick and no
@@ -179,7 +192,7 @@ public class LevelUpService {
         List<Companion> eligibleCompanions = getEligibleCompanions(sheet);
 
         // Validate request
-        validateLevelUpRequest(request, sheet, nextTier, usageMap, isTierTransition, nextLevel, eligibleCompanions);
+        validateLevelUpRequest(request, sheet, nextTier, history, slots, multiclasses, isTierTransition, nextLevel, eligibleCompanions);
 
         List<String> appliedChanges = new ArrayList<>();
         Map<String, Object> advancementDataMap = new LinkedHashMap<>();
@@ -213,7 +226,7 @@ public class LevelUpService {
             }
         }
 
-        // Step 2 - Apply 2 Advancements
+        // Step 2 - Apply advancements in list order
         Long newTierExpId = tierAchievements.containsKey("experienceCreatedId") ?
                 toLong(tierAchievements.get("experienceCreatedId")) : null;
         List<Map<String, Object>> advancementsList = new ArrayList<>();
@@ -269,10 +282,13 @@ public class LevelUpService {
             CharacterSheetDomainCard toUnequip = characterSheetDomainCardRepository
                     .findByCharacterSheetIdAndDomainCardId(characterSheetId, request.getUnequipDomainCardId())
                     .orElseThrow(() -> new EntityNotFoundException("Domain card association not found for unequip"));
-            toUnequip.setEquipped(false);
-            characterSheetDomainCardRepository.save(toUnequip);
-            advancementDataMap.put("unequipDomainCardId", request.getUnequipDomainCardId());
-            appliedChanges.add("Unequipped domain card ID " + request.getUnequipDomainCardId());
+            // Logged only when the card really was equipped, because undo re-equips the logged card.
+            if (Boolean.TRUE.equals(toUnequip.getEquipped())) {
+                toUnequip.setEquipped(false);
+                characterSheetDomainCardRepository.save(toUnequip);
+                advancementDataMap.put("unequipDomainCardId", request.getUnequipDomainCardId());
+                appliedChanges.add("Unequipped domain card ID " + request.getUnequipDomainCardId());
+            }
         }
 
         // Process Trades
@@ -285,7 +301,8 @@ public class LevelUpService {
         sheet.setLevel(nextLevel);
         appliedChanges.add("Level up to " + nextLevel);
 
-        // Validate equipped count
+        // Validate equipped count once every card has been added, unequipped or traded, so that
+        // room made anywhere in the request counts. Throwing rolls the whole level-up back.
         long equippedCount = characterSheetDomainCardRepository.countEquippedByCharacterSheetId(characterSheetId);
         if (equippedCount > MAX_EQUIPPED_DOMAIN_CARDS) {
             throw new IllegalStateException("Equipped domain card count (" + equippedCount + ") exceeds maximum of " + MAX_EQUIPPED_DOMAIN_CARDS);
@@ -326,13 +343,13 @@ public class LevelUpService {
     }
 
     /**
-     * Undoes the most recent level-up for a character sheet.
+     * Undoes the level-up that brought a character to its current level.
      *
      * @param characterSheetId the character sheet ID
      * @param auth the authentication object containing the current user
      * @return CharacterSheetResponse with the character restored to their previous level
      * @throws EntityNotFoundException if the character sheet is not found
-     * @throws IllegalStateException if no advancement history exists or level mismatch
+     * @throws IllegalStateException if no level-up to the current level is recorded
      */
     @Transactional
     @SuppressWarnings("unchecked")
@@ -342,14 +359,14 @@ public class LevelUpService {
 
         characterSheetService.validateAccess(sheet, auth, "undo level-up");
 
-        CharacterAdvancementLog logEntry = characterAdvancementLogRepository
-                .findTopByCharacterSheetIdOrderByToLevelDesc(characterSheetId)
-                .orElseThrow(() -> new IllegalStateException("No level-up history found"));
-
-        if (!sheet.getLevel().equals(logEntry.getToLevel())) {
-            throw new IllegalStateException("Character level (" + sheet.getLevel() +
-                    ") does not match advancement log's toLevel (" + logEntry.getToLevel() + ")");
+        // The newest log for the current level describes how the character got here. Any older ones
+        // were replaced after the level was lowered by hand.
+        List<CharacterAdvancementLog> currentLevelLogs = characterAdvancementLogRepository
+                .findByCharacterSheetIdAndToLevelOrderByIdDesc(characterSheetId, sheet.getLevel());
+        if (currentLevelLogs.isEmpty()) {
+            throw new IllegalStateException("No level-up history found for level " + sheet.getLevel());
         }
+        CharacterAdvancementLog logEntry = currentLevelLogs.getFirst();
 
         Map<String, Object> data;
         try {
@@ -367,6 +384,9 @@ public class LevelUpService {
             sheet.setMajorDamageThreshold(toInt(prevThresholds.get("major")));
             sheet.setSevereDamageThreshold(toInt(prevThresholds.get("severe")));
         }
+
+        // Cards to equip again once everything else is reversed, as far as there is room
+        List<Long> cardIdsToEquip = new ArrayList<>();
 
         // Reverse trades
         List<Map<String, Object>> tradesData = (List<Map<String, Object>>) data.get("trades");
@@ -390,14 +410,22 @@ public class LevelUpService {
                             outEquipped.stream().map(Number::longValue).collect(Collectors.toSet()) :
                             Set.of();
                     for (Number outId : outIds) {
+                        boolean alreadyHeld = sheet.getCharacterSheetDomainCards().stream()
+                                .anyMatch(csdc -> csdc.getDomainCard().getId().equals(outId.longValue()));
+                        if (alreadyHeld) {
+                            continue; // The player added it back by hand; leave it as they put it.
+                        }
                         DomainCard card = domainCardRepository.findById(outId.longValue())
                                 .orElseThrow(() -> new EntityNotFoundException("DomainCard not found for undo trade"));
                         CharacterSheetDomainCard csdc = CharacterSheetDomainCard.builder()
                                 .characterSheet(sheet)
                                 .domainCard(card)
-                                .equipped(outEquippedSet.contains(outId.longValue()))
+                                .equipped(false)
                                 .build();
                         sheet.getCharacterSheetDomainCards().add(csdc);
+                        if (outEquippedSet.contains(outId.longValue())) {
+                            cardIdsToEquip.add(outId.longValue());
+                        }
                     }
                 }
             }
@@ -411,14 +439,9 @@ public class LevelUpService {
                     .removeIf(csdc -> csdc.getDomainCard().getId().equals(domainCardId));
         }
 
-        // Re-equip unequipped card via collection (entity is managed, no explicit save needed)
-        Object unequipId = data.get("unequipDomainCardId");
-        if (unequipId != null) {
-            Long unequipDomainCardId = toLong(unequipId);
-            sheet.getCharacterSheetDomainCards().stream()
-                    .filter(csdc -> csdc.getDomainCard().getId().equals(unequipDomainCardId))
-                    .findFirst()
-                    .ifPresent(csdc -> csdc.setEquipped(true));
+        Long unequippedCardId = toLong(data.get("unequipDomainCardId"));
+        if (unequippedCardId != null) {
+            cardIdsToEquip.add(unequippedCardId);
         }
 
         // Reverse advancements
@@ -429,6 +452,8 @@ public class LevelUpService {
                 reverseAdvancement(sheet, adv, previousValues);
             }
         }
+
+        equipWhileRoom(sheet, cardIdsToEquip);
 
         // Reverse tier achievements
         Map<String, Object> tierAchievements = (Map<String, Object>) data.get("tierAchievements");
@@ -441,7 +466,7 @@ public class LevelUpService {
         reverseCompanionChanges(sheet, data, previousValues);
 
         CharacterSheet savedSheet = characterSheetRepository.save(sheet);
-        characterAdvancementLogRepository.delete(logEntry);
+        characterAdvancementLogRepository.deleteAll(logsToDeleteOnUndo(currentLevelLogs, savedSheet));
 
         AuditContext undoCtx = AuditContext.forUser(auth).withCharacterSheetId(characterSheetId).build();
         auditLogger.log(AuditAction.CHARACTER_LEVEL_UNDONE, undoCtx,
@@ -466,36 +491,113 @@ public class LevelUpService {
     }
 
     /**
-     * Returns the maximum domain card level for a given tier, or null if uncapped.
-     *
-     * @param tier the tier
-     * @return the domain card level cap, or null for tier 4
+     * Lists the multiclasses a character has: one per class gained that way and still held.
      */
-    private Integer getDomainCardLevelCap(int tier) {
-        return switch (tier) {
-            case 2 -> 4;
-            case 3 -> 7;
-            default -> null;
-        };
+    private List<DomainAccess.Multiclass> multiclassesOf(List<CharacterAdvancementLog> logs, CharacterSheet sheet) {
+        return latestMulticlassByClassId(logs, sheet).entrySet().stream()
+                .map(entry -> new DomainAccess.Multiclass(entry.getKey(), entry.getValue().multiclassDomainId()))
+                .toList();
     }
 
     /**
-     * Collects all domain IDs accessible to a character through their subclass paths.
-     *
-     * @param sheet the character sheet
-     * @return set of accessible domain IDs
+     * Finds the latest multiclass entry of each class the character still holds a card of.
+     * <p>
+     * Unlike slot counting, this reads logs for every level: lowering the level by hand does not
+     * turn a class gained by multiclassing into an original one.
+     * </p>
      */
-    private Set<Long> getAccessibleDomainIds(CharacterSheet sheet) {
-        Set<Long> domainIds = new HashSet<>();
-        for (SubclassCard sc : sheet.getSubclassCards()) {
-            SubclassPath path = sc.getSubclassPath();
-            if (path != null && path.getAssociatedDomains() != null) {
-                for (Domain domain : path.getAssociatedDomains()) {
-                    domainIds.add(domain.getId());
-                }
+    private Map<Long, AdvancementHistory.Pick> latestMulticlassByClassId(List<CharacterAdvancementLog> logs,
+                                                                         CharacterSheet sheet) {
+        List<AdvancementHistory.Pick> picks = AdvancementHistory.fromAll(logs, objectMapper)
+                .ofType(AdvancementType.MULTICLASS).stream()
+                .sorted(Comparator.comparing(AdvancementHistory.Pick::logId, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .toList();
+        Map<Long, Long> classIdByCardId = classIdsByCardId(
+                picks.stream().map(AdvancementHistory.Pick::subclassCardId).toList(), sheet);
+        Set<Long> heldClassIds = sheet.getSubclassCards().stream()
+                .map(DomainAccess::classIdOf)
+                .collect(Collectors.toSet());
+
+        Map<Long, AdvancementHistory.Pick> latestByClassId = new LinkedHashMap<>();
+        for (AdvancementHistory.Pick pick : picks) {
+            Long classId = classIdByCardId.get(pick.subclassCardId());
+            if (classId != null && heldClassIds.contains(classId)) {
+                latestByClassId.remove(classId); // Keeps the map ordered by each class's latest entry.
+                latestByClassId.put(classId, pick);
             }
         }
-        return domainIds;
+        // A character always has an original class. If every held class has an entry, the sheet was
+        // rebuilt by hand, and the class with the oldest entry is the one it was rebuilt around.
+        if (!latestByClassId.isEmpty() && latestByClassId.keySet().containsAll(heldClassIds)) {
+            latestByClassId.remove(latestByClassId.keySet().iterator().next());
+        }
+        return latestByClassId;
+    }
+
+    /**
+     * Finds the class of each given subclass card, including cards the sheet no longer holds because
+     * they were swapped by hand for another subclass of the same class.
+     */
+    private Map<Long, Long> classIdsByCardId(List<Long> cardIds, CharacterSheet sheet) {
+        Map<Long, Long> classIdByCardId = new HashMap<>();
+        sheet.getSubclassCards().forEach(card -> classIdByCardId.put(card.getId(), DomainAccess.classIdOf(card)));
+        List<Long> cardIdsNotHeld = cardIds.stream()
+                .filter(cardId -> cardId != null && !classIdByCardId.containsKey(cardId))
+                .toList();
+        if (!cardIdsNotHeld.isEmpty()) {
+            subclassCardRepository.findAllById(cardIdsNotHeld)
+                    .forEach(card -> classIdByCardId.put(card.getId(), DomainAccess.classIdOf(card)));
+        }
+        return classIdByCardId;
+    }
+
+    /**
+     * Picks the logs to delete once a level-up is undone: its own, and the older ones it replaced so
+     * that they cannot count again. A replaced log stays if it is the record of a multiclass the
+     * character still has.
+     *
+     * @param currentLevelLogs logs for the undone level, newest first
+     * @param sheet the character sheet after the undo
+     * @return the logs to delete
+     */
+    private List<CharacterAdvancementLog> logsToDeleteOnUndo(List<CharacterAdvancementLog> currentLevelLogs,
+                                                             CharacterSheet sheet) {
+        if (currentLevelLogs.size() == 1) {
+            return currentLevelLogs;
+        }
+        CharacterAdvancementLog undone = currentLevelLogs.getFirst();
+        List<CharacterAdvancementLog> otherLogs = characterAdvancementLogRepository
+                .findByCharacterSheetIdOrderByToLevelAscIdAsc(sheet.getId()).stream()
+                .filter(logEntry -> !logEntry.getId().equals(undone.getId()))
+                .toList();
+        Set<Long> multiclassLogIds = latestMulticlassByClassId(otherLogs, sheet).values().stream()
+                .map(AdvancementHistory.Pick::logId)
+                .collect(Collectors.toSet());
+        return currentLevelLogs.stream()
+                .filter(logEntry -> logEntry == undone || !multiclassLogIds.contains(logEntry.getId()))
+                .toList();
+    }
+
+    /**
+     * Lists the level caps of the extra-domain-card slots still open to a character, highest first.
+     * <p>
+     * A past card that no longer exists is treated as level 1, which uses up the most restrictive
+     * slot and so never takes a better one away from the player.
+     * </p>
+     */
+    private List<Integer> openExtraCardCaps(AdvancementHistory history, AdvancementSlots slots, int nextLevel) {
+        List<Long> pastCardIds = history.ofType(AdvancementType.GAIN_DOMAIN_CARD).stream()
+                .map(AdvancementHistory.Pick::domainCardId)
+                .toList();
+        Map<Long, Integer> levelByCardId = new HashMap<>();
+        if (!pastCardIds.isEmpty()) {
+            domainCardRepository.findAllById(pastCardIds.stream().filter(Objects::nonNull).toList())
+                    .forEach(card -> levelByCardId.put(card.getId(), card.getLevel()));
+        }
+        List<Integer> pastCardLevels = pastCardIds.stream()
+                .map(cardId -> levelByCardId.getOrDefault(cardId, 1))
+                .toList();
+        return slots.openExtraCardCaps(pastCardLevels, nextLevel);
     }
 
     /**
@@ -571,77 +673,16 @@ public class LevelUpService {
     }
 
     /**
-     * Returns the maximum number of times an advancement type can be used per tier.
-     *
-     * @param type the advancement type
-     * @return the per-tier usage limit
-     */
-    private int getAdvancementLimitPerTier(AdvancementType type) {
-        return switch (type) {
-            case BOOST_TRAITS -> 3;
-            case GAIN_HP -> 2;
-            case GAIN_STRESS -> 2;
-            case BOOST_EXPERIENCES -> 1;
-            case GAIN_DOMAIN_CARD -> 1;
-            case BOOST_EVASION -> 1;
-            case UPGRADE_SUBCLASS -> 1;
-            case BOOST_PROFICIENCY -> 2;
-            case MULTICLASS -> 2;
-            case UPGRADE_COMBO_DIE -> 1;
-            // Feature-granted cards have no per-tier cap — quantity is gated by the subclass
-            // feature's modifier, not by level-up usage limits. Value is unused because
-            // FEATURE_DOMAIN_CARD is never counted in usage maps, but Integer.MAX_VALUE makes
-            // the "unlimited" intent explicit if anyone does consult it.
-            case FEATURE_DOMAIN_CARD -> Integer.MAX_VALUE;
-        };
-    }
-
-    /**
-     * Builds a map of advancement type usage counts from advancement log entries.
-     *
-     * @param tierLogs the advancement logs for the tier
-     * @return map of advancement type to usage count
-     */
-    @SuppressWarnings("unchecked")
-    private Map<AdvancementType, Integer> buildUsageMap(List<CharacterAdvancementLog> tierLogs) {
-        Map<AdvancementType, Integer> usageMap = new EnumMap<>(AdvancementType.class);
-        for (AdvancementType type : AdvancementType.values()) {
-            usageMap.put(type, 0);
-        }
-
-        for (CharacterAdvancementLog logEntry : tierLogs) {
-            try {
-                Map<String, Object> data = objectMapper.readValue(logEntry.getAdvancementData(), Map.class);
-                List<Map<String, Object>> advancements = (List<Map<String, Object>>) data.get("advancements");
-                if (advancements != null) {
-                    for (Map<String, Object> adv : advancements) {
-                        String typeStr = (String) adv.get("type");
-                        AdvancementType type = AdvancementType.valueOf(typeStr);
-                        usageMap.merge(type, 1, Integer::sum);
-                    }
-                }
-            } catch (JsonProcessingException e) {
-                log.warn("Failed to parse advancement data for log {}: {}", logEntry.getId(), e.getMessage());
-            }
-        }
-
-        return usageMap;
-    }
-
-    /**
-     * Builds the list of available advancements for a given character, tier and usage.
+     * Builds the list of advancements offered to a character, including those with no picks left.
      *
      * @param sheet the character sheet the advancements are offered to
      * @param nextTier the target tier
-     * @param usageMap the current tier usage counts
+     * @param slots the character's open advancement slots
      * @return list of available advancements
      */
     private List<AvailableAdvancement> buildAvailableAdvancements(CharacterSheet sheet, int nextTier,
-                                                                  Map<AdvancementType, Integer> usageMap) {
+                                                                  AdvancementSlots slots) {
         List<AvailableAdvancement> available = new ArrayList<>();
-
-        int upgradeUsed = usageMap.getOrDefault(AdvancementType.UPGRADE_SUBCLASS, 0);
-        int multiclassUsed = usageMap.getOrDefault(AdvancementType.MULTICLASS, 0);
         boolean hasComboStrike = hasComboStrikeFeature(sheet);
 
         for (AdvancementType type : AdvancementType.values()) {
@@ -652,17 +693,6 @@ public class LevelUpService {
             // UPGRADE_COMBO_DIE only applies to characters that actually have a Combo Die,
             // which is granted by the Brawler "Combo Strike" class feature.
             if (type == AdvancementType.UPGRADE_COMBO_DIE && !hasComboStrike) continue;
-
-            int limit = getAdvancementLimitPerTier(type);
-            int used = usageMap.getOrDefault(type, 0);
-            int remaining = limit - used;
-
-            // Mutual exclusion: UPGRADE_SUBCLASS and MULTICLASS cannot be mixed within a tier
-            if (type == AdvancementType.UPGRADE_SUBCLASS && multiclassUsed > 0) {
-                remaining = 0;
-            } else if (type == AdvancementType.MULTICLASS && upgradeUsed > 0) {
-                remaining = 0;
-            }
 
             List<AdvancementType> mutuallyExclusiveWith;
             if (type == AdvancementType.UPGRADE_SUBCLASS) {
@@ -675,8 +705,13 @@ public class LevelUpService {
 
             available.add(AvailableAdvancement.builder()
                     .type(type)
-                    .remaining(Math.max(0, remaining))
+                    .description(type.getDescription())
+                    .cost(type.getCost())
+                    .limitPerTier(type.getLimitPerTier())
+                    .usedInTier(slots.usedInTier(type))
+                    .remaining(slots.remaining(type))
                     .mutuallyExclusiveWith(mutuallyExclusiveWith)
+                    .unavailableReason(slots.unavailableReason(type))
                     .build());
         }
 
@@ -689,12 +724,16 @@ public class LevelUpService {
      * @param request the level-up request
      * @param sheet the character sheet
      * @param nextTier the target tier
-     * @param usageMap the current tier usage counts
+     * @param history every advancement taken so far
+     * @param slots the character's open advancement slots
+     * @param pastMulticlasses the multiclasses the character already has
      * @param isTierTransition whether this is a tier transition
      * @param nextLevel the target level
+     * @param eligibleCompanions companions that advance with this level-up
      */
     private void validateLevelUpRequest(LevelUpRequest request, CharacterSheet sheet,
-                                        int nextTier, Map<AdvancementType, Integer> usageMap,
+                                        int nextTier, AdvancementHistory history,
+                                        AdvancementSlots slots, List<DomainAccess.Multiclass> pastMulticlasses,
                                         boolean isTierTransition, int nextLevel,
                                         List<Companion> eligibleCompanions) {
         if (request.getAdvancements() == null) {
@@ -702,7 +741,7 @@ public class LevelUpService {
         }
 
         // Partition player-chosen entries from feature-granted entries. Only player entries
-        // are subject to the "exactly 2 advancements" rule and the per-tier usage limits.
+        // fill slots and are subject to the usage limits.
         List<AdvancementChoice> playerEntries = request.getAdvancements().stream()
                 .filter(c -> c.getType() != AdvancementType.FEATURE_DOMAIN_CARD)
                 .toList();
@@ -710,8 +749,10 @@ public class LevelUpService {
                 .filter(c -> c.getType() == AdvancementType.FEATURE_DOMAIN_CARD)
                 .toList();
 
-        if (playerEntries.size() != 2) {
-            throw new IllegalStateException("Exactly 2 player advancements are required");
+        int slotsFilled = playerEntries.stream().mapToInt(choice -> choice.getType().getCost()).sum();
+        if (slotsFilled != AdvancementSlots.SLOTS_PER_LEVEL_UP) {
+            throw new IllegalStateException("Exactly " + AdvancementSlots.SLOTS_PER_LEVEL_UP
+                    + " advancement slots must be filled, but this request fills " + slotsFilled);
         }
 
         if (isTierTransition && (request.getNewExperienceDescription() == null || request.getNewExperienceDescription().isBlank())) {
@@ -724,21 +765,10 @@ public class LevelUpService {
             requestCounts.merge(choice.getType(), 1, Integer::sum);
         }
 
-        // Check mutual exclusion between UPGRADE_SUBCLASS and MULTICLASS
-        boolean requestHasUpgrade = requestCounts.containsKey(AdvancementType.UPGRADE_SUBCLASS);
-        boolean requestHasMulticlass = requestCounts.containsKey(AdvancementType.MULTICLASS);
-        int existingUpgrade = usageMap.getOrDefault(AdvancementType.UPGRADE_SUBCLASS, 0);
-        int existingMulticlass = usageMap.getOrDefault(AdvancementType.MULTICLASS, 0);
-
-        if (requestHasUpgrade && (existingMulticlass > 0 || requestHasMulticlass)) {
-            throw new IllegalStateException("UPGRADE_SUBCLASS and MULTICLASS are mutually exclusive within a tier");
-        }
-        if (requestHasMulticlass && existingUpgrade > 0) {
-            throw new IllegalStateException("UPGRADE_SUBCLASS and MULTICLASS are mutually exclusive within a tier");
-        }
-
-        Set<Long> accessibleDomainIds = getAccessibleDomainIds(sheet);
-        Integer domainCardLevelCap = getDomainCardLevelCap(nextTier);
+        // Subclass cards held as the request is worked through, so that a second upgrade builds on
+        // the first and a new class counts towards domain access straight away.
+        List<SubclassCard> heldSubclassCards = new ArrayList<>(sheet.getSubclassCards());
+        List<DomainAccess.Multiclass> multiclasses = new ArrayList<>(pastMulticlasses);
 
         for (AdvancementChoice choice : playerEntries) {
             AdvancementType type = choice.getType();
@@ -749,30 +779,29 @@ public class LevelUpService {
             }
 
             // Check remaining usage
-            int limit = getAdvancementLimitPerTier(type);
-            int used = usageMap.getOrDefault(type, 0);
-            int requestedCount = requestCounts.get(type);
-
-            if (used + requestedCount > limit) {
-                throw new IllegalStateException("Advancement " + type + " usage (" + (used + requestedCount) +
-                        ") exceeds tier limit of " + limit);
+            int remaining = slots.remaining(type);
+            int requested = requestCounts.get(type);
+            if (requested > remaining) {
+                String reason = slots.unavailableReason(type);
+                throw new IllegalStateException("Advancement " + type + " exceeds tier limits: " + remaining +
+                        " remaining, " + requested + " requested" + (reason != null ? ". " + reason : ""));
             }
 
             // Type-specific validation
             switch (type) {
                 case BOOST_TRAITS -> validateBoostTraits(choice, sheet, nextLevel);
                 case BOOST_EXPERIENCES -> validateBoostExperiences(choice, sheet, isTierTransition);
-                case GAIN_DOMAIN_CARD -> validateGainDomainCard(choice, accessibleDomainIds, domainCardLevelCap);
-                case UPGRADE_SUBCLASS -> validateUpgradeSubclass(choice, sheet);
-                case MULTICLASS -> validateMulticlass(choice, sheet);
+                case UPGRADE_SUBCLASS -> heldSubclassCards.add(validateUpgradeSubclass(choice, heldSubclassCards));
+                case MULTICLASS -> {
+                    DomainAccess currentAccess = DomainAccess.of(heldSubclassCards, multiclasses, nextLevel);
+                    SubclassCard newClassCard = validateMulticlass(choice, sheet, currentAccess);
+                    heldSubclassCards.add(newClassCard);
+                    multiclasses.add(new DomainAccess.Multiclass(
+                            DomainAccess.classIdOf(newClassCard), choice.getMulticlassDomainId()));
+                }
                 case UPGRADE_COMBO_DIE -> validateUpgradeComboDie(sheet);
-                default -> { /* GAIN_HP, GAIN_STRESS, BOOST_EVASION, BOOST_PROFICIENCY need no extra validation */ }
+                default -> { /* The rest need no extra validation here; domain cards are checked below */ }
             }
-        }
-
-        // Feature-granted domain card entries: per-entry validation only (no tier-usage counting).
-        for (AdvancementChoice choice : featureEntries) {
-            validateGainDomainCard(choice, accessibleDomainIds, domainCardLevelCap);
         }
 
         // Cross-validation for duplicate advancement types in the same request
@@ -790,49 +819,9 @@ public class LevelUpService {
             }
         }
 
-        if (requestCounts.getOrDefault(AdvancementType.MULTICLASS, 0) == 2) {
-            Set<Long> targetClassIds = new HashSet<>();
-            for (AdvancementChoice choice : playerEntries) {
-                if (choice.getType() == AdvancementType.MULTICLASS) {
-                    SubclassCard card = subclassCardRepository.findById(choice.getSubclassCardId())
-                            .orElseThrow(() -> new EntityNotFoundException(
-                                    "SubclassCard not found with id: " + choice.getSubclassCardId()));
-                    Long classId = card.getSubclassPath().getAssociatedClass().getId();
-                    if (!targetClassIds.add(classId)) {
-                        throw new IllegalStateException(
-                                "Cannot multiclass into the same class twice in one level-up");
-                    }
-                }
-            }
-        }
-
-        // Validate trades
-        if (request.getTrades() != null) {
-            for (DomainCardTradeRequest trade : request.getTrades()) {
-                validateTrade(trade, sheet, accessibleDomainIds, domainCardLevelCap);
-            }
-        }
-
-        // Validate new domain card from Step 4
-        if (request.getNewDomainCardId() != null) {
-            DomainCard newCard = domainCardRepository.findById(request.getNewDomainCardId())
-                    .orElseThrow(() -> new EntityNotFoundException("DomainCard not found with id: " + request.getNewDomainCardId()));
-            if (!accessibleDomainIds.contains(newCard.getAssociatedDomain().getId())) {
-                throw new IllegalStateException("Domain card is not from an accessible domain");
-            }
-            if (domainCardLevelCap != null && newCard.getLevel() > domainCardLevelCap) {
-                throw new IllegalStateException("Domain card level exceeds cap of " + domainCardLevelCap);
-            }
-        }
-
-        // Validate equipped count won't exceed limit
-        if (Boolean.TRUE.equals(request.getEquipNewDomainCard())) {
-            long equippedCount = characterSheetDomainCardRepository.countEquippedByCharacterSheetId(sheet.getId());
-            if (equippedCount >= MAX_EQUIPPED_DOMAIN_CARDS && request.getUnequipDomainCardId() == null) {
-                throw new IllegalStateException("Equipping new domain card would exceed maximum of " +
-                        MAX_EQUIPPED_DOMAIN_CARDS + ". Provide unequipDomainCardId.");
-            }
-        }
+        DomainAccess domainAccess = DomainAccess.of(heldSubclassCards, multiclasses, nextLevel);
+        validateDomainCards(request, sheet, playerEntries, featureEntries, domainAccess,
+                openExtraCardCaps(history, slots, nextLevel));
 
         // Validate companion Training picks
         int picksAvailable = computeCompanionPicksAvailable(sheet, playerEntries);
@@ -1151,7 +1140,8 @@ public class LevelUpService {
         return CompanionLevelUpOptionsResponse.builder()
                 .companionId(companion.getId())
                 .name(companion.getName())
-                .currentStats(companionService.toResponse(companion, Set.of()))
+                // The player picks the target of an INTELLIGENT training from these Experiences.
+                .currentStats(companionService.toResponse(companion, Set.of("experiences")))
                 .availableOptions(availableOptions)
                 .picksAvailable(picksAvailable)
                 .build();
@@ -1162,6 +1152,9 @@ public class LevelUpService {
     private void validateBoostTraits(AdvancementChoice choice, CharacterSheet sheet, int nextLevel) {
         if (choice.getTraits() == null || choice.getTraits().size() != 2) {
             throw new IllegalStateException("BOOST_TRAITS requires exactly 2 traits");
+        }
+        if (choice.getTraits().get(0) == choice.getTraits().get(1)) {
+            throw new IllegalStateException("BOOST_TRAITS requires two different traits");
         }
         // Trait marks are cleared at levels 5 and 8 (entering Tier 3 and Tier 4),
         // so previously marked traits can be re-selected during those tier upgrades.
@@ -1185,6 +1178,9 @@ public class LevelUpService {
             if (choice.getExperienceIds() == null || choice.getExperienceIds().size() != 2) {
                 throw new IllegalStateException("BOOST_EXPERIENCES requires exactly 2 experience IDs");
             }
+            if (Objects.equals(choice.getExperienceIds().get(0), choice.getExperienceIds().get(1))) {
+                throw new IllegalStateException("BOOST_EXPERIENCES requires two different experiences");
+            }
         }
         for (Long expId : choice.getExperienceIds()) {
             boolean belongs = sheet.getExperiences().stream().anyMatch(e -> e.getId().equals(expId));
@@ -1194,21 +1190,90 @@ public class LevelUpService {
         }
     }
 
-    private void validateGainDomainCard(AdvancementChoice choice, Set<Long> accessibleDomainIds, Integer cap) {
-        if (choice.getDomainCardId() == null) {
-            throw new IllegalStateException("GAIN_DOMAIN_CARD requires a domainCardId");
+    /**
+     * Validates every domain card this request adds: extra cards, feature-granted cards, the
+     * end-of-level card and the traded-in card.
+     *
+     * @param request the level-up request
+     * @param sheet the character sheet
+     * @param playerEntries the player-chosen advancements
+     * @param featureEntries the feature-granted advancements
+     * @param domainAccess the character's domain access, including a class added by this request
+     * @param extraCardCaps level caps of the open extra-card slots, highest first
+     */
+    private void validateDomainCards(LevelUpRequest request, CharacterSheet sheet,
+                                     List<AdvancementChoice> playerEntries, List<AdvancementChoice> featureEntries,
+                                     DomainAccess domainAccess, List<Integer> extraCardCaps) {
+        Set<Long> chosenCardIds = new HashSet<>();
+
+        List<Integer> extraCardLevels = new ArrayList<>();
+        for (AdvancementChoice choice : playerEntries) {
+            if (choice.getType() == AdvancementType.GAIN_DOMAIN_CARD) {
+                extraCardLevels.add(validateNewDomainCard(choice, sheet, domainAccess, chosenCardIds).getLevel());
+            }
         }
-        DomainCard card = domainCardRepository.findById(choice.getDomainCardId())
-                .orElseThrow(() -> new EntityNotFoundException("DomainCard not found with id: " + choice.getDomainCardId()));
-        if (!accessibleDomainIds.contains(card.getAssociatedDomain().getId())) {
-            throw new IllegalStateException("Domain card is not from an accessible domain");
+        // Pair the highest card with the most permissive slot, so any workable assignment passes.
+        extraCardLevels.sort(Comparator.reverseOrder());
+        for (int i = 0; i < extraCardLevels.size(); i++) {
+            if (extraCardLevels.get(i) > extraCardCaps.get(i)) {
+                throw new IllegalStateException("Domain card level exceeds cap of " + extraCardCaps.get(i) +
+                        " for the open extra domain card slot");
+            }
         }
-        if (cap != null && card.getLevel() > cap) {
-            throw new IllegalStateException("Domain card level exceeds cap of " + cap);
+
+        for (AdvancementChoice choice : featureEntries) {
+            validateNewDomainCard(choice, sheet, domainAccess, chosenCardIds);
+        }
+
+        if (request.getTrades() != null && !request.getTrades().isEmpty()) {
+            if (request.getTrades().size() > 1) {
+                throw new IllegalStateException("Only one domain card trade is allowed per level-up");
+            }
+            validateTrade(request.getTrades().getFirst(), sheet, domainAccess, chosenCardIds);
+        }
+
+        if (request.getNewDomainCardId() != null) {
+            validateNewDomainCard(request.getNewDomainCardId(), sheet, domainAccess, chosenCardIds);
         }
     }
 
-    private void validateUpgradeSubclass(AdvancementChoice choice, CharacterSheet sheet) {
+    private DomainCard validateNewDomainCard(AdvancementChoice choice, CharacterSheet sheet,
+                                             DomainAccess domainAccess, Set<Long> chosenCardIds) {
+        if (choice.getDomainCardId() == null) {
+            throw new IllegalStateException(choice.getType() + " requires a domainCardId");
+        }
+        return validateNewDomainCard(choice.getDomainCardId(), sheet, domainAccess, chosenCardIds);
+    }
+
+    /**
+     * Validates one card the character wants to add and records it as chosen.
+     * <p>
+     * Ownership is checked by query rather than through the sheet's own collection: loading that
+     * collection here would leave it stale once {@link #levelUp} adds and removes cards.
+     * </p>
+     */
+    private DomainCard validateNewDomainCard(Long cardId, CharacterSheet sheet,
+                                             DomainAccess domainAccess, Set<Long> chosenCardIds) {
+        DomainCard card = domainCardRepository.findById(cardId)
+                .orElseThrow(() -> new EntityNotFoundException("DomainCard not found with id: " + cardId));
+        Integer maxLevel = domainAccess.maxLevelByDomainId().get(card.getAssociatedDomain().getId());
+        if (maxLevel == null) {
+            throw new IllegalStateException("Domain card is not from an accessible domain");
+        }
+        if (card.getLevel() > maxLevel) {
+            throw new IllegalStateException("Domain card level exceeds cap of " + maxLevel);
+        }
+        if (!chosenCardIds.add(cardId)) {
+            throw new IllegalStateException("Domain card " + cardId + " is chosen more than once");
+        }
+        if (characterSheetDomainCardRepository
+                .findByCharacterSheetIdAndDomainCardId(sheet.getId(), cardId).isPresent()) {
+            throw new IllegalStateException("Character already owns domain card " + cardId);
+        }
+        return card;
+    }
+
+    private SubclassCard validateUpgradeSubclass(AdvancementChoice choice, List<SubclassCard> heldCards) {
         if (choice.getSubclassCardId() == null) {
             throw new IllegalStateException("UPGRADE_SUBCLASS requires a subclassCardId");
         }
@@ -1216,22 +1281,26 @@ public class LevelUpService {
                 .orElseThrow(() -> new EntityNotFoundException("SubclassCard not found with id: " + choice.getSubclassCardId()));
 
         // Card's path must match an existing subclass card's path
-        boolean pathMatch = sheet.getSubclassCards().stream()
+        boolean pathMatch = heldCards.stream()
                 .anyMatch(sc -> sc.getSubclassPath().getId().equals(card.getSubclassPath().getId()));
         if (!pathMatch) {
             throw new IllegalStateException("Subclass card's path does not match any of the character's existing subclass paths");
         }
 
         // Card level must be the next level up
-        SubclassLevel expectedLevel = getNextSubclassLevel(sheet, card.getSubclassPath().getId());
+        SubclassLevel expectedLevel = getNextSubclassLevel(heldCards, card.getSubclassPath().getId());
         if (expectedLevel == null || card.getLevel() != expectedLevel) {
             throw new IllegalStateException("Subclass card is not the next level in the path");
         }
+        return card;
     }
 
-    private void validateMulticlass(AdvancementChoice choice, CharacterSheet sheet) {
+    private SubclassCard validateMulticlass(AdvancementChoice choice, CharacterSheet sheet, DomainAccess currentAccess) {
         if (choice.getSubclassCardId() == null) {
             throw new IllegalStateException("MULTICLASS requires a subclassCardId");
+        }
+        if (choice.getMulticlassDomainId() == null) {
+            throw new IllegalStateException("MULTICLASS requires a multiclassDomainId");
         }
         SubclassCard card = subclassCardRepository.findById(choice.getSubclassCardId())
                 .orElseThrow(() -> new EntityNotFoundException("SubclassCard not found with id: " + choice.getSubclassCardId()));
@@ -1247,12 +1316,20 @@ public class LevelUpService {
         if (hasClass) {
             throw new IllegalStateException("Character already has a subclass from this class");
         }
+
+        if (!DomainAccess.domainIdsOf(card).contains(choice.getMulticlassDomainId())) {
+            throw new IllegalStateException("The chosen multiclass domain does not belong to the new class");
+        }
+        if (currentAccess.includes(choice.getMulticlassDomainId())) {
+            throw new IllegalStateException("Character already has access to the chosen multiclass domain");
+        }
+        return card;
     }
 
     /**
      * Validates that a character has a Combo Die and that it can still be stepped up.
      * <p>
-     * The per-tier usage limit (once per tier) is already enforced generically in
+     * The usage limit (once per tier) is already enforced generically in
      * {@link #validateLevelUpRequest}; this guards against characters without the granting
      * feature and against stepping past the largest available die size.
      * </p><p>
@@ -1309,47 +1386,45 @@ public class LevelUpService {
         return false;
     }
 
+    /**
+     * Validates a trade: one owned card for one new card of the same level or lower.
+     */
     private void validateTrade(DomainCardTradeRequest trade, CharacterSheet sheet,
-                               Set<Long> accessibleDomainIds, Integer domainCardLevelCap) {
-        if (trade.getTradeOutCardIds().size() != trade.getTradeInCardIds().size()) {
-            throw new IllegalStateException("Trade must have equal number of cards traded in and out");
+                               DomainAccess domainAccess, Set<Long> chosenCardIds) {
+        if (trade == null) {
+            throw new IllegalStateException("A trade must not be null");
         }
-        for (Long outId : trade.getTradeOutCardIds()) {
-            boolean belongs = characterSheetDomainCardRepository
-                    .findByCharacterSheetIdAndDomainCardId(sheet.getId(), outId).isPresent();
-            if (!belongs) {
-                throw new IllegalStateException("Traded-out card " + outId + " does not belong to this character");
-            }
+        if (trade.getTradeOutCardIds().size() != 1 || trade.getTradeInCardIds().size() != 1) {
+            throw new IllegalStateException("A trade must exchange exactly one card for one card");
         }
-        for (Long inId : trade.getTradeInCardIds()) {
-            DomainCard card = domainCardRepository.findById(inId)
-                    .orElseThrow(() -> new EntityNotFoundException("DomainCard not found with id: " + inId));
-            if (!accessibleDomainIds.contains(card.getAssociatedDomain().getId())) {
-                throw new IllegalStateException("Traded-in card is not from an accessible domain");
-            }
-            if (domainCardLevelCap != null && card.getLevel() > domainCardLevelCap) {
-                throw new IllegalStateException("Traded-in card level exceeds cap");
-            }
+        Long outId = trade.getTradeOutCardIds().getFirst();
+        Long inId = trade.getTradeInCardIds().getFirst();
+        if (outId == null || inId == null) {
+            throw new IllegalStateException("A trade must name both cards");
+        }
+        DomainCard outCard = characterSheetDomainCardRepository
+                .findByCharacterSheetIdAndDomainCardId(sheet.getId(), outId)
+                .map(CharacterSheetDomainCard::getDomainCard)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Traded-out card " + outId + " does not belong to this character"));
+        DomainCard inCard = validateNewDomainCard(inId, sheet, domainAccess, chosenCardIds);
+        if (inCard.getLevel() > outCard.getLevel()) {
+            throw new IllegalStateException("Traded-in card level cannot be higher than the traded-out card's level");
         }
     }
 
     /**
-     * Gets the next subclass level for a given path based on the character's current cards.
+     * Gets the next subclass level in a path, or null once the character holds its mastery card.
      */
-    private SubclassLevel getNextSubclassLevel(CharacterSheet sheet, Long pathId) {
-        boolean hasFoundation = false;
-        boolean hasSpecialization = false;
-
-        for (SubclassCard sc : sheet.getSubclassCards()) {
-            if (sc.getSubclassPath().getId().equals(pathId)) {
-                if (sc.getLevel() == SubclassLevel.FOUNDATION) hasFoundation = true;
-                if (sc.getLevel() == SubclassLevel.SPECIALIZATION) hasSpecialization = true;
-            }
-        }
-
-        if (!hasFoundation) return SubclassLevel.FOUNDATION;
-        if (!hasSpecialization) return SubclassLevel.SPECIALIZATION;
-        return SubclassLevel.MASTERY;
+    private SubclassLevel getNextSubclassLevel(List<SubclassCard> heldCards, Long pathId) {
+        Set<SubclassLevel> heldLevels = heldCards.stream()
+                .filter(card -> card.getSubclassPath().getId().equals(pathId))
+                .map(SubclassCard::getLevel)
+                .collect(Collectors.toSet());
+        return Stream.of(SubclassLevel.FOUNDATION, SubclassLevel.SPECIALIZATION, SubclassLevel.MASTERY)
+                .filter(level -> !heldLevels.contains(level))
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -1535,20 +1610,21 @@ public class LevelUpService {
                         .orElseThrow(() -> new EntityNotFoundException("SubclassCard not found with id: " + choice.getSubclassCardId()));
                 sheet.getSubclassCards().add(card);
                 advData.put("subclassCardId", card.getId());
+                advData.put("multiclassDomainId", choice.getMulticlassDomainId());
                 appliedChanges.add("Multiclassed into " + card.getName());
             }
             case FEATURE_DOMAIN_CARD -> {
                 DomainCard card = domainCardRepository.findById(choice.getDomainCardId())
                         .orElseThrow(() -> new EntityNotFoundException("DomainCard not found with id: " + choice.getDomainCardId()));
-                // Feature-granted cards are always added unequipped; they do not consume an equipped slot.
+                boolean equip = Boolean.TRUE.equals(choice.getEquipDomainCard());
                 CharacterSheetDomainCard csdc = CharacterSheetDomainCard.builder()
                         .characterSheet(sheet)
                         .domainCard(card)
-                        .equipped(false)
+                        .equipped(equip)
                         .build();
                 characterSheetDomainCardRepository.save(csdc);
                 advData.put("domainCardId", card.getId());
-                advData.put("equipped", false);
+                advData.put("equipped", equip);
                 appliedChanges.add("Gained bonus domain card '" + card.getName() + "' from subclass feature");
             }
         }
@@ -1785,6 +1861,25 @@ public class LevelUpService {
     }
 
     /**
+     * Equips the given owned cards in order, leaving a card in the vault once the maximum number is
+     * equipped. The player may have filled the slots by hand since the level-up being undone.
+     */
+    private void equipWhileRoom(CharacterSheet sheet, List<Long> cardIds) {
+        for (Long cardId : cardIds) {
+            long equippedCount = sheet.getCharacterSheetDomainCards().stream()
+                    .filter(csdc -> Boolean.TRUE.equals(csdc.getEquipped()))
+                    .count();
+            if (equippedCount >= MAX_EQUIPPED_DOMAIN_CARDS) {
+                return;
+            }
+            sheet.getCharacterSheetDomainCards().stream()
+                    .filter(csdc -> csdc.getDomainCard().getId().equals(cardId))
+                    .findFirst()
+                    .ifPresent(csdc -> csdc.setEquipped(true));
+        }
+    }
+
+    /**
      * Reverses a single advancement during undo.
      */
     @SuppressWarnings("unchecked")
@@ -1843,10 +1938,23 @@ public class LevelUpService {
                 }
             }
             case BOOST_EVASION -> sheet.setEvasion(sheet.getEvasion() - 1);
-            case UPGRADE_SUBCLASS, MULTICLASS -> {
+            case UPGRADE_SUBCLASS -> {
                 Long subclassCardId = toLong(adv.get("subclassCardId"));
                 if (subclassCardId != null) {
                     sheet.getSubclassCards().removeIf(sc -> sc.getId().equals(subclassCardId));
+                }
+            }
+            case MULTICLASS -> {
+                // The whole class goes, in case its subclass was swapped by hand since, unless it now
+                // counts as the character's original class.
+                Long subclassCardId = toLong(adv.get("subclassCardId"));
+                if (subclassCardId != null) {
+                    Long classId = classIdsByCardId(List.of(subclassCardId), sheet).get(subclassCardId);
+                    List<CharacterAdvancementLog> logs = characterAdvancementLogRepository
+                            .findByCharacterSheetIdOrderByToLevelAscIdAsc(sheet.getId());
+                    if (classId != null && latestMulticlassByClassId(logs, sheet).containsKey(classId)) {
+                        sheet.getSubclassCards().removeIf(sc -> classId.equals(DomainAccess.classIdOf(sc)));
+                    }
                 }
             }
             case BOOST_PROFICIENCY -> sheet.setProficiency(sheet.getProficiency() - 1);
