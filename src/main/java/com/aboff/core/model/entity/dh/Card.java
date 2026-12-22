@@ -95,6 +95,7 @@ public abstract class Card extends BaseEntity {
         joinColumns = @JoinColumn(name = "card_id"),
         inverseJoinColumns = @JoinColumn(name = "feature_id")
     )
+    @OrderBy("id")
     @BatchSize(size = 100)
     private Set<Feature> features;
 
@@ -107,6 +108,7 @@ public abstract class Card extends BaseEntity {
         joinColumns = @JoinColumn(name = "card_id"),
         inverseJoinColumns = @JoinColumn(name = "card_cost_tag_id")
     )
+    @OrderBy("id")
     @BatchSize(size = 100)
     private Set<CardCostTag> costTags;
 

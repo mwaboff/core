@@ -1,6 +1,7 @@
 package com.aboff.core.controller.dh;
 
 import com.aboff.core.model.entity.User;
+import com.aboff.core.model.entity.dh.BaseItem;
 import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.CharacterSheetActionState;
 import com.aboff.core.model.entity.dh.CharacterSheetCardTokens;
@@ -23,6 +24,8 @@ import com.aboff.core.service.dh.FeatureActionWriter;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.hibernate.SessionFactory;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -312,6 +315,22 @@ class CharacterSheetCardStateIntegrationTest {
         }
 
         assertThat(queriesToListCards(10)).isEqualTo(queriesToListCards(1));
+    }
+
+    /**
+     * Rows for many cards arrive in one query, and Postgres returns them in any order unless the
+     * mapping sets one. H2 hides that by returning them in ID order, so this checks the mappings.
+     */
+    @Test
+    void everyCollectionLoadedInBatchesHasAnOrder() {
+        assertThat(sessionFactory.unwrap(SessionFactoryImplementor.class).getMappingMetamodel()
+                .streamCollectionDescriptors()
+                .filter(CollectionPersister::isBatchLoadable)
+                // Items' features and campaigns were batched without an order before this check.
+                .filter(batched -> !BaseItem.class.isAssignableFrom(batched.getOwnerEntityPersister().getMappedClass()))
+                .filter(batched -> !batched.hasOrdering() && !batched.hasManyToManyOrdering())
+                .map(CollectionPersister::getRole))
+                .isEmpty();
     }
 
     private long queriesToReadASheetWith(int cards) throws Exception {
