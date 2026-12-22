@@ -40,6 +40,7 @@ class FeatureActionServiceTest {
                     .resetCadence(ResetCadence.LONG_REST)
                     .usesMax(1)
                     .expiresOn("Example ending.")
+                    .endsOn(ResetCadence.ANY_REST)
                     .notes("Example notes.")
                     .synergyGateDomain(Domain.builder().id(2L).name("Example Domain").build())
                     .synergyGateMinCount(4)
@@ -71,6 +72,7 @@ class FeatureActionServiceTest {
         assertThat(action.getId()).isEqualTo(41L);
         assertThat(action.getLabel()).isEqualTo("Example");
         assertThat(action.getUsesMax()).isEqualTo(1);
+        assertThat(action.getEndsOn()).isEqualTo(ResetCadence.ANY_REST);
     }
 
     @Test

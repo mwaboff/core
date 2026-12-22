@@ -67,6 +67,7 @@ An action keeps its `id` when it is edited. Step IDs change whenever the action 
 | usesMax | int | Uses per cadence. With neither this nor `usesMaxExpression`, use is unlimited |
 | usesMaxExpression | string | A use limit that is not a fixed number |
 | consumesUseOn | enum | `SUCCESS` or `FAILURE` if only that outcome spends a use |
+| endsOn | enum | `ANY_REST`, `LONG_REST` or `SESSION`: the rest or new session that switches the effect off and clears the tokens the action placed. Absent if none of them does |
 | requiresGm | boolean | The GM resolves the action at the table |
 | vaultOnUse | boolean | Using the action vaults the card permanently |
 | synergyGate | object | The loadout must hold `minCount` cards of `domain` |
@@ -142,7 +143,8 @@ Replaces the actions of existing domain cards. Creates no cards or features.
           "actions": [
             {
               "actionType": "TOGGLE",
-              "expiresOn": "What ends it.",
+              "expiresOn": "The printed text of what ends it.",
+              "endsOn": "LONG_REST",
               "notes": "Anything the fields cannot express.",
               "steps": [
                 {
@@ -220,6 +222,7 @@ Also:
   `damage.modifierExpression`, `choicePicks` and `choicePicksExpression`.
 - `modifier` needs exactly one of `value` and `valueSource`.
 - `consumesUseOn` needs a use limit.
+- `endsOn` accepts only the three values above, not every `resetCadence`.
 - `usesMax`, `amount`, `damage.diceCount`, `choicePicks`, `synergyGate.minCount` and a material's
   `amount` must be at least 1.
 

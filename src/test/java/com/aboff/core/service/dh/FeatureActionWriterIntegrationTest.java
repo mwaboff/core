@@ -140,7 +140,7 @@ class FeatureActionWriterIntegrationTest {
                 FeatureActionInput.builder()
                         .actionType(FeatureActionType.REACTION).label("Example").trigger("Example trigger.")
                         .resetCadence(ResetCadence.LONG_REST).usesMax(2).consumesUseOn(UseGate.SUCCESS)
-                        .expiresOn("Example ending.").requiresGm(true).vaultOnUse(true)
+                        .expiresOn("Example ending.").endsOn(ResetCadence.SESSION).requiresGm(true).vaultOnUse(true)
                         // The import sends domain names in capitals.
                         .synergyGate(FeatureActionInput.SynergyGate.builder().domain("CLOCKWORK").minCount(4).build())
                         .notes("Example notes.").steps(List.of(damage, flatRoll, modifyStat, condition, spend, craft))

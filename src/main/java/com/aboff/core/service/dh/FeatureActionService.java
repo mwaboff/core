@@ -49,6 +49,7 @@ public class FeatureActionService {
                 .usesMaxExpression(action.getUsesMaxExpression())
                 .consumesUseOn(action.getConsumesUseOn())
                 .expiresOn(admin ? action.getExpiresOn() : null)
+                .endsOn(action.getEndsOn())
                 .requiresGm(action.getRequiresGm())
                 .vaultOnUse(action.getVaultOnUse())
                 .synergyGate(action.getSynergyGateDomain() == null ? null

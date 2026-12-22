@@ -110,6 +110,7 @@ public class FeatureActionWriter {
         action.setUsesMax(input.getUsesMax());
         action.setUsesMaxExpression(input.getUsesMaxExpression());
         action.setExpiresOn(input.getExpiresOn());
+        action.setEndsOn(input.getEndsOn());
         action.setConsumesUseOn(input.getConsumesUseOn());
         action.setRequiresGm(Boolean.TRUE.equals(input.getRequiresGm()));
         action.setVaultOnUse(Boolean.TRUE.equals(input.getVaultOnUse()));

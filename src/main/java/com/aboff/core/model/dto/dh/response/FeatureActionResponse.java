@@ -46,6 +46,8 @@ public class FeatureActionResponse {
     /** Admin responses only. */
     private String expiresOn;
 
+    private ResetCadence endsOn;
+
     private Boolean requiresGm;
 
     private Boolean vaultOnUse;

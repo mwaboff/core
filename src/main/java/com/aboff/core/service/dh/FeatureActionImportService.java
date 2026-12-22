@@ -248,8 +248,8 @@ public class FeatureActionImportService {
     }
 
     /**
-     * What makes an incoming action the same one as an existing action. Wording, amounts and
-     * order can change without changing it.
+     * What makes an incoming action the same one as an existing action. Everything else, such as
+     * wording, amounts, order and {@code endsOn}, can change without costing it its ID.
      */
     private record Shape(
             FeatureActionType actionType, String label, ResetCadence resetCadence,
