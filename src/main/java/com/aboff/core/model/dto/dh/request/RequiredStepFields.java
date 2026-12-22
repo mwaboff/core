@@ -94,7 +94,6 @@ public @interface RequiredStepFields {
 
         private static boolean isMissing(Object value) {
             return value == null
-                    || value instanceof String text && text.isBlank()
                     || value instanceof List<?> list && list.isEmpty();
         }
     }

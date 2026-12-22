@@ -14,6 +14,7 @@ import com.aboff.core.model.enums.FeatureStepType;
 import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.repository.dh.DomainCardRepository;
+import com.aboff.core.repository.dh.FeatureRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +41,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -53,6 +55,8 @@ class FeatureActionImportServiceTest {
 
     @Mock
     private DomainCardRepository domainCardRepository;
+    @Mock
+    private FeatureRepository featureRepository;
     @Mock
     private FeatureActionWriter featureActionWriter;
 
@@ -132,6 +136,7 @@ class FeatureActionImportServiceTest {
         assertThat(response.getMatchedCardNames()).containsExactly(CARD_NAME);
         assertThat(response.getFailures()).isEmpty();
         verify(featureActionWriter, never()).replaceActions(any(), any());
+        verifyNoInteractions(featureRepository);
     }
 
     @Test

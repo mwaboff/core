@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -70,12 +71,12 @@ class SearchControllerIntegrationTest {
     }
 
     @Test
-    void search_WithMissingQueryParam_ReturnsNon2xx() throws Exception {
-        // Act & Assert — Spring cannot bind the required 'q' parameter, resulting in an error
-        // The GlobalExceptionHandler catch-all maps unhandled exceptions to 500.
+    void search_WithMissingQueryParam_Returns400() throws Exception {
+        // Act & Assert
         mockMvc.perform(get("/api/search")
                         .cookie(new Cookie("AUTH_TOKEN", userToken)))
-                .andExpect(status().is5xxServerError());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.q").value("query parameter is required"));
     }
 
     @Test

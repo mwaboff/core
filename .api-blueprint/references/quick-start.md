@@ -121,7 +121,7 @@ All non-validation errors return an `ErrorResponse`:
 
 ### Validation error
 
-Bean validation failures (`@NotBlank`, `@Size`, etc.) return a `ValidationErrorResponse` with per-field errors:
+Bean validation failures (`@NotBlank`, `@Size`, etc.) return a `ValidationErrorResponse` with per-field errors. So do a missing query parameter, reported under its name, and a body that cannot be read, reported under the field that breaks it (an unknown enum value, for example) or `body`:
 
 ```json
 {
@@ -140,7 +140,7 @@ Bean validation failures (`@NotBlank`, `@Size`, etc.) return a `ValidationErrorR
 
 | HTTP Status | `error` field              | Trigger                                  |
 |-------------|---------------------------|------------------------------------------|
-| 400         | `"Validation Failed"`     | Bean validation failure (missing/invalid fields) |
+| 400         | `"Validation Failed"`     | Bean validation failure (missing/invalid fields), a body that cannot be read, or a missing query parameter |
 | 400         | `"Invalid Password"`      | Password does not meet complexity rules  |
 | 400         | `"Invalid Operation"`     | Illegal state (e.g., invalid entity transition) |
 | 401         | `"Invalid Credentials"`   | Wrong username/password (generic to prevent enumeration) |

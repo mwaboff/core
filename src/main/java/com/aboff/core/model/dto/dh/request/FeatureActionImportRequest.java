@@ -28,7 +28,7 @@ public class FeatureActionImportRequest {
 
     @NotEmpty(message = "at least one card is required")
     @Valid
-    private List<Card> cards;
+    private List<@NotNull(message = "must not be null") Card> cards;
 
     /**
      * An existing domain card, found by name.
@@ -44,7 +44,7 @@ public class FeatureActionImportRequest {
 
         @NotEmpty(message = "a card needs at least one feature")
         @Valid
-        private List<CardFeature> features;
+        private List<@NotNull(message = "must not be null") CardFeature> features;
     }
 
     /**
@@ -66,6 +66,6 @@ public class FeatureActionImportRequest {
          */
         @NotNull(message = "actions is required")
         @Valid
-        private List<FeatureActionInput> actions;
+        private List<@NotNull(message = "must not be null") FeatureActionInput> actions;
     }
 }

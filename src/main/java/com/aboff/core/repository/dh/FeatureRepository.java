@@ -2,9 +2,11 @@ package com.aboff.core.repository.dh;
 
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.enums.FeatureType;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -63,6 +65,17 @@ public interface FeatureRepository extends JpaRepository<Feature, Long> {
      */
     @Query("SELECT f FROM Feature f WHERE f.id = :id AND f.deletedAt IS NULL")
     Optional<Feature> findByIdAndDeletedAtIsNull(@Param("id") Long id);
+
+    /**
+     * Finds every feature of a type and locks it until the transaction ends, so that nobody else
+     * can write its actions meanwhile. In ID order, so that two callers cannot block each other.
+     *
+     * @param featureType The feature type
+     * @return The locked features
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT f FROM Feature f WHERE f.featureType = :featureType ORDER BY f.id")
+    List<Feature> findByFeatureTypeForUpdate(@Param("featureType") FeatureType featureType);
 
     /**
      * Finds all non-deleted features by their IDs.
