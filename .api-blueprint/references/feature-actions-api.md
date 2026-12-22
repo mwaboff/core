@@ -203,8 +203,8 @@ Replaces a feature's whole list of actions. The `GET` response can be edited and
 **Response:** `200 OK` -- the saved list, as `GET` returns it
 
 **Error Responses:**
-- `400 Bad Request` with `fieldErrors` -- a field is missing, breaks a rule, or names an unknown
-  domain:
+- `400 Bad Request` with `fieldErrors` -- a field is missing, breaks a rule, holds a value it cannot
+  take, or names an unknown domain:
 
 ```json
 {
@@ -223,7 +223,8 @@ Replaces a feature's whole list of actions. The `GET` response can be edited and
   values a field allows, adds `Exclusive`, `Capped` or `Allowed` to the field it belongs beside:
   `usesMaxExclusive`, `consumesUseOnCapped`, `endsOnAllowed`, `amountExclusive`,
   `choicePicksExclusive`, `rangeAllowed`, `damage.diceCountExclusive`, `damage.modifierExclusive`
-  and `modifier.valueExclusive`. An unknown domain is only reported once everything else is valid.
+  and `modifier.valueExclusive`. A body that is not JSON is reported as `body`. An unknown domain or
+  a value of the wrong type is reported alone, so fixing it can reveal other errors.
 - `400 Bad Request` with `message` -- an `id` is not on this feature or is listed twice, or the
   feature's type is not `DOMAIN`
 - `401 Unauthorized` -- Missing or invalid JWT token

@@ -140,7 +140,7 @@ Bean validation failures (`@NotBlank`, `@Size`, etc.) return a `ValidationErrorR
 
 | HTTP Status | `error` field              | Trigger                                  |
 |-------------|---------------------------|------------------------------------------|
-| 400         | `"Validation Failed"`     | Bean validation failure (missing/invalid fields) |
+| 400         | `"Validation Failed"`     | Bean validation failure (missing/invalid fields), or a body that cannot be read |
 | 400         | `"Invalid Password"`      | Password does not meet complexity rules  |
 | 400         | `"Invalid Operation"`     | Illegal state (e.g., invalid entity transition) |
 | 401         | `"Invalid Credentials"`   | Wrong username/password (generic to prevent enumeration) |

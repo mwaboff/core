@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.aMapWithSize;
@@ -280,6 +281,26 @@ class FeatureActionControllerIntegrationTest {
             result.andExpect(jsonPath("$.fieldErrors['" + name + "']").isString());
         }
         result.andExpect(jsonPath("$.fieldErrors", aMapWithSize(9)));
+    }
+
+    @Test
+    void update_ValueTheFieldCannotTake_IsNamedToo() throws Exception {
+        Map<String, String> invalidByField = Map.of(
+                "actions[1].endsOn", GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"endsOn\": \"\""),
+                "actions[1].usesMax", GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"usesMax\": 99999999999"),
+                "actions[1].steps[0].modifier.target", GUARD.replace("EVASION", "NO_SUCH_STAT"));
+
+        for (Map.Entry<String, String> invalid : invalidByField.entrySet()) {
+            putActions(adminToken, featureId, body(GUARD, invalid.getValue()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors['" + invalid.getKey() + "']")
+                            .value("missing or not a valid value"));
+        }
+        for (String unreadable : List.of("", "not json")) {
+            putActions(adminToken, featureId, unreadable)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.body").value("missing or not a valid value"));
+        }
     }
 
     // ==================== helpers ====================
