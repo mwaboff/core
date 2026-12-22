@@ -493,6 +493,52 @@ class LevelUpControllerIntegrationTest {
     }
 
     @Test
+    void levelUpThenUndo_CardsThatLeftTheLoadout_AreSwitchedOffAndKeepTheirUses() throws Exception {
+        List<DomainCard> owned = equipFiveCards();
+        DomainCard vaulted = owned.get(0);
+        DomainCard tradedOut = owned.get(1);
+        DomainCard untouched = owned.get(2);
+        for (DomainCard card : List.of(vaulted, tradedOut, untouched)) {
+            switchOnWithOneUse(card);
+        }
+        flushAndClear();
+        LevelUpRequest request = basicRequest();
+        request.setUnequipDomainCardId(vaulted.getId());
+        request.setTrades(List.of(DomainCardTradeRequest.builder()
+                .tradeOutCardIds(List.of(tradedOut.getId()))
+                .tradeInCardIds(List.of(saveDomainCard("Traded In").getId())).build()));
+
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        assertThat(actionStateOf(vaulted)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(tradedOut)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(untouched)).isEqualTo("1 used, on");
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        assertThat(equippedCardIds()).contains(vaulted.getId(), tradedOut.getId());
+        assertThat(actionStateOf(vaulted)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(tradedOut)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(untouched)).isEqualTo("1 used, on");
+    }
+
+    @Test
+    void undoLevelUp_WhenThePlayerSwitchedOnACardItRemoves_SwitchesItOff() throws Exception {
+        equipFiveCards();
+        DomainCard gained = saveDomainCard("Gained");
+        LevelUpRequest request = basicRequest();
+        request.setNewDomainCardId(gained.getId());
+        postLevelUp(request).andExpect(status().isOk());
+        switchOnWithOneUse(gained);
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+
+        assertThat(actionStateOf(gained)).isEqualTo("1 used, off");
+    }
+
+    @Test
     void levelUp_NullExperienceId_Returns400() throws Exception {
         setLevelByHand(2);
         LevelUpRequest request = requestOf(AdvancementType.BOOST_EXPERIENCES, AdvancementType.GAIN_HP);
@@ -685,6 +731,27 @@ class LevelUpControllerIntegrationTest {
         entityManager.flush();
         entityManager.clear();
         return cards;
+    }
+
+    /** Records one use of a new action on the card, and switches the action on. */
+    private void switchOnWithOneUse(DomainCard card) {
+        Feature feature = Feature.builder()
+                .name(card.getName()).featureType(FeatureType.DOMAIN).isOfficial(true).build();
+        entityManager.persist(feature);
+        FeatureAction action = FeatureAction.builder()
+                .feature(feature).displayOrder(0).actionType(FeatureActionType.TOGGLE).usesMax(1).build();
+        entityManager.persist(action);
+        entityManager.persist(CharacterSheetActionState.builder()
+                .characterSheet(characterSheetRepository.getReferenceById(testSheet.getId()))
+                .card(domainCardRepository.getReferenceById(card.getId()))
+                .featureAction(action).used(1).active(true).build());
+    }
+
+    private String actionStateOf(DomainCard card) {
+        CharacterSheetActionState state = entityManager.createQuery(
+                        "SELECT s FROM CharacterSheetActionState s WHERE s.card.id = :cardId", CharacterSheetActionState.class)
+                .setParameter("cardId", card.getId()).getSingleResult();
+        return state.getUsed() + " used, " + (state.getActive() ? "on" : "off");
     }
 
     private List<Long> equippedCardIds() {
