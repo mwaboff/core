@@ -1,6 +1,5 @@
 package com.aboff.core.controller.dh;
 
-import com.aboff.core.model.dto.dh.response.CharacterSheetResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.CharacterSheetActionState;
@@ -20,7 +19,6 @@ import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.security.CustomUserDetails;
-import com.aboff.core.service.dh.CharacterSheetService;
 import com.aboff.core.service.dh.FeatureActionWriter;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -35,6 +33,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -42,6 +42,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -51,7 +52,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Integration tests for the uses, switched-on actions and tokens saved and read through the
- * character sheet endpoints. Every request starts with an empty session, as it does in production.
+ * character sheet endpoints, and for how many queries reading cards takes. Every request starts
+ * with an empty session, as it does in production.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -66,9 +68,6 @@ class CharacterSheetCardStateIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private CharacterSheetService characterSheetService;
 
     @Autowired
     private FeatureActionWriter featureActionWriter;
@@ -301,36 +300,50 @@ class CharacterSheetCardStateIntegrationTest {
     // ==================== queries ====================
 
     @Test
-    void readingASheetTakesNoMoreQueriesForTenCardsThanForOne() {
-        assertThat(queriesToRead(10)).isEqualTo(queriesToRead(1));
+    void readingASheetTakesNoMoreQueriesForTenCardsThanForOne() throws Exception {
+        assertThat(queriesToReadASheetWith(10)).isEqualTo(queriesToReadASheetWith(1));
     }
 
-    private long queriesToRead(int cards) {
+    @Test
+    void listingDomainCardsTakesNoMoreQueriesForTenThanForOne() throws Exception {
+        // Cards are listed by name, so these come before the example card, whose actions have no gate.
+        for (int i = 0; i < 10; i++) {
+            persistCardWithGatedAction("Card " + i);
+        }
+
+        assertThat(queriesToListCards(10)).isEqualTo(queriesToListCards(1));
+    }
+
+    private long queriesToReadASheetWith(int cards) throws Exception {
         CharacterSheet read = persistSheet();
         for (int i = 0; i < cards; i++) {
-            Feature feature = feature("Feature " + i);
-            FeatureAction action = addAction(feature, FeatureActionType.ACTIVE);
-            Domain domain = persistDomain("Gate " + cards + "." + i);
-            action.setSynergyGateDomain(domain);
-            action.setSynergyGateMinCount(4);
-            DomainCard held = persistCard("Card " + cards + "." + i, feature);
+            DomainCard held = persistCardWithGatedAction("Card " + cards + "." + i);
             hold(read, held, i < 5);
-            entityManager.persist(CharacterSheetActionState.builder()
-                    .characterSheet(read).card(held).featureAction(action).used(1).build());
+            entityManager.persist(CharacterSheetActionState.builder().characterSheet(read).card(held)
+                    .featureAction(held.getFeatures().iterator().next().getActions().getFirst()).used(1).build());
             entityManager.persist(CharacterSheetCardTokens.builder()
                     .characterSheet(read).card(held).tokens(1).build());
         }
+        return queriesFor(get("/api/dh/character-sheets/{id}", read.getId()).param("expand", SHEET_PAGE_EXPAND),
+                jsonPath("$.domainCards[*].features[*].actions[*].steps[*].materials[*]", hasSize(cards)),
+                jsonPath("$.featureActionStates", hasSize(cards)),
+                jsonPath("$.cardTokens", hasSize(cards)));
+    }
+
+    private long queriesToListCards(int size) throws Exception {
+        return queriesFor(get("/api/dh/cards/domain").param("expand", "features,actions,costTags,modifiers")
+                        .param("expansionId", expansion.getId().toString()).param("size", String.valueOf(size)),
+                jsonPath("$.content", hasSize(size)));
+    }
+
+    private long queriesFor(MockHttpServletRequestBuilder request, ResultMatcher... expected) throws Exception {
         detachAll();
         Statistics statistics = sessionFactory.getStatistics();
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            CharacterSheetResponse response =
-                    characterSheetService.getCharacterSheetById(read.getId(), SHEET_PAGE_EXPAND);
-            assertThat(response.getFeatureActionStates()).hasSize(cards);
-            assertThat(response.getCardTokens()).hasSize(cards);
-            assertThat(response.getDomainCards()).hasSize(cards)
-                    .allSatisfy(held -> assertThat(held.getFeatures().getFirst().getActions()).hasSize(1));
+            mockMvc.perform(request.with(user(new CustomUserDetails(player))))
+                    .andExpect(status().isOk()).andExpectAll(expected);
             return statistics.getPrepareStatementCount();
         } finally {
             statistics.setStatisticsEnabled(false);
@@ -439,6 +452,14 @@ class CharacterSheetCardStateIntegrationTest {
         feature.getActions().add(action);
         entityManager.persist(action);
         return action;
+    }
+
+    private DomainCard persistCardWithGatedAction(String name) {
+        Feature feature = feature(name);
+        FeatureAction action = addAction(feature, FeatureActionType.ACTIVE);
+        action.setSynergyGateDomain(persistDomain("Gate of " + name));
+        action.setSynergyGateMinCount(4);
+        return persistCard(name, feature);
     }
 
     private DomainCard persistCard(String name, Feature feature) {
