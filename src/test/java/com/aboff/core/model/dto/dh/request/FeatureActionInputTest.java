@@ -9,6 +9,7 @@ import com.aboff.core.model.enums.ModifierOperation;
 import com.aboff.core.model.enums.ModifierTarget;
 import com.aboff.core.model.enums.ModifierValueSource;
 import com.aboff.core.model.enums.Range;
+import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.RollType;
 import com.aboff.core.model.enums.StepActor;
 import com.aboff.core.model.enums.Trait;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -210,6 +212,16 @@ class FeatureActionInputTest {
         step.setRange(range);
 
         assertThat(invalidPaths(action(step))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(ResetCadence.class)
+    void acceptsOnlyRestsAndSessionsAsEndsOn(ResetCadence endsOn) {
+        FeatureActionInput action = action(narrative());
+        action.setEndsOn(endsOn);
+
+        boolean allowed = Set.of(ResetCadence.ANY_REST, ResetCadence.LONG_REST, ResetCadence.SESSION).contains(endsOn);
+        assertThat(invalidPaths(action)).isEqualTo(allowed ? List.of() : List.of("endsOnAllowed"));
     }
 
     @Test

@@ -52,6 +52,8 @@ public class FeatureActionInput {
 
     private String expiresOn;
 
+    private ResetCadence endsOn;
+
     private Boolean requiresGm;
 
     private Boolean vaultOnUse;
@@ -79,6 +81,15 @@ public class FeatureActionInput {
     @AssertTrue(message = "consumesUseOn requires usesMax or usesMaxExpression")
     public boolean isConsumesUseOnCapped() {
         return consumesUseOn == null || usesMax != null || usesMaxExpression != null;
+    }
+
+    /**
+     * @return false if {@code endsOn} is a cadence that cannot end an effect
+     */
+    @AssertTrue(message = "endsOn must be ANY_REST, LONG_REST or SESSION")
+    public boolean isEndsOnAllowed() {
+        return endsOn == null || endsOn == ResetCadence.ANY_REST
+                || endsOn == ResetCadence.LONG_REST || endsOn == ResetCadence.SESSION;
     }
 
     /**

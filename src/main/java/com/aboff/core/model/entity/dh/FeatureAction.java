@@ -114,6 +114,15 @@ public class FeatureAction extends BaseEntity {
     private String expiresOn;
 
     /**
+     * Which rest, or the start of a new session, switches this action's effect off and clears
+     * the tokens it placed. Null when none of them does. Only {@code ANY_REST},
+     * {@code LONG_REST} and {@code SESSION} are allowed.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ends_on", length = 20)
+    private ResetCadence endsOn;
+
+    /**
      * Which roll outcome burns a use of {@link #usesMax}/{@link #usesMaxExpression}. Null means
      * the use is always consumed. Bookkeeping only -- never disables or hides the chip.
      */

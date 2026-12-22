@@ -53,6 +53,9 @@ class EnumCheckConstraintTest {
                 constraint("chk_feature_modifiers_target", ModifierTarget.values()),
                 constraint("chk_feature_actions_action_type", FeatureActionType.values()),
                 constraint("chk_feature_actions_reset_cadence", ResetCadence.values()),
+                // Input validation rejects the rest.
+                constraint("chk_feature_actions_ends_on",
+                        new Enum<?>[] {ResetCadence.ANY_REST, ResetCadence.LONG_REST, ResetCadence.SESSION}),
                 constraint("chk_feature_actions_consumes_use_on", UseGate.values()),
                 constraint("chk_feature_action_steps_step_type", FeatureStepType.values()),
                 constraint("chk_feature_action_steps_payer", StepActor.values()),

@@ -16,6 +16,7 @@ CREATE TABLE feature_actions (
     uses_max INTEGER,
     uses_max_expression TEXT,
     expires_on TEXT,
+    ends_on VARCHAR(20),
     consumes_use_on VARCHAR(10),
     requires_gm BOOLEAN NOT NULL DEFAULT FALSE,
     vault_on_use BOOLEAN NOT NULL DEFAULT FALSE,
@@ -35,6 +36,10 @@ CREATE TABLE feature_actions (
     )),
     CONSTRAINT chk_feature_actions_reset_cadence CHECK (reset_cadence IS NULL OR reset_cadence IN (
         'ANY_REST', 'LONG_REST', 'SHORT_REST', 'SESSION', 'SCENE', 'GM_TURN', 'PERMANENT'
+    )),
+    -- narrower than reset_cadence: only what a player can press ends an effect
+    CONSTRAINT chk_feature_actions_ends_on CHECK (ends_on IS NULL OR ends_on IN (
+        'ANY_REST', 'LONG_REST', 'SESSION'
     )),
     CONSTRAINT chk_feature_actions_consumes_use_on CHECK (consumes_use_on IS NULL OR consumes_use_on IN (
         'SUCCESS', 'FAILURE'

@@ -9,6 +9,7 @@ import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.enums.DomainCardType;
 import com.aboff.core.model.enums.FeatureType;
+import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.repository.ActiveTokenRepository;
 import com.aboff.core.repository.UserRepository;
@@ -178,17 +179,19 @@ class FeatureActionImportControllerIntegrationTest {
     }
 
     @Test
-    void reimport_ReorderedAndReworded_KeepsIdsAndAppliesTheChanges() throws Exception {
+    void reimport_ReorderedAndEdited_KeepsIdsAndAppliesTheChanges() throws Exception {
         importOnce(body("Lantern of Glass", STRIKE, GUARD), 0, 2, 0);
         Long strikeId = actions().get(0).getId();
         Long guardId = actions().get(1).getId();
 
-        String reworded = STRIKE.replace("Example notes.", "New notes.").replace("\"D8\"", "\"D10\"");
-        importOnce(body("Lantern of Glass", GUARD, reworded), 2, 0, 0);
+        String edited = STRIKE.replace("Example notes.", "New notes.").replace("\"D8\"", "\"D10\"")
+                .replace("\"notes\"", "\"endsOn\": \"LONG_REST\", \"notes\"");
+        importOnce(body("Lantern of Glass", GUARD, edited), 2, 0, 0);
 
         assertThat(actions()).extracting(FeatureAction::getId).containsExactly(guardId, strikeId);
         FeatureAction strike = actions().get(1);
         assertThat(strike.getNotes()).isEqualTo("New notes.");
+        assertThat(strike.getEndsOn()).isEqualTo(ResetCadence.LONG_REST);
         assertThat(strike.getSteps()).hasSize(2);
         assertThat(strike.getSteps().get(1).getDamage().getDiceType().name()).isEqualTo("D10");
         assertThat(stepCount()).isEqualTo(3);

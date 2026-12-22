@@ -250,12 +250,13 @@ class FeatureActionImportServiceTest {
     // ==================== matching actions ====================
 
     @Test
-    void importActions_ActionsReorderedAndReworded_KeepTheirIds() {
+    void importActions_ActionsReorderedAndEdited_KeepTheirIds() {
         existingActions(
                 existing(101L, "First", FeatureStepType.ROLL, FeatureStepType.DAMAGE),
                 existing(102L, "Second", FeatureStepType.NARRATIVE));
         FeatureActionInput second = input("Second", FeatureStepType.NARRATIVE);
         second.setNotes("Reworded.");
+        second.setEndsOn(ResetCadence.LONG_REST);
         FeatureActionInput first = input("First", FeatureStepType.ROLL, FeatureStepType.DAMAGE);
 
         FeatureActionImportResponse response = importOnto(second, first);
