@@ -221,10 +221,11 @@ Replaces a feature's whole list of actions. The `GET` response can be edited and
 
   Each name is the path of a field in the request. A rule about more than one field, or about which
   values a field allows, adds `Exclusive`, `Capped` or `Allowed` to the field it belongs beside:
-  `usesMaxExclusive`, `consumesUseOnCapped`, `endsOnAllowed`, `amountExclusive`,
-  `choicePicksExclusive`, `rangeAllowed`, `damage.diceCountExclusive`, `damage.modifierExclusive`
-  and `modifier.valueExclusive`. A body that is not JSON is reported as `body`. An unknown domain or
-  a value of the wrong type is reported alone, so fixing it can reveal other errors.
+  `usesMaxExclusive`, `resetCadenceCapped`, `consumesUseOnCapped`, `endsOnAllowed`,
+  `amountExclusive`, `choicePicksExclusive`, `rangeAllowed`, `damage.diceCountExclusive`,
+  `damage.modifierExclusive` and `modifier.valueExclusive`. Broken JSON is reported under the field
+  where it breaks, or `body`. That, a value of the wrong type and an unknown domain are each
+  reported alone, so fixing one can reveal other errors.
 - `400 Bad Request` with `message` -- an `id` is not on this feature or is listed twice, or the
   feature's type is not `DOMAIN`
 - `401 Unauthorized` -- Missing or invalid JWT token
@@ -337,13 +338,17 @@ Also:
   `amountExpression`, `damage.diceCount` and `damage.diceCountExpression`, `damage.modifier` and
   `damage.modifierExpression`, `choicePicks` and `choicePicksExpression`.
 - `modifier` needs exactly one of `value` and `valueSource`.
+- `resetCadence` and a use limit (`usesMax` or `usesMaxExpression`) go together: send both or
+  neither. A use that never comes back is `PERMANENT`.
 - `consumesUseOn` needs a use limit.
+- Blank text counts as missing, and lists cannot contain null.
 - `endsOn` accepts only the three values above, not every `resetCadence`.
 - `usesMax`, `amount`, `damage.diceCount`, `choicePicks`, `synergyGate.minCount` and a material's
   `amount` must be at least 1.
 
 **Error Responses:**
-- `400 Bad Request` -- Invalid body. Nothing is written for any card. `fieldErrors` names each problem:
+- `400 Bad Request` -- Missing `dryRun`, unreadable JSON or an invalid body. Nothing is written for
+  any card. `fieldErrors` names each problem:
 
 ```json
 {

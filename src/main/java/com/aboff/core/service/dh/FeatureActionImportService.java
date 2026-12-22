@@ -11,8 +11,10 @@ import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
 import com.aboff.core.model.enums.FeatureActionType;
 import com.aboff.core.model.enums.FeatureStepType;
+import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.repository.dh.DomainCardRepository;
+import com.aboff.core.repository.dh.FeatureRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,6 +47,7 @@ import java.util.stream.Collectors;
 public class FeatureActionImportService {
 
     private final DomainCardRepository domainCardRepository;
+    private final FeatureRepository featureRepository;
     private final FeatureActionWriter featureActionWriter;
 
     /**
@@ -56,6 +59,11 @@ public class FeatureActionImportService {
      */
     @Transactional
     public FeatureActionImportResponse importActions(FeatureActionImportRequest request, boolean dryRun) {
+        if (!dryRun) {
+            // All at once and before anything reads their actions, which decide the IDs to keep.
+            featureRepository.findByFeatureTypeForUpdate(FeatureType.DOMAIN);
+        }
+
         // The catalog has a few hundred domain cards, so loading them all is simpler than
         // repeating the name normalization in SQL.
         Map<String, List<DomainCard>> cardsByName = domainCardRepository.findAll().stream()

@@ -12,6 +12,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -320,6 +321,21 @@ public class GlobalExceptionHandler {
         }
         return validationFailed(
                 Map.of(field.isEmpty() ? "body" : field.toString(), "missing or not a valid value"), request);
+    }
+
+    /**
+     * Handles MissingServletRequestParameterException.
+     * Returns 400 Bad Request naming the query parameter.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ValidationErrorResponse> handleMissingParameter(
+            MissingServletRequestParameterException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of(ex.getParameterName(), "query parameter is required"), request);
     }
 
     private ResponseEntity<ValidationErrorResponse> validationFailed(

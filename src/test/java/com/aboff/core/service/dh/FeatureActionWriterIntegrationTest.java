@@ -147,6 +147,7 @@ class FeatureActionWriterIntegrationTest {
                         .build(),
                 FeatureActionInput.builder()
                         .actionType(FeatureActionType.ACTIVE).usesMaxExpression("example uses")
+                        .resetCadence(ResetCadence.PERMANENT)
                         .requiresGm(false).vaultOnUse(false).steps(List.of(narrative()))
                         .build());
 

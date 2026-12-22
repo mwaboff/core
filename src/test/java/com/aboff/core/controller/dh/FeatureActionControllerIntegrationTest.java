@@ -267,8 +267,9 @@ class FeatureActionControllerIntegrationTest {
                 """;
         String brokenLimit = GUARD.replace("\"TOGGLE\"",
                 "\"TOGGLE\", \"usesMax\": 1, \"usesMaxExpression\": \"example\"");
+        String cadenceWithoutLimit = GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"resetCadence\": \"SCENE\"");
 
-        ResultActions result = putActions(adminToken, featureId, body(broken, brokenLimit))
+        ResultActions result = putActions(adminToken, featureId, body(broken, brokenLimit, cadenceWithoutLimit))
                 .andExpect(status().isBadRequest());
 
         for (String name : List.of(
@@ -277,10 +278,11 @@ class FeatureActionControllerIntegrationTest {
                 "actions[0].steps[0].rangeAllowed",
                 "actions[0].steps[1].damage.diceCountExclusive", "actions[0].steps[1].damage.modifierExclusive",
                 "actions[0].steps[2].modifier.valueExclusive",
-                "actions[1].usesMaxExclusive")) {
+                "actions[1].usesMaxExclusive", "actions[1].resetCadenceCapped",
+                "actions[2].resetCadenceCapped")) {
             result.andExpect(jsonPath("$.fieldErrors['" + name + "']").isString());
         }
-        result.andExpect(jsonPath("$.fieldErrors", aMapWithSize(9)));
+        result.andExpect(jsonPath("$.fieldErrors", aMapWithSize(11)));
     }
 
     @Test

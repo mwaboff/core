@@ -3,6 +3,7 @@ package com.aboff.core.model.dto.dh.request;
 import com.aboff.core.model.enums.FeatureActionType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.UseGate;
+import com.aboff.core.util.BlankToNull;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -14,12 +15,14 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.util.List;
 
 /**
  * One action of a feature, as sent by an admin edit or by the import. Its place in the list it
- * is sent in is its display order. See {@code FeatureAction} for what each field means.
+ * is sent in is its display order. See {@code FeatureAction} for what each field means. Blank text
+ * counts as missing.
  */
 @Data
 @Builder
@@ -37,8 +40,10 @@ public class FeatureActionInput {
     private FeatureActionType actionType;
 
     @Size(max = 100, message = "label must be at most 100 characters")
+    @JsonDeserialize(converter = BlankToNull.class)
     private String label;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String trigger;
 
     private ResetCadence resetCadence;
@@ -46,10 +51,12 @@ public class FeatureActionInput {
     @Positive(message = "usesMax must be at least 1")
     private Integer usesMax;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String usesMaxExpression;
 
     private UseGate consumesUseOn;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String expiresOn;
 
     private ResetCadence endsOn;
@@ -61,11 +68,12 @@ public class FeatureActionInput {
     @Valid
     private SynergyGate synergyGate;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String notes;
 
     @NotEmpty(message = "an action needs at least one step")
     @Valid
-    private List<FeatureActionStepInput> steps;
+    private List<@NotNull(message = "must not be null") FeatureActionStepInput> steps;
 
     /**
      * @return false if both halves of the pair are set
@@ -73,6 +81,15 @@ public class FeatureActionInput {
     @AssertTrue(message = "usesMax and usesMaxExpression are mutually exclusive")
     public boolean isUsesMaxExclusive() {
         return usesMax == null || usesMaxExpression == null;
+    }
+
+    /**
+     * @return false if a use limit has no cadence to refresh it, or a cadence has no limit.
+     *         {@code PERMANENT} is the cadence of a use that never comes back.
+     */
+    @AssertTrue(message = "a use limit and a resetCadence must be sent together")
+    public boolean isResetCadenceCapped() {
+        return (resetCadence != null) == (usesMax != null || usesMaxExpression != null);
     }
 
     /**
