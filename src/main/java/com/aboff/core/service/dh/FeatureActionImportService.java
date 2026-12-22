@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
@@ -49,6 +50,8 @@ import java.util.stream.Collectors;
  *       apostrophe-normalized. Zero or more than one match fails the whole card.</li>
  *   <li>Align each shard feature to the card's {@code features} rows (via {@code card_features})
  *       by normalized description. Zero or more than one match fails the whole card.</li>
+ *   <li>Resolve every action's {@code synergy_gate} domain by name, case-insensitive. An unknown
+ *       domain fails the whole card.</li>
  *   <li>Only if every feature on a card aligns unambiguously is anything written for it -- a
  *       partially-aligned card writes nothing at all.</li>
  * </ol>
@@ -90,6 +93,9 @@ public class FeatureActionImportService {
                 .filter(card -> !card.isDeleted())
                 .collect(Collectors.groupingBy(card -> normalizeName(card.getName())));
 
+        Map<String, Domain> domainsByName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        domainRepository.findAll().forEach(domain -> domainsByName.putIfAbsent(domain.getName(), domain));
+
         List<String> matchedCardNames = new ArrayList<>();
         List<FeatureActionImportFailure> failures = new ArrayList<>();
         int featuresWritten = 0;
@@ -100,7 +106,7 @@ public class FeatureActionImportService {
         for (ShardCard shardCard : shard.getCards()) {
             CardAlignment alignment;
             try {
-                alignment = alignCard(shardCard, cardsByNormalizedName);
+                alignment = alignCard(shardCard, cardsByNormalizedName, domainsByName);
             } catch (CardAlignmentException e) {
                 log.warn("Feature action import: card '{}' failed to align: {}", shardCard.getName(), e.getMessage());
                 failures.add(FeatureActionImportFailure.builder()
@@ -116,7 +122,7 @@ public class FeatureActionImportService {
                     shardActions = List.of();
                 }
                 if (!dryRun) {
-                    replaceFeatureActions(entry.getKey(), shardActions);
+                    replaceFeatureActions(entry.getKey(), shardActions, domainsByName);
                 }
                 featuresWritten++;
                 actionsWritten += shardActions.size();
@@ -152,14 +158,18 @@ public class FeatureActionImportService {
 
     /**
      * Resolves one shard card to exactly one {@code DomainCard} and aligns every one of its
-     * features to exactly one of that card's {@code Feature} rows.
+     * features to exactly one of that card's {@code Feature} rows, and checks that every
+     * synergy-gate domain those features name exists.
      *
      * @param shardCard             the shard's card
      * @param cardsByNormalizedName every active domain card, keyed by normalized name
+     * @param domainsByName         every domain, keyed case-insensitively by name
      * @return the resolved card and its complete feature alignment
-     * @throws CardAlignmentException if the card or any of its features do not align unambiguously
+     * @throws CardAlignmentException if the card or any of its features do not align unambiguously,
+     *                                or a synergy gate names an unknown domain
      */
-    private CardAlignment alignCard(ShardCard shardCard, Map<String, List<DomainCard>> cardsByNormalizedName) {
+    private CardAlignment alignCard(
+            ShardCard shardCard, Map<String, List<DomainCard>> cardsByNormalizedName, Map<String, Domain> domainsByName) {
         if (!SUPPORTED_SHARD_CARD_TYPE.equalsIgnoreCase(shardCard.getCardType())) {
             throw new CardAlignmentException("card_type '" + shardCard.getCardType()
                     + "' is not supported by this endpoint (only DOMAIN is)");
@@ -195,10 +205,30 @@ public class FeatureActionImportService {
                         + preview(shardFeature.getDescription())
                         + "' aligns ambiguously to " + matches.size() + " DB feature rows on this card");
             }
+            requireKnownSynergyGateDomains(shardFeature, domainsByName);
             alignments.put(matches.get(0), shardFeature);
         }
 
         return new CardAlignment(dbCard, alignments);
+    }
+
+    /**
+     * Checks that every synergy gate on a shard feature names an existing domain, so that an
+     * unknown one fails its card before anything is written.
+     *
+     * @param shardFeature  the shard feature whose actions to check
+     * @param domainsByName every domain, keyed case-insensitively by name
+     * @throws CardAlignmentException if a synergy gate names an unknown domain
+     */
+    private void requireKnownSynergyGateDomains(ShardFeature shardFeature, Map<String, Domain> domainsByName) {
+        List<ShardAction> shardActions = shardFeature.getActions() == null ? List.of() : shardFeature.getActions();
+        for (ShardAction shardAction : shardActions) {
+            ShardSynergyGate synergyGate = shardAction.getSynergyGate();
+            if (synergyGate != null && !domainsByName.containsKey(synergyGate.getDomain())) {
+                throw new CardAlignmentException(
+                        "synergy_gate.domain '" + synergyGate.getDomain() + "' does not match any Domain row");
+            }
+        }
     }
 
     /**
@@ -213,10 +243,12 @@ public class FeatureActionImportService {
      * replace-on-reimport writer.
      * </p>
      *
-     * @param feature      the DB feature row to replace actions for
-     * @param shardActions the shard's actions for the aligned feature, in display order
+     * @param feature       the DB feature row to replace actions for
+     * @param shardActions  the shard's actions for the aligned feature, in display order
+     * @param domainsByName every domain, keyed case-insensitively by name
      */
-    private void replaceFeatureActions(Feature feature, List<ShardAction> shardActions) {
+    private void replaceFeatureActions(
+            Feature feature, List<ShardAction> shardActions, Map<String, Domain> domainsByName) {
         List<FeatureAction> existing = featureActionRepository
                 .findByFeatureIdAndDeletedAtIsNullOrderByDisplayOrder(feature.getId());
         if (!existing.isEmpty()) {
@@ -242,12 +274,7 @@ public class FeatureActionImportService {
 
             ShardSynergyGate synergyGate = shardAction.getSynergyGate();
             if (synergyGate != null) {
-                Domain domain = domainRepository.findAll().stream()
-                        .filter(d -> d.getName().equalsIgnoreCase(synergyGate.getDomain()))
-                        .findFirst()
-                        .orElseThrow(() -> new CardAlignmentException(
-                                "synergy_gate.domain '" + synergyGate.getDomain() + "' does not match any Domain row"));
-                action.setSynergyGateDomain(domain);
+                action.setSynergyGateDomain(domainsByName.get(synergyGate.getDomain()));
                 action.setSynergyGateMinCount(synergyGate.getMinCount());
             }
 

@@ -5,6 +5,7 @@ import com.aboff.core.model.dto.dh.request.ShardAction;
 import com.aboff.core.model.dto.dh.request.ShardActionStep;
 import com.aboff.core.model.dto.dh.request.ShardCard;
 import com.aboff.core.model.dto.dh.request.ShardFeature;
+import com.aboff.core.model.dto.dh.request.ShardSynergyGate;
 import com.aboff.core.model.dto.dh.response.FeatureActionImportResponse;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.DomainCard;
@@ -21,6 +22,9 @@ import com.aboff.core.repository.dh.FeatureActionStepRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,6 +34,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -259,6 +264,58 @@ class FeatureActionImportServiceTest {
 
         assertThat(response.getCardsMatched()).isEqualTo(1);
         assertThat(response.getFailures()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void importShard_unknownSynergyGateDomain_failsThatCardOnly(boolean dryRun) {
+        Feature gatedFeature = Feature.builder().id(30L).featureType(FeatureType.DOMAIN)
+                .description("Gated text.").build();
+        DomainCard gatedCard = DomainCard.builder().id(4L).name("Gated Card").isOfficial(true).build();
+        gatedCard.setFeatures(Set.of(gatedFeature));
+        when(domainCardRepository.findAll()).thenReturn(List.of(card, gatedCard));
+        when(domainRepository.findAll()).thenReturn(List.of(Domain.builder().id(5L).name("Arcana").build()));
+        lenient().when(featureActionRepository.save(any(FeatureAction.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ShardCard gatedShardCard = shardWith("Gated Card", "Gated text.").getCards().get(0);
+        gatedShardCard.getFeatures().get(0).getActions().get(0).setSynergyGate(
+                ShardSynergyGate.builder().domain("NO_SUCH_DOMAIN").minCount(4).build());
+        ShardCard goodShardCard = shardWith("Book of Ava", feature.getDescription()).getCards().get(0);
+        FeatureActionShardImportRequest shard = FeatureActionShardImportRequest.builder()
+                .batchId("DOM-01")
+                .cards(List.of(gatedShardCard, goodShardCard))
+                .build();
+
+        FeatureActionImportResponse response = service.importShard(shard, dryRun);
+
+        assertThat(response.getMatchedCardNames()).containsExactly("Book of Ava");
+        assertThat(response.getActionsWritten()).isEqualTo(1);
+        assertThat(response.getFailures()).singleElement().satisfies(failure -> {
+            assertThat(failure.getCardName()).isEqualTo("Gated Card");
+            assertThat(failure.getReason()).contains("synergy_gate.domain", "NO_SUCH_DOMAIN");
+        });
+        verify(featureActionRepository, never())
+                .findByFeatureIdAndDeletedAtIsNullOrderByDisplayOrder(gatedFeature.getId());
+    }
+
+    @Test
+    void importShard_write_resolvesSynergyGateDomainCaseInsensitively() {
+        Domain arcana = Domain.builder().id(5L).name("Arcana").build();
+        when(domainCardRepository.findAll()).thenReturn(List.of(card));
+        when(domainRepository.findAll()).thenReturn(List.of(arcana));
+        when(featureActionRepository.save(any(FeatureAction.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
+        shard.getCards().get(0).getFeatures().get(0).getActions().get(0).setSynergyGate(
+                ShardSynergyGate.builder().domain("ARCANA").minCount(4).build());
+
+        service.importShard(shard, false);
+
+        ArgumentCaptor<FeatureAction> saved = ArgumentCaptor.forClass(FeatureAction.class);
+        verify(featureActionRepository).save(saved.capture());
+        assertThat(saved.getValue().getSynergyGateDomain()).isSameAs(arcana);
+        assertThat(saved.getValue().getSynergyGateMinCount()).isEqualTo(4);
     }
 
     private FeatureActionShardImportRequest shardWith(String cardName, String featureDescription) {
