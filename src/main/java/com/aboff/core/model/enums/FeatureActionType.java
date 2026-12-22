@@ -1,12 +1,7 @@
 package com.aboff.core.model.enums;
 
 /**
- * Represents what kind of thing a {@code feature_action} row is in the Daggerheart TTRPG system.
- * <p>
- * One row is one clickable chip, or one always-on passive block. See the Feature Actions
- * encoding contract ({@code .research/feature-actions/contract/vocabulary.json}, key
- * {@code closed.action_type}) for the full rationale behind each value.
- * </p>
+ * What kind of thing a {@code FeatureAction} is.
  */
 public enum FeatureActionType {
 
@@ -23,14 +18,12 @@ public enum FeatureActionType {
     PASSIVE,
 
     /**
-     * The actor turns it on and off; state persists in the uses row's active flag and honours
-     * the same reset cadence.
+     * The actor turns it on and off.
      */
     TOGGLE,
 
     /**
-     * Fires in response to a trigger rather than on the actor's initiative. The verbatim
-     * trigger condition is carried in {@code FeatureAction.trigger}.
+     * Something else sets it off, described in {@code FeatureAction.trigger}.
      */
     REACTION,
 

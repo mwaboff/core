@@ -1,15 +1,9 @@
 package com.aboff.core.model.enums;
 
 /**
- * Who bears the effect of a {@code feature_action_step} ({@code payer}), or who makes its roll
- * ({@code roller}). The two fields share this one value set but answer different questions --
- * conflating them was the specific defect the Feature Actions contract's Fireball dry run
- * exposed, so they stay two separate columns even though both are typed {@code StepActor}.
- * <p>
- * Only {@code SELF} may render as a clickable chip; every other value renders as an
- * informational tag. See the Feature Actions encoding contract's {@code closed.payer} and
- * {@code closed.roller} vocabularies.
- * </p>
+ * Who bears the effect of a {@code FeatureActionStep} ({@code payer}), or who makes its roll
+ * ({@code roller}). The two are separate fields because they often differ: a caster rolls damage
+ * that a target takes. Only a step the actor performs renders as a clickable chip.
  */
 public enum StepActor {
 

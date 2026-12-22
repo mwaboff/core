@@ -1,14 +1,8 @@
 package com.aboff.core.model.enums;
 
 /**
- * Which roll outcome burns a use of a limited-use {@code feature_action}.
- * <p>
- * Governs only {@code FeatureAction.consumesUseOn}: whether pressing the chip consumes one of
- * {@code usesMax}. This is bookkeeping, not branching -- a chip is never disabled or hidden by
- * its value. Absence means the use is always consumed, which is the ordinary case; there is
- * deliberately no {@code ALWAYS} value, since that meaning is already carried by a null. See the
- * Feature Actions encoding contract's {@code closed.use_gate} vocabulary.
- * </p>
+ * Which roll outcome spends a use of a limited-use {@code FeatureAction}. Absence means the use is
+ * always spent. Bookkeeping only: a chip is never disabled or hidden by this.
  */
 public enum UseGate {
 

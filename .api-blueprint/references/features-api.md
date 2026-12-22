@@ -58,7 +58,7 @@ are MODERATOR+ only" above)
 | featureType    | string  | -       | Filter by feature type enum value                |
 | expand         | string  | -       | Comma-separated relationships to expand          |
 
-**Expand Options:** `expansion`, `costTags`, `modifiers`
+**Expand Options:** `expansion`, `costTags`, `modifiers`, `actions` (see `feature-actions-api.md`)
 
 **Response:** `200 OK`
 
@@ -150,7 +150,7 @@ are MODERATOR+ only" above)
 |-----------|--------|------------------------------------------|
 | expand    | string | Comma-separated relationships to expand  |
 
-**Expand Options:** `expansion`, `costTags`, `modifiers`
+**Expand Options:** `expansion`, `costTags`, `modifiers`, `actions` (see `feature-actions-api.md`)
 
 **Response:** `200 OK`
 

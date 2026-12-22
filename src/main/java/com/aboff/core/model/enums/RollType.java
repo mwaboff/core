@@ -1,10 +1,7 @@
 package com.aboff.core.model.enums;
 
 /**
- * Which kind of roll a {@code ROLL}-type {@code feature_action_step} calls for.
- * <p>
- * Mirrors the Feature Actions encoding contract's {@code closed.roll_type} vocabulary.
- * </p>
+ * Which kind of roll a {@code ROLL} step calls for.
  */
 public enum RollType {
 

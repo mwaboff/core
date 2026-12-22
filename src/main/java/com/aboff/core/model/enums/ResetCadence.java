@@ -1,28 +1,22 @@
 package com.aboff.core.model.enums;
 
 /**
- * When a limited-use {@code feature_action}'s use counter refreshes.
- * <p>
- * Mirrors the Feature Actions encoding contract's {@code closed.reset_cadence} vocabulary.
- * There is deliberately no {@code ENCOUNTER} value -- zero occurrences in either rulebook --
- * and {@code GM_TURN} exists despite being adversary/environment-only content, deferred rather
- * than removed. Absence (a null {@code FeatureAction.resetCadence}) means unlimited use.
- * </p>
+ * When a limited-use {@code FeatureAction}'s use counter refreshes. Absence means unlimited use.
  */
 public enum ResetCadence {
 
     /**
-     * Refreshes on either rest type. RAW "once per rest".
+     * Refreshes on either rest type.
      */
     ANY_REST,
 
     /**
-     * Refreshes only on a long rest. RAW "once per long rest".
+     * Refreshes only on a long rest.
      */
     LONG_REST,
 
     /**
-     * Refreshes only on a short rest. RAW "once per short rest".
+     * Refreshes only on a short rest.
      */
     SHORT_REST,
 

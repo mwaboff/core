@@ -1,15 +1,8 @@
 package com.aboff.core.model.enums;
 
 /**
- * Which piece of persistent character state a {@code feature_action_step}'s embedded modifier
- * condition gate reads.
- * <p>
- * Mirrors the Feature Actions encoding contract's {@code closed.condition_stat} vocabulary. This
- * names persistent state the sheet already holds at every instant, never a moment, an event, a
- * roll outcome, or another character -- that restriction is load-bearing and is what stops the
- * condition from becoming an escape hatch for effects that fire at a moment rather than a
- * standing state.
- * </p>
+ * Which piece of character state a {@code FeatureActionStep}'s modifier condition reads. Always
+ * something the sheet holds at every instant, never an event or a roll's outcome.
  */
 public enum ConditionStat {
 
