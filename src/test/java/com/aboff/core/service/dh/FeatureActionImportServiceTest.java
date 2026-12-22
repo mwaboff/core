@@ -318,6 +318,28 @@ class FeatureActionImportServiceTest {
         assertThat(saved.getValue().getSynergyGateMinCount()).isEqualTo(4);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void importShard_twoShardFeaturesAlignToSameFeature_failsWholeCard(boolean dryRun) {
+        when(domainCardRepository.findAll()).thenReturn(List.of(card));
+        ShardFeature first = shardWith("Book of Ava", feature.getDescription()).getCards().get(0).getFeatures().get(0);
+        // Differs only in whitespace, so it collides after normalization.
+        ShardFeature second = shardWith("Book of Ava", "You gain a bonus.\n\nThis ends the spell.")
+                .getCards().get(0).getFeatures().get(0);
+        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
+        shard.getCards().get(0).setFeatures(List.of(first, second));
+
+        FeatureActionImportResponse response = service.importShard(shard, dryRun);
+
+        assertThat(response.getCardsMatched()).isZero();
+        assertThat(response.getFeaturesWritten()).isZero();
+        assertThat(response.getFailures()).singleElement().satisfies(failure -> {
+            assertThat(failure.getCardName()).isEqualTo("Book of Ava");
+            assertThat(failure.getReason()).contains("more than one shard feature");
+        });
+        verify(featureActionRepository, never()).save(any());
+    }
+
     private FeatureActionShardImportRequest shardWith(String cardName, String featureDescription) {
         ShardActionStep step = ShardActionStep.builder()
                 .displayOrder(0)

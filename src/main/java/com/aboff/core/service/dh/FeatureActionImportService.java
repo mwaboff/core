@@ -49,7 +49,8 @@ import java.util.stream.Collectors;
  *   <li>Resolve the shard card to a {@code DomainCard} by name, case-insensitive and
  *       apostrophe-normalized. Zero or more than one match fails the whole card.</li>
  *   <li>Align each shard feature to the card's {@code features} rows (via {@code card_features})
- *       by normalized description. Zero or more than one match fails the whole card.</li>
+ *       by normalized description. Zero or more than one match fails the whole card, and so do
+ *       two shard features matching the same row.</li>
  *   <li>Resolve every action's {@code synergy_gate} domain by name, case-insensitive. An unknown
  *       domain fails the whole card.</li>
  *   <li>Only if every feature on a card aligns unambiguously is anything written for it -- a
@@ -206,7 +207,11 @@ public class FeatureActionImportService {
                         + "' aligns ambiguously to " + matches.size() + " DB feature rows on this card");
             }
             requireKnownSynergyGateDomains(shardFeature, domainsByName);
-            alignments.put(matches.get(0), shardFeature);
+            if (alignments.put(matches.get(0), shardFeature) != null) {
+                throw new CardAlignmentException("feature with description starting '"
+                        + preview(shardFeature.getDescription())
+                        + "' appears on more than one shard feature of this card");
+            }
         }
 
         return new CardAlignment(dbCard, alignments);
