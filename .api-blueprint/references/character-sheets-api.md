@@ -954,6 +954,7 @@ These options apply **within** expanded weapons, armor, cards, and loot items. T
 | `costTags`  | Replaces `costTagIds` arrays with full `CardCostTagResponse` objects on expanded cards and features | Cards (directly), Features (when `features` is also expanded)          |
 | `modifiers` | Replaces `modifierIds` arrays with full `FeatureModifierResponse` objects on expanded features | Features (requires `features` to also be expanded)                           |
 | `expansion` | Replaces `expansionId` with a full `ExpansionResponse` object on expanded items, cards, and features | Weapons, Armor, Loot, Cards, Features (when `features` is also expanded) |
+| `actions`   | Adds each feature's `actions` (see `feature-actions-api.md`), and the sheet's own `featureActionStates` and `cardTokens` | Features (requires `features` to also be expanded); the two sheet lists need only `actions` |
 
 ### Combining Expand Options
 
@@ -1101,6 +1102,8 @@ Collection fields (`communityCardIds`, `ancestryCardIds`, `subclassCardIds`, `in
 
 **Domain cards** use `equippedDomainCardIds` and `vaultDomainCardIds` (same rules as create). Both must be provided together to update domain cards.
 
+**Card state** (uses spent, actions switched on, tokens) is sent in `featureActionStates` and `cardTokens`; see [Card state](#card-state).
+
 **Notes field:** `UpdateCharacterSheetRequest` does NOT include a `notes` field. To create or update character notes, use the dedicated `PATCH /api/dh/character-sheets/{id}/notes` endpoint.
 
 #### Hope & Fear fields (Update)
@@ -1123,6 +1126,35 @@ All optional; only non-null fields are applied. These fields exist on every char
 | `clearActiveMartialStance`  | boolean | Drops the active stance back to none. Same "explicit clear flag" pattern as `clearTransformationCard`. |
 
 **Not exposed here: `comboDie`.** The Brawler's Combo Die is only ever stepped up via the `UPGRADE_COMBO_DIE` level-up advancement (see `POST /api/dh/character-sheets/{id}/level-up`) — it cannot be set through this endpoint. It is still readable on `CharacterSheetResponse`.
+
+#### Card state
+
+What the player records on the domain cards they hold, saved in the same transaction as every other field of the request:
+
+```json
+{
+  "hopeMarked": 1,
+  "featureActionStates": [{ "cardId": 130, "actionId": 41, "used": 1, "active": true }],
+  "cardTokens": [{ "cardId": 130, "tokens": 3 }]
+}
+```
+
+| Field                            | Type    | Validation                                                            |
+|----------------------------------|---------|-----------------------------------------------------------------------|
+| `featureActionStates[].cardId`   | long    | Required. A domain card the character holds, in the loadout or vault  |
+| `featureActionStates[].actionId` | long    | Required. An action on one of that card's features                    |
+| `featureActionStates[].used`     | integer | Uses spent, from 0 to the action's `usesMax`. Only for an action with a use limit |
+| `featureActionStates[].active`   | boolean | Only for a `TOGGLE` action. `true` only while the card is in the loadout |
+| `cardTokens[].cardId`            | long    | Required. A domain card the character holds, in the loadout or vault  |
+| `cardTokens[].tokens`            | integer | Required. 0 to 99                                                     |
+
+- Values are absolute, not changes. Entries that are not sent stay as they are, and so does `used` or `active` when only the other is sent.
+- If the request also changes the loadout, that is applied first, and the entries are checked against the new loadout.
+- **A card that leaves the loadout is switched off by the server**, whether it was vaulted, removed, or moved by a level-up or its undo. Its uses and tokens are kept, and come back if a removed card returns.
+- Deleting an action deletes what is saved for it. Tokens belong to the card and stay.
+- `404` if the character does not hold the card, or the action is not on it. `400` for any other invalid value. Nothing in the request is saved.
+
+The response to this request does not include the two lists. Read them with `GET /api/dh/character-sheets/{id}?expand=actions`.
 
 ### UpdateCharacterSheetNotesRequest
 
@@ -1210,6 +1242,8 @@ Returned by `GET /api/dh/character-sheets/{id}/notes`.
 | `equippedDomainCards`    | DomainCardResponse[]      | No             | Only with `?expand=equippedDomainCards`    |
 | `vaultDomainCardIds`     | long[]                    | Yes            | IDs of vault (unequipped) domain cards     |
 | `vaultDomainCards`       | DomainCardResponse[]      | No             | Only with `?expand=vaultDomainCards`       |
+| `featureActionStates`    | object[]                  | No             | Only with `?expand=actions`. `cardId`, `actionId`, `used` and `active` for the domain cards held, vault included. No entry means no uses spent and switched off |
+| `cardTokens`             | object[]                  | No             | Only with `?expand=actions`. `cardId` and `tokens` for the domain cards held, vault included. No entry means none |
 | `inventoryWeapons`       | InventoryWeaponResponse[] | Yes            | Always included. Nested `weapon` expanded with `?expand=inventoryWeapons` |
 | `inventoryArmors`        | InventoryArmorResponse[]  | Yes            | Always included. Nested `armor` expanded with `?expand=inventoryArmors`   |
 | `inventoryItems`         | InventoryLootResponse[]   | Yes            | Always included. Nested `loot` expanded with `?expand=inventoryItems`     |

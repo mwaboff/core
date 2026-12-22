@@ -1,5 +1,7 @@
 package com.aboff.core.model.dto.dh.response;
 
+import com.aboff.core.model.dto.dh.CardTokensDto;
+import com.aboff.core.model.dto.dh.FeatureActionStateDto;
 import com.aboff.core.model.dto.dh.PrayerDieDto;
 import com.aboff.core.model.dto.response.UserResponse;
 import com.aboff.core.model.enums.DiceType;
@@ -419,6 +421,18 @@ public class CharacterSheetResponse {
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<DomainCardResponse> vaultDomainCards;
+
+    /**
+     * What is recorded for actions on the domain cards held, vaulted ones included (only if
+     * {@code actions} is expanded). An action with no entry has no uses spent and is off.
+     */
+    private List<FeatureActionStateDto> featureActionStates;
+
+    /**
+     * Tokens on the domain cards held, vaulted ones included (only if {@code actions} is
+     * expanded). A card with no entry has none.
+     */
+    private List<CardTokensDto> cardTokens;
 
     // ========== Inventory ==========
 

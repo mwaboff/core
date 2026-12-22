@@ -98,6 +98,7 @@ public class CharacterSheetService {
     private final CompanionService companionService;
     private final UserService userService;
     private final CharacterAdvancementLogRepository characterAdvancementLogRepository;
+    private final CharacterSheetCardStateService cardStateService;
     private final ObjectMapper objectMapper;
 
     /**
@@ -387,7 +388,7 @@ public class CharacterSheetService {
      */
     @Transactional
     public CharacterSheetResponse updateCharacterSheet(Long id, UpdateCharacterSheetRequest request, Authentication auth) {
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(id)
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + id));
 
         // Validate access - must be owner or moderator+
@@ -620,6 +621,14 @@ public class CharacterSheetService {
         validateConstraints(characterSheet);
 
         CharacterSheet updatedSheet = characterSheetRepository.save(characterSheet);
+
+        // The new loadout comes first: it ends the effects of cards that left it, and decides
+        // which cards the entries below may be for.
+        if (request.getEquippedDomainCardIds() != null) {
+            cardStateService.switchOffOutsideLoadout(id);
+        }
+        cardStateService.save(updatedSheet, request.getFeatureActionStates(), request.getCardTokens());
+
         auditLogger.log(AuditAction.CHARACTER_UPDATED, AuditContext.forUser(auth).build(),
                 "\"" + updatedSheet.getName() + "\" (character_sheet_id: " + updatedSheet.getId() + ")");
 
@@ -1027,6 +1036,7 @@ public class CharacterSheetService {
      * - features: Full feature objects within weapons, armor, cards, and loot items
      * - costTags: Full cost tag objects within features and cards
      * - modifiers: Full feature modifier objects within features
+     * - actions: Actions within features, plus what the character has recorded on their domain cards
      * - expansion: Full expansion objects within weapons, armor, cards, and loot items
      * - transformationCard: Full transformation card object
      * - knownMartialStances: Full martial stance objects for every known stance
@@ -1286,6 +1296,12 @@ public class CharacterSheetService {
                     .filter(csdc -> !csdc.getEquipped())
                     .map(csdc -> toDomainCardResponse(csdc.getDomainCard(), expand))
                     .collect(Collectors.toList()));
+        }
+
+        // What the character has recorded on the cards they hold goes with the actions it is for
+        if (ExpandUtil.shouldExpand(expand, "actions")) {
+            builder.featureActionStates(cardStateService.getActionStates(sheet.getId(), allDomainCardIds));
+            builder.cardTokens(cardStateService.getCardTokens(sheet.getId(), allDomainCardIds));
         }
 
         // Companions: gate flag and derived Hope slots are always included; active companions
