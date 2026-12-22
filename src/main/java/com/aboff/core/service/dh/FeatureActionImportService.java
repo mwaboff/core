@@ -47,7 +47,8 @@ import java.util.stream.Collectors;
  * </p>
  * <ol>
  *   <li>Resolve the shard card to a {@code DomainCard} by name, case-insensitive and
- *       apostrophe-normalized. Zero or more than one match fails the whole card.</li>
+ *       apostrophe-normalized. Zero or more than one match fails the whole card. A card the
+ *       shard lists more than once fails every time it is listed.</li>
  *   <li>Align each shard feature to the card's {@code features} rows (via {@code card_features})
  *       by normalized description. Zero or more than one match fails the whole card, and so do
  *       two shard features matching the same row.</li>
@@ -97,6 +98,10 @@ public class FeatureActionImportService {
         Map<String, Domain> domainsByName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         domainRepository.findAll().forEach(domain -> domainsByName.putIfAbsent(domain.getName(), domain));
 
+        Map<String, Long> listingsByNormalizedName = shard.getCards().stream()
+                .filter(card -> SUPPORTED_SHARD_CARD_TYPE.equalsIgnoreCase(card.getCardType()))
+                .collect(Collectors.groupingBy(card -> normalizeName(card.getName()), Collectors.counting()));
+
         List<String> matchedCardNames = new ArrayList<>();
         List<FeatureActionImportFailure> failures = new ArrayList<>();
         int featuresWritten = 0;
@@ -107,7 +112,7 @@ public class FeatureActionImportService {
         for (ShardCard shardCard : shard.getCards()) {
             CardAlignment alignment;
             try {
-                alignment = alignCard(shardCard, cardsByNormalizedName, domainsByName);
+                alignment = alignCard(shardCard, listingsByNormalizedName, cardsByNormalizedName, domainsByName);
             } catch (CardAlignmentException e) {
                 log.warn("Feature action import: card '{}' failed to align: {}", shardCard.getName(), e.getMessage());
                 failures.add(FeatureActionImportFailure.builder()
@@ -158,23 +163,46 @@ public class FeatureActionImportService {
     }
 
     /**
+     * Checks that the shard lists a domain card only once. Replacing the same feature's actions
+     * twice in one real run makes the persistence layer throw, which rolls back every card in the
+     * shard after a clean dry run.
+     *
+     * @param shardCard                the shard's card
+     * @param listingsByNormalizedName how many times the shard lists each domain card, keyed by
+     *                                 normalized name
+     * @throws CardAlignmentException if the shard lists this card more than once
+     */
+    private void requireListedOnce(ShardCard shardCard, Map<String, Long> listingsByNormalizedName) {
+        long listings = listingsByNormalizedName.get(normalizeName(shardCard.getName()));
+        if (listings > 1) {
+            throw new CardAlignmentException("card is listed " + listings
+                    + " times in this shard; list it once with all of its features");
+        }
+    }
+
+    /**
      * Resolves one shard card to exactly one {@code DomainCard} and aligns every one of its
      * features to exactly one of that card's {@code Feature} rows, and checks that every
      * synergy-gate domain those features name exists.
      *
-     * @param shardCard             the shard's card
-     * @param cardsByNormalizedName every active domain card, keyed by normalized name
-     * @param domainsByName         every domain, keyed case-insensitively by name
+     * @param shardCard                the shard's card
+     * @param listingsByNormalizedName how many times the shard lists each domain card, keyed by
+     *                                 normalized name
+     * @param cardsByNormalizedName    every active domain card, keyed by normalized name
+     * @param domainsByName            every domain, keyed case-insensitively by name
      * @return the resolved card and its complete feature alignment
-     * @throws CardAlignmentException if the card or any of its features do not align unambiguously,
-     *                                or a synergy gate names an unknown domain
+     * @throws CardAlignmentException if the card is listed more than once, the card or any of its
+     *                                features do not align unambiguously, or a synergy gate names an
+     *                                unknown domain
      */
     private CardAlignment alignCard(
-            ShardCard shardCard, Map<String, List<DomainCard>> cardsByNormalizedName, Map<String, Domain> domainsByName) {
+            ShardCard shardCard, Map<String, Long> listingsByNormalizedName,
+            Map<String, List<DomainCard>> cardsByNormalizedName, Map<String, Domain> domainsByName) {
         if (!SUPPORTED_SHARD_CARD_TYPE.equalsIgnoreCase(shardCard.getCardType())) {
             throw new CardAlignmentException("card_type '" + shardCard.getCardType()
                     + "' is not supported by this endpoint (only DOMAIN is)");
         }
+        requireListedOnce(shardCard, listingsByNormalizedName);
 
         List<DomainCard> candidates = cardsByNormalizedName.getOrDefault(
                 normalizeName(shardCard.getName()), List.of());

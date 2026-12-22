@@ -6,6 +6,7 @@ import com.aboff.core.model.dto.dh.request.ShardActionStep;
 import com.aboff.core.model.dto.dh.request.ShardCard;
 import com.aboff.core.model.dto.dh.request.ShardFeature;
 import com.aboff.core.model.dto.dh.request.ShardSynergyGate;
+import com.aboff.core.model.dto.dh.response.FeatureActionImportFailure;
 import com.aboff.core.model.dto.dh.response.FeatureActionImportResponse;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.DomainCard;
@@ -36,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -338,6 +340,55 @@ class FeatureActionImportServiceTest {
             assertThat(failure.getReason()).contains("more than one shard feature");
         });
         verify(featureActionRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void importShard_sameCardListedTwice_failsEveryCopyButNotOtherCards(boolean dryRun) {
+        Feature otherFeature = Feature.builder()
+                .id(20L)
+                .featureType(FeatureType.DOMAIN)
+                .description("Another feature.")
+                .build();
+        DomainCard otherCard = DomainCard.builder().id(2L).name("A Soldier'S Bond").isOfficial(true).build();
+        otherCard.setFeatures(Set.of(otherFeature));
+        when(domainCardRepository.findAll()).thenReturn(List.of(card, otherCard));
+        lenient().when(featureActionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(featureActionStepRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
+        ShardCard first = shard.getCards().get(0);
+        ShardCard other = shardWith("A Soldier’s Bond", "Another feature.").getCards().get(0);
+        // Differs only in case, so it is the same card after normalization.
+        ShardCard second = shardWith("BOOK OF AVA", feature.getDescription()).getCards().get(0);
+        shard.setCards(List.of(first, other, second));
+
+        FeatureActionImportResponse response = service.importShard(shard, dryRun);
+
+        assertThat(response.getMatchedCardNames()).containsExactly("A Soldier’s Bond");
+        assertThat(response.getFeaturesWritten()).isEqualTo(1);
+        assertThat(response.getFailures()).hasSize(2)
+                .allSatisfy(failure -> assertThat(failure.getReason()).contains("listed 2 times"));
+        assertThat(response.getFailures()).extracting(FeatureActionImportFailure::getCardName)
+                .containsExactly("Book of Ava", "BOOK OF AVA");
+        ArgumentCaptor<FeatureAction> saved = ArgumentCaptor.forClass(FeatureAction.class);
+        verify(featureActionRepository, times(dryRun ? 0 : 1)).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(action -> assertThat(action.getFeature()).isSameAs(otherFeature));
+    }
+
+    @Test
+    void importShard_unsupportedCardSharesDomainCardName_onlyUnsupportedCardFails() {
+        when(domainCardRepository.findAll()).thenReturn(List.of(card));
+        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
+        ShardCard weapon = shardWith("Book of Ava", feature.getDescription()).getCards().get(0);
+        weapon.setCardType("WEAPON");
+        shard.setCards(List.of(shard.getCards().get(0), weapon));
+
+        FeatureActionImportResponse response = service.importShard(shard, true);
+
+        assertThat(response.getMatchedCardNames()).containsExactly("Book of Ava");
+        assertThat(response.getFailures()).singleElement()
+                .satisfies(failure -> assertThat(failure.getReason()).contains("WEAPON"));
     }
 
     private FeatureActionShardImportRequest shardWith(String cardName, String featureDescription) {
