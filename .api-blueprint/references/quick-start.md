@@ -121,7 +121,7 @@ All non-validation errors return an `ErrorResponse`:
 
 ### Validation error
 
-Bean validation failures (`@NotBlank`, `@Size`, etc.) return a `ValidationErrorResponse` with per-field errors:
+Bean validation failures (`@NotBlank`, `@Size`, etc.) return a `ValidationErrorResponse` with per-field errors. So does a value of the wrong type, such as an unknown enum value or text where a number belongs; its message is always `"is not a valid value"`:
 
 ```json
 {
@@ -140,7 +140,8 @@ Bean validation failures (`@NotBlank`, `@Size`, etc.) return a `ValidationErrorR
 
 | HTTP Status | `error` field              | Trigger                                  |
 |-------------|---------------------------|------------------------------------------|
-| 400         | `"Validation Failed"`     | Bean validation failure (missing/invalid fields) |
+| 400         | `"Validation Failed"`     | Bean validation failure (missing/invalid fields), or a field of the wrong type |
+| 400         | `"Invalid Request"`       | Request body missing or not valid JSON, or a required query parameter missing |
 | 400         | `"Invalid Password"`      | Password does not meet complexity rules  |
 | 400         | `"Invalid Operation"`     | Illegal state (e.g., invalid entity transition) |
 | 401         | `"Invalid Credentials"`   | Wrong username/password (generic to prevent enumeration) |

@@ -7,16 +7,21 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DatabindException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -296,6 +301,69 @@ public class GlobalExceptionHandler {
                 .build();
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    /**
+     * Handles a request body that cannot be read: broken JSON, or a value of the wrong type.
+     * Returns 400 Bad Request, naming the field when there is one. The exception's own text goes
+     * to the log only, because it quotes the request and names internal classes.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the error response entity
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<?> handleUnreadableBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        log.warn("Unreadable body on {}: {}", request.getRequestURI(), ex.getMessage());
+
+        if (ex.getCause() instanceof DatabindException cause && !cause.getPath().isEmpty()) {
+            return ResponseEntity.badRequest().body(ValidationErrorResponse.builder()
+                    .status(HttpStatus.BAD_REQUEST.value())
+                    .error("Validation Failed")
+                    .fieldErrors(Map.of(toFieldName(cause.getPath()), "is not a valid value"))
+                    .path(request.getRequestURI())
+                    .timestamp(LocalDateTime.now())
+                    .build());
+        }
+        return invalidRequest("The request body is missing or is not valid JSON", request);
+    }
+
+    /**
+     * Handles a missing query parameter.
+     * Returns 400 Bad Request.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the error response entity
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(
+            MissingServletRequestParameterException ex,
+            HttpServletRequest request) {
+        return invalidRequest("Parameter '" + ex.getParameterName() + "' is required", request);
+    }
+
+    private static ResponseEntity<ErrorResponse> invalidRequest(String message, HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(ErrorResponse.builder()
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Invalid Request")
+                .message(message)
+                .path(request.getRequestURI())
+                .timestamp(LocalDateTime.now())
+                .build());
+    }
+
+    /** Writes a JSON path the way validation errors do, e.g. {@code actions[0].label}. */
+    private static String toFieldName(List<JacksonException.Reference> path) {
+        StringBuilder name = new StringBuilder();
+        for (JacksonException.Reference part : path) {
+            if (part.getPropertyName() == null) {
+                name.append('[').append(part.getIndex()).append(']');
+            } else {
+                name.append(name.isEmpty() ? "" : ".").append(part.getPropertyName());
+            }
+        }
+        return name.toString();
     }
 
     /**
