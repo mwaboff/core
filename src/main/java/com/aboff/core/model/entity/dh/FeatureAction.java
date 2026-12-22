@@ -4,6 +4,7 @@ import com.aboff.core.model.entity.BaseEntity;
 import com.aboff.core.model.enums.FeatureActionType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.UseGate;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,30 +12,32 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 
-import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Entity representing one row of the {@code feature_actions} table: one clickable chip, or one
  * always-on passive block, belonging to a {@link Feature}.
  * <p>
- * Mirrors the {@code feature_action} object in the Feature Actions encoding contract
- * ({@code .research/feature-actions/contract/shard.schema.json}). Splitting granularity follows
- * the contract's golden set: a feature that a player presses twice (e.g. "cast" then "damage")
- * is two rows, however many steps each takes.
+ * A feature that a player presses twice (e.g. "cast" then "damage") is two rows, however many
+ * steps each takes. Use limits ({@code resetCadence}/{@code usesMax}/{@code consumesUseOn})
+ * describe the action itself, not how many uses any character has spent.
  * </p>
  * <p>
- * This entity models every card type the contract allows; nothing populates it in Phase 1. Use
- * limits ({@code resetCadence}/{@code usesMax}/{@code consumesUseOn}) describe the action's
- * printed definition only -- per-character use counters are a separate, later concern (D6 in the
- * contract's decision log) and are intentionally not modelled here.
+ * Rows are written only by {@code FeatureActionWriter}. An action that is removed is deleted
+ * outright, along with its steps.
  * </p>
  */
 @Entity
@@ -54,9 +57,7 @@ public class FeatureAction extends BaseEntity {
     private Feature feature;
 
     /**
-     * Render order among this feature's actions, ascending, starting at 0. Sorted
-     * application-side; there is no {@code @OrderColumn} on this model, matching house
-     * convention.
+     * Render order among this feature's actions, ascending, starting at 0.
      */
     @Column(name = "display_order", nullable = false)
     private Integer displayOrder;
@@ -77,8 +78,8 @@ public class FeatureAction extends BaseEntity {
     private FeatureActionType actionType;
 
     /**
-     * For {@code REACTION} actions, the verbatim condition that fires it. Free prose; nothing
-     * evaluates it. Null for actions the actor initiates.
+     * For {@code REACTION} actions, the condition that fires it. Free prose; nothing evaluates
+     * it. For admins only.
      */
     @Column(columnDefinition = "TEXT")
     private String trigger;
@@ -92,23 +93,22 @@ public class FeatureAction extends BaseEntity {
 
     /**
      * How many uses per cadence period. Null means unlimited. Mutually exclusive with
-     * {@link #usesMaxExpression} -- set exactly one of the pair.
+     * {@link #usesMaxExpression}.
      */
     @Column(name = "uses_max")
     private Integer usesMax;
 
     /**
-     * A verbatim expression for a use cap that is not a static integer (e.g. a token pool sized
-     * from a trait). Set instead of {@link #usesMax}, never alongside it. Free text; nothing
-     * evaluates it yet.
+     * A use cap that is not a static integer. Set instead of {@link #usesMax}, never alongside
+     * it. Free text; nothing evaluates it.
      */
     @Column(name = "uses_max_expression", columnDefinition = "TEXT")
     private String usesMaxExpression;
 
     /**
-     * A verbatim event-based end condition for the ongoing effect this action turns on, distinct
-     * from {@link #resetCadence}, which refreshes a use counter rather than ending an effect.
-     * Free text that nothing can act on yet.
+     * What ends the ongoing effect this action turns on, distinct from {@link #resetCadence},
+     * which refreshes a use counter rather than ending an effect. Free text; nothing evaluates
+     * it. For admins only.
      */
     @Column(name = "expires_on", columnDefinition = "TEXT")
     private String expiresOn;
@@ -139,9 +139,9 @@ public class FeatureAction extends BaseEntity {
     private Boolean vaultOnUse = false;
 
     /**
-     * The domain half of a loadout-composition precondition (e.g. "4+ Blade cards in your
-     * loadout"). Null when this action carries no synergy gate. Paired with
-     * {@link #synergyGateMinCount} -- set both or neither.
+     * The domain half of a loadout-composition precondition: the action needs at least
+     * {@link #synergyGateMinCount} cards of this domain in the loadout. Null when this action
+     * carries no synergy gate. Set both or neither.
      */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "synergy_gate_domain_id")
@@ -155,38 +155,18 @@ public class FeatureAction extends BaseEntity {
     private Integer synergyGateMinCount;
 
     /**
-     * The un-encodable residue of this action, shown to the player as prose beneath the chip.
-     * User-visible, unlike {@code Feature.description}'s encoder-facing counterpart.
+     * What the structured fields cannot express about this action. For admins only.
      */
     @Column(columnDefinition = "TEXT")
     private String notes;
 
     /**
-     * Timestamp indicating when this action was soft-deleted. If null, the action is active.
+     * What this action does, in order.
      */
-    @Column(name = "deleted_at")
-    private LocalDateTime deletedAt;
-
-    /**
-     * Returns whether this action has been soft-deleted.
-     *
-     * @return true if the action is deleted, false otherwise
-     */
-    public boolean isDeleted() {
-        return deletedAt != null;
-    }
-
-    /**
-     * Soft deletes the action by setting the deleted_at timestamp.
-     */
-    public void softDelete() {
-        this.deletedAt = LocalDateTime.now();
-    }
-
-    /**
-     * Restores a soft-deleted action.
-     */
-    public void restore() {
-        this.deletedAt = null;
-    }
+    @OneToMany(mappedBy = "featureAction", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("displayOrder")
+    @BatchSize(size = 100)
+    @Builder.Default
+    @ToString.Exclude
+    private List<FeatureActionStep> steps = new ArrayList<>();
 }

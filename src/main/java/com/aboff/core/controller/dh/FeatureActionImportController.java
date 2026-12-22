@@ -1,7 +1,7 @@
 package com.aboff.core.controller.dh;
 
 import com.aboff.core.model.AuditContext;
-import com.aboff.core.model.dto.dh.request.FeatureActionShardImportRequest;
+import com.aboff.core.model.dto.dh.request.FeatureActionImportRequest;
 import com.aboff.core.model.dto.dh.response.FeatureActionImportResponse;
 import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.dh.FeatureActionImportService;
@@ -18,13 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Admin-only import endpoint for the Feature Actions encoding pipeline
- * ({@code .research/feature-actions/}). Attaches one shard's encoded actions to EXISTING
- * {@code features} rows -- it never creates a card or a feature, only their action data.
- * <p>
- * ADMIN/OWNER only, matching the house pattern for bulk content endpoints (see
- * {@code DomainCardController#createDomainCardsBulk}, {@code AdminController#updateContentSrd}).
- * </p>
+ * Imports the actions of existing domain cards. ADMIN/OWNER only.
  */
 @RestController
 @RequestMapping("/api/dh/feature-actions")
@@ -35,38 +29,35 @@ public class FeatureActionImportController {
     private final AuditLogger auditLogger;
 
     /**
-     * Imports one shard.
+     * Imports one batch, replacing the actions of every feature it lists.
      * <p>
-     * {@code dryRun} is a required parameter rather than a defaulted one, deliberately: a
-     * write this destructive (it hard-deletes and replaces a feature's entire action set)
-     * should never happen because a caller forgot a flag. Pass {@code dryRun=true} to compute
-     * and review the full diff -- matches, writes, and every failure -- before passing
-     * {@code dryRun=false} to commit it.
+     * {@code dryRun} has no default, so that nobody overwrites admin edits by forgetting a flag.
      * </p>
      *
      * <p>POST /api/dh/feature-actions/import?dryRun=true|false</p>
      *
-     * @param dryRun      true to compute the diff only; false to write it
-     * @param shard       the shard payload (one file from {@code .research/feature-actions/shards/})
+     * @param dryRun      true to report what would happen without writing anything
+     * @param request     the cards and their actions
      * @param httpRequest the HTTP servlet request, for IP extraction
      * @param auth        the authentication context, for audit logging
-     * @return a full accounting of what matched, what was written, and every failure
+     * @return what was written, and every card that failed
      */
     @PostMapping("/import")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
-    public ResponseEntity<FeatureActionImportResponse> importShard(
+    public ResponseEntity<FeatureActionImportResponse> importActions(
             @RequestParam boolean dryRun,
-            @Valid @RequestBody FeatureActionShardImportRequest shard,
+            @Valid @RequestBody FeatureActionImportRequest request,
             HttpServletRequest httpRequest,
             Authentication auth) {
 
         long startTime = System.nanoTime();
+        String path = "/api/dh/feature-actions/import?dryRun=" + dryRun;
         AuditContext ctx = AuditContext.forUser(auth).withIp(httpRequest.getRemoteAddr()).build();
-        auditLogger.requestReceived(ctx, "POST", "/api/dh/feature-actions/import?dryRun=" + dryRun);
+        auditLogger.requestReceived(ctx, "POST", path);
 
-        FeatureActionImportResponse response = featureActionImportService.importShard(shard, dryRun);
+        FeatureActionImportResponse response = featureActionImportService.importActions(request, dryRun);
 
-        auditLogger.requestCompleted(ctx, "POST", "/api/dh/feature-actions/import?dryRun=" + dryRun, startTime);
+        auditLogger.requestCompleted(ctx, "POST", path, startTime);
         return ResponseEntity.ok(response);
     }
 }

@@ -6,10 +6,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * One card from a Feature Actions shard that the import endpoint refused to write, and why.
- * Refusal is the fail-loud, no-partial-write behavior chosen for this endpoint (D25): a card
- * whose name does not resolve to exactly one row, or whose features cannot each align
- * unambiguously to exactly one DB feature row, is reported here instead of guessed at.
+ * One card the feature action import refused to write, and why. Nothing is guessed: a card or
+ * feature that does not match exactly one existing row is reported here instead.
  */
 @Data
 @Builder
@@ -17,7 +15,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class FeatureActionImportFailure {
 
-    /** The card's printed name, as it appears in the shard. */
+    /** The card's name, as sent. */
     private String cardName;
 
     /** Plain-English reason this card was not written. */

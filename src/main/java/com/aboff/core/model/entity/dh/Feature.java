@@ -12,10 +12,14 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -113,6 +117,7 @@ public class Feature extends BaseEntity {
         joinColumns = @JoinColumn(name = "feature_id"),
         inverseJoinColumns = @JoinColumn(name = "card_cost_tag_id")
     )
+    @BatchSize(size = 100)
     private Set<CardCostTag> costTags;
 
     /**
@@ -124,7 +129,19 @@ public class Feature extends BaseEntity {
         joinColumns = @JoinColumn(name = "feature_id"),
         inverseJoinColumns = @JoinColumn(name = "feature_modifier_id")
     )
+    @BatchSize(size = 100)
     private Set<FeatureModifier> modifiers = new HashSet<>();
+
+    /**
+     * What this feature lets a character do, in display order. Written only by
+     * {@code FeatureActionWriter}.
+     */
+    @OneToMany(mappedBy = "feature", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("displayOrder")
+    @BatchSize(size = 100)
+    @Builder.Default
+    @ToString.Exclude
+    private List<FeatureAction> actions = new ArrayList<>();
 
     /**
      * Timestamp indicating when this feature was soft-deleted.

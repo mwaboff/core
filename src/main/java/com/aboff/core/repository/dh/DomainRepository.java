@@ -88,4 +88,12 @@ public interface DomainRepository extends JpaRepository<Domain, Long> {
      */
     @Query("SELECT d FROM Domain d WHERE d.id IN :ids AND d.deletedAt IS NULL")
     List<Domain> findAllByIdInAndDeletedAtIsNull(@Param("ids") List<Long> ids);
+
+    /**
+     * Finds a non-deleted domain by name, in any case.
+     *
+     * @param name The domain name
+     * @return Optional containing the domain if found and not deleted
+     */
+    Optional<Domain> findByNameIgnoreCaseAndDeletedAtIsNull(String name);
 }

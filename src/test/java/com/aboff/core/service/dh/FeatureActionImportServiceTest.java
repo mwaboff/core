@@ -1,64 +1,60 @@
 package com.aboff.core.service.dh;
 
-import com.aboff.core.model.dto.dh.request.FeatureActionShardImportRequest;
-import com.aboff.core.model.dto.dh.request.ShardAction;
-import com.aboff.core.model.dto.dh.request.ShardActionStep;
-import com.aboff.core.model.dto.dh.request.ShardCard;
-import com.aboff.core.model.dto.dh.request.ShardFeature;
-import com.aboff.core.model.dto.dh.request.ShardSynergyGate;
+import com.aboff.core.model.dto.dh.request.FeatureActionImportRequest;
+import com.aboff.core.model.dto.dh.request.FeatureActionInput;
+import com.aboff.core.model.dto.dh.request.FeatureActionStepInput;
 import com.aboff.core.model.dto.dh.response.FeatureActionImportFailure;
 import com.aboff.core.model.dto.dh.response.FeatureActionImportResponse;
-import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.DomainCard;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
+import com.aboff.core.model.entity.dh.FeatureActionStep;
 import com.aboff.core.model.enums.FeatureActionType;
 import com.aboff.core.model.enums.FeatureStepType;
 import com.aboff.core.model.enums.FeatureType;
+import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.repository.dh.DomainCardRepository;
-import com.aboff.core.repository.dh.DomainRepository;
-import com.aboff.core.repository.dh.FeatureActionRepository;
-import com.aboff.core.repository.dh.FeatureActionStepMaterialRepository;
-import com.aboff.core.repository.dh.FeatureActionStepRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link FeatureActionImportService}: name/description normalization and the
- * strict, fail-loud matching mechanism (D25) -- ambiguous or missing matches must fail the card
- * without writing anything, matches must write, and a dry run must never touch the repositories.
+ * Unit tests for {@link FeatureActionImportService}: how cards, features and actions are matched
+ * to existing ones, and that a card which cannot be matched exactly is never written.
  */
 @ExtendWith(MockitoExtension.class)
 class FeatureActionImportServiceTest {
 
+    private static final String CARD_NAME = "Lantern of Glass";
+
     @Mock
     private DomainCardRepository domainCardRepository;
     @Mock
-    private DomainRepository domainRepository;
-    @Mock
-    private FeatureActionRepository featureActionRepository;
-    @Mock
-    private FeatureActionStepRepository featureActionStepRepository;
-    @Mock
-    private FeatureActionStepMaterialRepository featureActionStepMaterialRepository;
+    private FeatureActionWriter featureActionWriter;
 
     @InjectMocks
     private FeatureActionImportService service;
@@ -68,33 +64,22 @@ class FeatureActionImportServiceTest {
 
     @BeforeEach
     void setUp() {
-        card = DomainCard.builder()
-                .id(1L)
-                .name("Book Of Ava")
-                .isOfficial(true)
-                .build();
-
-        feature = Feature.builder()
-                .id(10L)
-                .featureType(FeatureType.DOMAIN)
-                .description("You gain a bonus. This ends the spell.")
-                .build();
-
-        card.setFeatures(Set.of(feature));
+        feature = feature(10L, "Example text. More text.");
+        card = card(1L, "Lantern Of Glass", feature);
     }
 
     // ==================== normalizeName ====================
 
     @Test
     void normalizeName_isCaseInsensitive() {
-        assertThat(FeatureActionImportService.normalizeName("Book Of Ava"))
-                .isEqualTo(FeatureActionImportService.normalizeName("book of ava"));
+        assertThat(FeatureActionImportService.normalizeName("Lantern Of Glass"))
+                .isEqualTo(FeatureActionImportService.normalizeName("lantern of glass"));
     }
 
     @Test
     void normalizeName_normalizesCurlyApostrophes() {
-        assertThat(FeatureActionImportService.normalizeName("A Soldier’s Bond"))
-                .isEqualTo(FeatureActionImportService.normalizeName("A Soldier'S Bond"));
+        assertThat(FeatureActionImportService.normalizeName("A Tinker’s Oath"))
+                .isEqualTo(FeatureActionImportService.normalizeName("A Tinker'S Oath"));
     }
 
     @Test
@@ -106,11 +91,11 @@ class FeatureActionImportServiceTest {
 
     @Test
     void normalizeDescription_collapsesWhitespaceAndUnescapesLiteralNewline() {
-        String shardStyle = "Line one.\n\nLine two.";
-        String dbStyle = "Line one.\\nLine two.";
+        String sentStyle = "Line one.\n\nLine two.";
+        String storedStyle = "Line one.\\nLine two.";
         // Both reduce to the same whitespace-collapsed string once the literal "\n" is unescaped.
-        assertThat(FeatureActionImportService.normalizeDescription(shardStyle))
-                .isEqualTo(FeatureActionImportService.normalizeDescription(dbStyle));
+        assertThat(FeatureActionImportService.normalizeDescription(sentStyle))
+                .isEqualTo(FeatureActionImportService.normalizeDescription(storedStyle));
     }
 
     @Test
@@ -122,8 +107,8 @@ class FeatureActionImportServiceTest {
 
     @Test
     void normalizeDescription_isCaseSensitive() {
-        assertThat(FeatureActionImportService.normalizeDescription("Tava's Armor"))
-                .isNotEqualTo(FeatureActionImportService.normalizeDescription("tava's armor"));
+        assertThat(FeatureActionImportService.normalizeDescription("Example's Text"))
+                .isNotEqualTo(FeatureActionImportService.normalizeDescription("example's text"));
     }
 
     @Test
@@ -131,290 +116,306 @@ class FeatureActionImportServiceTest {
         assertThat(FeatureActionImportService.normalizeDescription(null)).isEmpty();
     }
 
-    // ==================== importShard: matching ====================
+    // ==================== matching cards and features ====================
 
     @Test
-    void importShard_dryRun_matchesUnambiguousCardAndFeature_andWritesNothing() {
+    void importActions_DryRun_ReportsWithoutWriting() {
         when(domainCardRepository.findAll()).thenReturn(List.of(card));
 
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
+        FeatureActionImportResponse response = service.importActions(request(CARD_NAME, feature), true);
 
         assertThat(response.isDryRun()).isTrue();
+        assertThat(response.getCardsInBatch()).isEqualTo(1);
         assertThat(response.getCardsMatched()).isEqualTo(1);
-        assertThat(response.getCardsFailed()).isEqualTo(0);
         assertThat(response.getFeaturesWritten()).isEqualTo(1);
-        assertThat(response.getActionsWritten()).isEqualTo(1);
-        assertThat(response.getMatchedCardNames()).containsExactly("Book of Ava");
+        assertThat(response.getActionsAdded()).isEqualTo(1);
+        assertThat(response.getMatchedCardNames()).containsExactly(CARD_NAME);
         assertThat(response.getFailures()).isEmpty();
-
-        verify(featureActionRepository, never()).deleteAll(any());
-        verify(featureActionRepository, never()).save(any());
+        verify(featureActionWriter, never()).replaceActions(any(), any());
     }
 
     @Test
-    void importShard_write_deletesExistingActionsAndInsertsShardActions() {
+    void importActions_RealRun_WritesEachFeature() {
         when(domainCardRepository.findAll()).thenReturn(List.of(card));
-        FeatureAction stale = FeatureAction.builder().id(99L).feature(feature).displayOrder(0)
-                .actionType(FeatureActionType.PASSIVE).build();
-        when(featureActionRepository.findByFeatureIdAndDeletedAtIsNullOrderByDisplayOrder(feature.getId()))
-                .thenReturn(List.of(stale));
-        when(featureActionRepository.save(any(FeatureAction.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        FeatureActionImportRequest request = request(CARD_NAME, feature);
 
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-
-        FeatureActionImportResponse response = service.importShard(shard, false);
+        FeatureActionImportResponse response = service.importActions(request, false);
 
         assertThat(response.isDryRun()).isFalse();
         assertThat(response.getCardsMatched()).isEqualTo(1);
-        assertThat(response.getFeaturesWritten()).isEqualTo(1);
-
-        verify(featureActionRepository).deleteAll(List.of(stale));
-        verify(featureActionRepository).save(any(FeatureAction.class));
+        verify(featureActionWriter).replaceActions(
+                feature, request.getCards().get(0).getFeatures().get(0).getActions());
     }
 
     @Test
-    void importShard_cardNameNotFound_failsThatCardOnly() {
+    void importActions_NameDiffersInCaseAndApostrophe_StillMatches() {
+        DomainCard oath = card(3L, "A Tinker’S Oath", feature);
+        when(domainCardRepository.findAll()).thenReturn(List.of(oath));
+
+        assertThat(service.importActions(request("A Tinker's Oath", feature), true).getCardsMatched()).isEqualTo(1);
+    }
+
+    @Test
+    void importActions_UnknownCardName_Fails() {
         when(domainCardRepository.findAll()).thenReturn(List.of(card));
 
-        FeatureActionShardImportRequest shard = shardWith("No Such Card", "some description");
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
-
-        assertThat(response.getCardsMatched()).isEqualTo(0);
-        assertThat(response.getCardsFailed()).isEqualTo(1);
-        assertThat(response.getFailures()).hasSize(1);
-        assertThat(response.getFailures().get(0).getCardName()).isEqualTo("No Such Card");
-        assertThat(response.getFailures().get(0).getReason()).contains("no active domain card");
+        assertOnlyFailure(service.importActions(request("No Such Card", feature), false),
+                "No Such Card", "no active domain card");
     }
 
     @Test
-    void importShard_ambiguousCardName_failsAndReportsCount() {
-        DomainCard duplicate = DomainCard.builder().id(2L).name("Book Of Ava").isOfficial(true).build();
-        duplicate.setFeatures(Set.of());
-        when(domainCardRepository.findAll()).thenReturn(List.of(card, duplicate));
+    void importActions_TwoCardsShareTheName_Fails() {
+        when(domainCardRepository.findAll()).thenReturn(List.of(card, card(2L, "Lantern Of Glass")));
 
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
-
-        assertThat(response.getCardsFailed()).isEqualTo(1);
-        assertThat(response.getFailures().get(0).getReason()).contains("ambiguous").contains("2");
+        assertOnlyFailure(service.importActions(request(CARD_NAME, feature), false), CARD_NAME, "ambiguous");
     }
 
     @Test
-    void importShard_featureDescriptionDoesNotAlign_failsWholeCard() {
+    void importActions_DeletedCardAndFeature_AreNotMatched() {
+        DomainCard deletedCard = card(2L, "Lantern Of Glass", feature);
+        deletedCard.softDelete();
+        Feature deletedFeature = feature(11L, feature.getDescription());
+        deletedFeature.softDelete();
+        card.setFeatures(Set.of(feature, deletedFeature));
+        when(domainCardRepository.findAll()).thenReturn(List.of(card, deletedCard));
+
+        service.importActions(request(CARD_NAME, feature), false);
+
+        verify(featureActionWriter).replaceActions(same(feature), any());
+    }
+
+    @Test
+    void importActions_UnknownFeatureDescription_FailsTheWholeCard() {
+        when(domainCardRepository.findAll()).thenReturn(List.of(card));
+        FeatureActionImportRequest request =
+                request(CARD_NAME, feature, feature(99L, "Text that is not on the card."));
+
+        assertOnlyFailure(service.importActions(request, false), CARD_NAME, "does not match any feature");
+    }
+
+    @Test
+    void importActions_TwoFeaturesShareTheDescription_Fails() {
+        card.setFeatures(Set.of(feature, feature(11L, feature.getDescription())));
         when(domainCardRepository.findAll()).thenReturn(List.of(card));
 
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", "A completely different description.");
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
-
-        assertThat(response.getCardsMatched()).isEqualTo(0);
-        assertThat(response.getCardsFailed()).isEqualTo(1);
-        assertThat(response.getFailures().get(0).getReason()).contains("does not align");
-        verify(featureActionRepository, never()).save(any());
+        assertOnlyFailure(service.importActions(request(CARD_NAME, feature), false), CARD_NAME, "matches 2 features");
     }
 
     @Test
-    void importShard_featureDescriptionAmbiguous_failsWholeCard() {
-        Feature duplicateFeature = Feature.builder().id(11L).featureType(FeatureType.DOMAIN)
-                .description(feature.getDescription()).build();
-        card.setFeatures(Set.of(feature, duplicateFeature));
+    void importActions_SameFeatureListedTwice_Fails() {
         when(domainCardRepository.findAll()).thenReturn(List.of(card));
+        // Differs only in whitespace, so it is the same feature after normalization.
+        FeatureActionImportRequest request =
+                request(CARD_NAME, feature, feature(10L, "Example text.\n\nMore text."));
 
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
-
-        assertThat(response.getCardsFailed()).isEqualTo(1);
-        assertThat(response.getFailures().get(0).getReason()).contains("aligns ambiguously");
-    }
-
-    @Test
-    void importShard_unsupportedCardType_failsWithReason() {
-        when(domainCardRepository.findAll()).thenReturn(List.of(card));
-
-        ShardCard shardCard = ShardCard.builder()
-                .name("Some Weapon")
-                .cardType("WEAPON")
-                .features(List.of())
-                .build();
-        FeatureActionShardImportRequest shard = FeatureActionShardImportRequest.builder()
-                .batchId("WPN-01")
-                .cards(List.of(shardCard))
-                .build();
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
-
-        assertThat(response.getCardsFailed()).isEqualTo(1);
-        assertThat(response.getFailures().get(0).getReason()).contains("not supported");
-    }
-
-    @Test
-    void importShard_apostropheAndCaseNormalizedNameStillMatches() {
-        DomainCard soldiersBond = DomainCard.builder().id(3L).name("A Soldier’S Bond").isOfficial(true).build();
-        Feature f = Feature.builder().id(20L).featureType(FeatureType.DOMAIN).description("Some text.").build();
-        soldiersBond.setFeatures(Set.of(f));
-        when(domainCardRepository.findAll()).thenReturn(List.of(soldiersBond));
-
-        FeatureActionShardImportRequest shard = shardWith("A Soldier's Bond", "Some text.");
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
-
-        assertThat(response.getCardsMatched()).isEqualTo(1);
-        assertThat(response.getFailures()).isEmpty();
+        assertOnlyFailure(service.importActions(request, false), CARD_NAME, "listed more than once");
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void importShard_unknownSynergyGateDomain_failsThatCardOnly(boolean dryRun) {
-        Feature gatedFeature = Feature.builder().id(30L).featureType(FeatureType.DOMAIN)
-                .description("Gated text.").build();
-        DomainCard gatedCard = DomainCard.builder().id(4L).name("Gated Card").isOfficial(true).build();
-        gatedCard.setFeatures(Set.of(gatedFeature));
-        when(domainCardRepository.findAll()).thenReturn(List.of(card, gatedCard));
-        when(domainRepository.findAll()).thenReturn(List.of(Domain.builder().id(5L).name("Arcana").build()));
-        lenient().when(featureActionRepository.save(any(FeatureAction.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+    void importActions_SameCardListedTwice_FailsEveryCopyButNotOtherCards(boolean dryRun) {
+        Feature otherFeature = feature(20L, "Another feature.");
+        when(domainCardRepository.findAll()).thenReturn(List.of(card, card(2L, "Paper Moon", otherFeature)));
+        FeatureActionImportRequest request = batch(
+                request(CARD_NAME, feature), request("Paper Moon", otherFeature), request("LANTERN OF GLASS", feature));
 
-        ShardCard gatedShardCard = shardWith("Gated Card", "Gated text.").getCards().get(0);
-        gatedShardCard.getFeatures().get(0).getActions().get(0).setSynergyGate(
-                ShardSynergyGate.builder().domain("NO_SUCH_DOMAIN").minCount(4).build());
-        ShardCard goodShardCard = shardWith("Book of Ava", feature.getDescription()).getCards().get(0);
-        FeatureActionShardImportRequest shard = FeatureActionShardImportRequest.builder()
-                .batchId("DOM-01")
-                .cards(List.of(gatedShardCard, goodShardCard))
-                .build();
+        FeatureActionImportResponse response = service.importActions(request, dryRun);
 
-        FeatureActionImportResponse response = service.importShard(shard, dryRun);
-
-        assertThat(response.getMatchedCardNames()).containsExactly("Book of Ava");
-        assertThat(response.getActionsWritten()).isEqualTo(1);
-        assertThat(response.getFailures()).singleElement().satisfies(failure -> {
-            assertThat(failure.getCardName()).isEqualTo("Gated Card");
-            assertThat(failure.getReason()).contains("synergy_gate.domain", "NO_SUCH_DOMAIN");
-        });
-        verify(featureActionRepository, never())
-                .findByFeatureIdAndDeletedAtIsNullOrderByDisplayOrder(gatedFeature.getId());
-    }
-
-    @Test
-    void importShard_write_resolvesSynergyGateDomainCaseInsensitively() {
-        Domain arcana = Domain.builder().id(5L).name("Arcana").build();
-        when(domainCardRepository.findAll()).thenReturn(List.of(card));
-        when(domainRepository.findAll()).thenReturn(List.of(arcana));
-        when(featureActionRepository.save(any(FeatureAction.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-        shard.getCards().get(0).getFeatures().get(0).getActions().get(0).setSynergyGate(
-                ShardSynergyGate.builder().domain("ARCANA").minCount(4).build());
-
-        service.importShard(shard, false);
-
-        ArgumentCaptor<FeatureAction> saved = ArgumentCaptor.forClass(FeatureAction.class);
-        verify(featureActionRepository).save(saved.capture());
-        assertThat(saved.getValue().getSynergyGateDomain()).isSameAs(arcana);
-        assertThat(saved.getValue().getSynergyGateMinCount()).isEqualTo(4);
+        assertThat(response.getMatchedCardNames()).containsExactly("Paper Moon");
+        assertThat(response.getFailures()).extracting(FeatureActionImportFailure::getCardName)
+                .containsExactly(CARD_NAME, "LANTERN OF GLASS");
+        assertThat(response.getFailures())
+                .allSatisfy(failure -> assertThat(failure.getReason()).contains("listed 2 times"));
+        verify(featureActionWriter, never()).replaceActions(same(feature), any());
+        verify(featureActionWriter, times(dryRun ? 0 : 1)).replaceActions(any(), any());
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void importShard_twoShardFeaturesAlignToSameFeature_failsWholeCard(boolean dryRun) {
+    void importActions_WriterRejectsAFeature_FailsThatCardOnly(boolean dryRun) {
+        Feature otherFeature = feature(20L, "Another feature.");
+        when(domainCardRepository.findAll()).thenReturn(List.of(card, card(2L, "Paper Moon", otherFeature)));
+        doThrow(new IllegalStateException("not writable")).when(featureActionWriter)
+                .requireWritable(same(feature), any());
+
+        FeatureActionImportResponse response = service.importActions(
+                batch(request(CARD_NAME, feature), request("Paper Moon", otherFeature)), dryRun);
+
+        assertThat(response.getMatchedCardNames()).containsExactly("Paper Moon");
+        assertThat(response.getFailures()).singleElement()
+                .satisfies(failure -> assertThat(failure.getReason()).isEqualTo("not writable"));
+        verify(featureActionWriter, never()).replaceActions(same(feature), any());
+    }
+
+    // ==================== matching actions ====================
+
+    @Test
+    void importActions_ActionsReorderedAndReworded_KeepTheirIds() {
+        existingActions(
+                existing(101L, "First", FeatureStepType.ROLL, FeatureStepType.DAMAGE),
+                existing(102L, "Second", FeatureStepType.NARRATIVE));
+        FeatureActionInput second = input("Second", FeatureStepType.NARRATIVE);
+        second.setNotes("Reworded.");
+        FeatureActionInput first = input("First", FeatureStepType.ROLL, FeatureStepType.DAMAGE);
+
+        FeatureActionImportResponse response = importOnto(second, first);
+
+        assertThat(second.getId()).isEqualTo(102L);
+        assertThat(first.getId()).isEqualTo(101L);
+        assertCounts(response, 2, 0, 0);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("shapeChanges")
+    void importActions_ActionChangesShape_IsReplaced(String change, Consumer<FeatureActionInput> mutation) {
+        existingActions(existing(101L, "Example", FeatureStepType.ROLL, FeatureStepType.DAMAGE));
+        FeatureActionInput input = input("Example", FeatureStepType.ROLL, FeatureStepType.DAMAGE);
+        mutation.accept(input);
+
+        FeatureActionImportResponse response = importOnto(input);
+
+        assertThat(input.getId()).isNull();
+        assertCounts(response, 0, 1, 1);
+    }
+
+    static Stream<Arguments> shapeChanges() {
+        return Stream.of(
+                shapeChange("type", a -> a.setActionType(FeatureActionType.TOGGLE)),
+                shapeChange("label", a -> a.setLabel("Other")),
+                shapeChange("cadence", a -> a.setResetCadence(ResetCadence.ANY_REST)),
+                shapeChange("use limit", a -> a.setUsesMax(2)),
+                shapeChange("use limit expression", a -> a.setUsesMaxExpression("example")),
+                shapeChange("step types", a -> a.getSteps().get(1).setStepType(FeatureStepType.NARRATIVE)),
+                shapeChange("step order", a -> a.setSteps(a.getSteps().reversed())),
+                shapeChange("step count", a -> a.setSteps(a.getSteps().subList(0, 1))));
+    }
+
+    @Test
+    void importActions_TwoActionsOfOneShape_AreReplacedRatherThanGuessedAt() {
+        existingActions(existing(101L, null, FeatureStepType.ROLL), existing(102L, null, FeatureStepType.ROLL));
+        FeatureActionInput first = input(null, FeatureStepType.ROLL);
+        FeatureActionInput second = input(null, FeatureStepType.ROLL);
+
+        FeatureActionImportResponse response = importOnto(first, second);
+
+        assertThat(first.getId()).isNull();
+        assertThat(second.getId()).isNull();
+        assertCounts(response, 0, 2, 2);
+    }
+
+    @Test
+    void importActions_ASecondActionOfTheShapeIsAdded_NeitherTakesTheId() {
+        existingActions(existing(101L, null, FeatureStepType.ROLL));
+        FeatureActionInput first = input(null, FeatureStepType.ROLL);
+        FeatureActionInput second = input(null, FeatureStepType.ROLL);
+
+        importOnto(first, second);
+
+        assertThat(first.getId()).isNull();
+        assertThat(second.getId()).isNull();
+    }
+
+    @Test
+    void importActions_IgnoresIdsInTheRequest() {
+        existingActions(existing(101L, "Example", FeatureStepType.ROLL));
+        FeatureActionInput changed = input("Changed", FeatureStepType.ROLL);
+        changed.setId(101L);
+
+        importOnto(changed);
+
+        assertThat(changed.getId()).isNull();
+    }
+
+    @Test
+    void importActions_EmptyList_RemovesEveryAction() {
+        existingActions(existing(101L, "Example", FeatureStepType.ROLL));
+
+        assertCounts(importOnto(), 0, 0, 1);
+    }
+
+    // ==================== helpers ====================
+
+    private void existingActions(FeatureAction... actions) {
+        feature.setActions(List.of(actions));
         when(domainCardRepository.findAll()).thenReturn(List.of(card));
-        ShardFeature first = shardWith("Book of Ava", feature.getDescription()).getCards().get(0).getFeatures().get(0);
-        // Differs only in whitespace, so it collides after normalization.
-        ShardFeature second = shardWith("Book of Ava", "You gain a bonus.\n\nThis ends the spell.")
-                .getCards().get(0).getFeatures().get(0);
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-        shard.getCards().get(0).setFeatures(List.of(first, second));
+    }
 
-        FeatureActionImportResponse response = service.importShard(shard, dryRun);
+    private FeatureActionImportResponse importOnto(FeatureActionInput... inputs) {
+        FeatureActionImportRequest request = request(CARD_NAME, feature);
+        request.getCards().get(0).getFeatures().get(0).setActions(List.of(inputs));
+        return service.importActions(request, true);
+    }
 
+    private void assertOnlyFailure(FeatureActionImportResponse response, String cardName, String reason) {
         assertThat(response.getCardsMatched()).isZero();
         assertThat(response.getFeaturesWritten()).isZero();
+        assertThat(response.getCardsFailed()).isEqualTo(1);
         assertThat(response.getFailures()).singleElement().satisfies(failure -> {
-            assertThat(failure.getCardName()).isEqualTo("Book of Ava");
-            assertThat(failure.getReason()).contains("more than one shard feature");
+            assertThat(failure.getCardName()).isEqualTo(cardName);
+            assertThat(failure.getReason()).contains(reason);
         });
-        verify(featureActionRepository, never()).save(any());
+        verify(featureActionWriter, never()).replaceActions(any(), any());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void importShard_sameCardListedTwice_failsEveryCopyButNotOtherCards(boolean dryRun) {
-        Feature otherFeature = Feature.builder()
-                .id(20L)
-                .featureType(FeatureType.DOMAIN)
-                .description("Another feature.")
-                .build();
-        DomainCard otherCard = DomainCard.builder().id(2L).name("A Soldier'S Bond").isOfficial(true).build();
-        otherCard.setFeatures(Set.of(otherFeature));
-        when(domainCardRepository.findAll()).thenReturn(List.of(card, otherCard));
-        lenient().when(featureActionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(featureActionStepRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-        ShardCard first = shard.getCards().get(0);
-        ShardCard other = shardWith("A Soldier’s Bond", "Another feature.").getCards().get(0);
-        // Differs only in case, so it is the same card after normalization.
-        ShardCard second = shardWith("BOOK OF AVA", feature.getDescription()).getCards().get(0);
-        shard.setCards(List.of(first, other, second));
-
-        FeatureActionImportResponse response = service.importShard(shard, dryRun);
-
-        assertThat(response.getMatchedCardNames()).containsExactly("A Soldier’s Bond");
-        assertThat(response.getFeaturesWritten()).isEqualTo(1);
-        assertThat(response.getFailures()).hasSize(2)
-                .allSatisfy(failure -> assertThat(failure.getReason()).contains("listed 2 times"));
-        assertThat(response.getFailures()).extracting(FeatureActionImportFailure::getCardName)
-                .containsExactly("Book of Ava", "BOOK OF AVA");
-        ArgumentCaptor<FeatureAction> saved = ArgumentCaptor.forClass(FeatureAction.class);
-        verify(featureActionRepository, times(dryRun ? 0 : 1)).save(saved.capture());
-        assertThat(saved.getAllValues()).allSatisfy(action -> assertThat(action.getFeature()).isSameAs(otherFeature));
+    private static void assertCounts(FeatureActionImportResponse response, int kept, int added, int removed) {
+        assertThat(response.getActionsKept()).isEqualTo(kept);
+        assertThat(response.getActionsAdded()).isEqualTo(added);
+        assertThat(response.getActionsRemoved()).isEqualTo(removed);
     }
 
-    @Test
-    void importShard_unsupportedCardSharesDomainCardName_onlyUnsupportedCardFails() {
-        when(domainCardRepository.findAll()).thenReturn(List.of(card));
-        FeatureActionShardImportRequest shard = shardWith("Book of Ava", feature.getDescription());
-        ShardCard weapon = shardWith("Book of Ava", feature.getDescription()).getCards().get(0);
-        weapon.setCardType("WEAPON");
-        shard.setCards(List.of(shard.getCards().get(0), weapon));
-
-        FeatureActionImportResponse response = service.importShard(shard, true);
-
-        assertThat(response.getMatchedCardNames()).containsExactly("Book of Ava");
-        assertThat(response.getFailures()).singleElement()
-                .satisfies(failure -> assertThat(failure.getReason()).contains("WEAPON"));
+    private static Arguments shapeChange(String change, Consumer<FeatureActionInput> mutation) {
+        return arguments(change, mutation);
     }
 
-    private FeatureActionShardImportRequest shardWith(String cardName, String featureDescription) {
-        ShardActionStep step = ShardActionStep.builder()
-                .displayOrder(0)
-                .stepType(FeatureStepType.NARRATIVE)
-                .rendersChip(false)
-                .text(featureDescription)
+    private static DomainCard card(Long id, String name, Feature... features) {
+        return DomainCard.builder().id(id).name(name).isOfficial(true).features(Set.of(features)).build();
+    }
+
+    private static Feature feature(Long id, String description) {
+        return Feature.builder().id(id).featureType(FeatureType.DOMAIN).description(description).build();
+    }
+
+    private static FeatureAction existing(Long id, String label, FeatureStepType... steps) {
+        return FeatureAction.builder()
+                .id(id)
+                .label(label)
+                .actionType(FeatureActionType.ACTIVE)
+                .steps(Arrays.stream(steps)
+                        .<FeatureActionStep>map(type -> FeatureActionStep.builder().stepType(type).build())
+                        .toList())
                 .build();
-        ShardAction action = ShardAction.builder()
-                .displayOrder(0)
-                .actionType(FeatureActionType.PASSIVE)
-                .steps(List.of(step))
+    }
+
+    private static FeatureActionInput input(String label, FeatureStepType... steps) {
+        return FeatureActionInput.builder()
+                .label(label)
+                .actionType(FeatureActionType.ACTIVE)
+                .steps(Arrays.stream(steps)
+                        .map(type -> FeatureActionStepInput.builder().stepType(type).build())
+                        .toList())
                 .build();
-        ShardFeature shardFeature = ShardFeature.builder()
-                .description(featureDescription)
-                .actions(List.of(action))
+    }
+
+    private static FeatureActionImportRequest request(String cardName, Feature... features) {
+        return FeatureActionImportRequest.builder()
+                .batchId("TEST-01")
+                .cards(List.of(FeatureActionImportRequest.Card.builder()
+                        .name(cardName)
+                        .features(Arrays.stream(features)
+                                .map(feature -> FeatureActionImportRequest.CardFeature.builder()
+                                        .description(feature.getDescription())
+                                        .actions(List.of(input(null, FeatureStepType.NARRATIVE)))
+                                        .build())
+                                .toList())
+                        .build()))
                 .build();
-        ShardCard shardCard = ShardCard.builder()
-                .name(cardName)
-                .cardType("DOMAIN")
-                .features(List.of(shardFeature))
-                .build();
-        return FeatureActionShardImportRequest.builder()
-                .batchId("DOM-01")
-                .cards(List.of(shardCard))
-                .build();
+    }
+
+    private static FeatureActionImportRequest batch(FeatureActionImportRequest... requests) {
+        List<FeatureActionImportRequest.Card> cards = new ArrayList<>();
+        for (FeatureActionImportRequest request : requests) {
+            cards.addAll(request.getCards());
+        }
+        return FeatureActionImportRequest.builder().batchId("TEST-01").cards(cards).build();
     }
 }

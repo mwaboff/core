@@ -1280,36 +1280,23 @@ class FeatureServiceTest {
     @Test
     void getFeatureById_WithExpandActions_ExpandsActions() {
         // Arrange
-        Feature feature = Feature.builder()
-                .id(1L)
-                .name("Rally")
-                .description("Spend a Rally Die")
-                .featureType(FeatureType.CLASS)
-                .createdAt(LocalDateTime.now())
-                .build();
-
-        FeatureActionResponse actionResponse = FeatureActionResponse.builder().id(9L).displayOrder(0).build();
+        Feature feature = Feature.builder().id(1L).name("Example").featureType(FeatureType.DOMAIN).build();
+        FeatureActionResponse actionResponse = FeatureActionResponse.builder().id(9L).build();
 
         when(featureRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(feature));
-        when(featureActionService.resolveActions(1L)).thenReturn(List.of(actionResponse));
+        when(featureActionService.toResponses(feature)).thenReturn(List.of(actionResponse));
 
         // Act
         FeatureResponse result = featureService.getFeatureById(1L, "actions");
 
         // Assert
         assertThat(result.getActions()).containsExactly(actionResponse);
-        verify(featureActionService).resolveActions(1L);
     }
 
     @Test
     void getFeatureById_WithoutExpandActions_LeavesActionsNull() {
         // Arrange
-        Feature feature = Feature.builder()
-                .id(1L)
-                .name("Rally")
-                .featureType(FeatureType.CLASS)
-                .createdAt(LocalDateTime.now())
-                .build();
+        Feature feature = Feature.builder().id(1L).name("Example").featureType(FeatureType.DOMAIN).build();
 
         when(featureRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(feature));
 
@@ -1318,7 +1305,7 @@ class FeatureServiceTest {
 
         // Assert
         assertThat(result.getActions()).isNull();
-        verify(featureActionService, never()).resolveActions(anyLong());
+        verify(featureActionService, never()).toResponses(any());
     }
 
     @Test

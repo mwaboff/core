@@ -15,12 +15,8 @@ import lombok.experimental.SuperBuilder;
 
 /**
  * Entity representing one line of a {@code CRAFT}-type {@link FeatureActionStep}'s material
- * bill -- e.g. "3 gears", "2 lenses".
- * <p>
- * A repeating child row, because a single resource/amount pair on the step cannot express a
- * multi-material cost such as an Artificer Augment's four-line bill. Mirrors the {@code material}
- * object in the Feature Actions encoding contract's shard schema.
- * </p>
+ * bill. A repeating child row, because a single resource/amount pair on the step cannot express
+ * a cost made of several materials.
  */
 @Entity
 @Table(name = "feature_action_step_materials")
@@ -45,8 +41,7 @@ public class FeatureActionStepMaterial extends BaseEntity {
     private Integer displayOrder;
 
     /**
-     * The material's pool, SCREAMING_SNAKE_CASE, from the open {@code resource} vocabulary --
-     * usually {@code SCRAP_MATERIAL}.
+     * The material's pool, SCREAMING_SNAKE_CASE, from the open {@code resource} vocabulary.
      */
     @Column(length = 50)
     private String resource;
@@ -58,8 +53,7 @@ public class FeatureActionStepMaterial extends BaseEntity {
     private Integer amount;
 
     /**
-     * The material's printed name where {@link #resource} cannot carry it -- e.g. "gears",
-     * "lenses", "aluminum", "capacitor".
+     * The material's name where {@link #resource} cannot carry it.
      */
     @Column(columnDefinition = "TEXT")
     private String text;

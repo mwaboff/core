@@ -666,11 +666,9 @@ public class FeatureService {
                     .collect(Collectors.toList()));
         }
 
-        // Expand actions if requested. Unlike costTags/modifiers, there is no always-included
-        // ID list here -- actions belong exclusively to this feature, not shared rows a client
-        // could look up on their own.
+        // Expand actions if requested
         if (ExpandUtil.shouldExpand(expand, "actions")) {
-            builder.actions(featureActionService.resolveActions(feature.getId()));
+            builder.actions(featureActionService.toResponses(feature));
         }
 
         return builder.build();

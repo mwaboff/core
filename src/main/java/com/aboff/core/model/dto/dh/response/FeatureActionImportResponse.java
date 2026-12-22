@@ -8,13 +8,11 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * Result of {@code POST /api/dh/feature-actions/import}: a full accounting of one shard import
- * attempt, whether {@code dryRun} actually wrote anything or only computed the diff.
+ * Result of {@code POST /api/dh/feature-actions/import}. In a dry run it describes what a real
+ * run would do.
  * <p>
- * Per-card and per-feature failures never abort the batch -- every other card in the shard is
- * still attempted, matching the house bulk-endpoint convention (see
- * {@code AdminController#updateContentSrd}'s unknown-ids handling). {@link #failures} is the
- * complete record of what did not import and why.
+ * A card that fails changes nothing and does not stop the others; {@link #failures} lists every
+ * one of them.
  * </p>
  */
 @Data
@@ -23,36 +21,36 @@ import java.util.List;
 @AllArgsConstructor
 public class FeatureActionImportResponse {
 
-    /** The shard's {@code batch_id}, e.g. {@code DOM-01}, echoed back for traceability. */
+    /** The request's {@code batchId}. */
     private String batchId;
 
-    /** True if nothing was written -- the response describes what WOULD happen. */
+    /** True if nothing was written. */
     private boolean dryRun;
 
-    /** Total cards present in the shard payload. */
-    private int cardsInShard;
+    /** Cards in the request. */
+    private int cardsInBatch;
 
-    /** Cards that resolved to exactly one DB card and had every feature align unambiguously. */
+    /** Cards whose actions were written. */
     private int cardsMatched;
 
-    /** Cards that did not import; see {@link #failures} for why. */
+    /** Cards that were not written; see {@link #failures} for why. */
     private int cardsFailed;
 
-    /** Feature rows whose action set was (or, in a dry run, would be) replaced. */
+    /** Features whose actions were written. */
     private int featuresWritten;
 
-    /** {@code feature_actions} rows written across all matched cards. */
-    private int actionsWritten;
+    /** Existing actions that kept their ID, and with it what characters have saved for them. */
+    private int actionsKept;
 
-    /** {@code feature_action_steps} rows written across all matched cards. */
-    private int stepsWritten;
+    /** New actions. */
+    private int actionsAdded;
 
-    /** {@code feature_action_step_materials} rows written across all matched cards. */
-    private int materialsWritten;
+    /** Existing actions that were deleted, along with what characters have saved for them. */
+    private int actionsRemoved;
 
-    /** Printed names of every card that matched and imported cleanly. */
+    /** Name of every card that was written, as sent. */
     private List<String> matchedCardNames;
 
-    /** Every card that failed to import, with the specific reason it was refused. */
+    /** Every card that was not written, and why. */
     private List<FeatureActionImportFailure> failures;
 }

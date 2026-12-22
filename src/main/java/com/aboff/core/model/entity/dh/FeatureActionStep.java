@@ -9,12 +9,14 @@ import com.aboff.core.model.enums.DamageScale;
 import com.aboff.core.model.enums.FeatureStepType;
 import com.aboff.core.model.enums.ModifierOperation;
 import com.aboff.core.model.enums.ModifierTarget;
+import com.aboff.core.model.enums.ModifierValueSource;
 import com.aboff.core.model.enums.Range;
 import com.aboff.core.model.enums.RollType;
 import com.aboff.core.model.enums.StepActor;
 import com.aboff.core.model.enums.Trait;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -23,34 +25,36 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Entity representing one row of the {@code feature_action_steps} table: a single ordered effect
  * inside a {@link FeatureAction}.
  * <p>
- * Mirrors the {@code feature_action_step} object in the Feature Actions encoding contract
- * ({@code .research/feature-actions/contract/shard.schema.json}). Which fields are meaningful
- * depends on {@link #stepType} -- see the contract's per-step-type gloss for the authoritative
- * mapping.
+ * Which fields are meaningful depends on {@link #stepType}. The fields each type requires are
+ * checked on input, by {@code RequiredStepFields}.
  * </p>
  * <p>
  * The embedded {@link #damage} payload reuses {@link DamageRoll} exactly as the existing
  * {@code Weapon}/{@code Adversary}/{@code Beastform} entities do, with {@code diceType} and
- * {@code damageType} overridden to nullable (contract 1.4.0: an untyped or non-damage die must
- * be encodable) and every column prefixed {@code damage_} so it cannot collide with this step's
- * own, separate {@code modifier} payload for {@code MODIFY_STAT} steps. {@link #modifier}
- * is NOT a foreign key to {@code feature_modifiers}: that table's {@code value} column is
- * non-nullable and it carries no expression or condition columns, neither of which a shared,
- * globally-deduplicated modifier table can hold without changing its semantics for every other
- * caller. The modifier is therefore embedded directly on the step, matching how the contract
- * already embeds the step's damage and materials.
+ * {@code damageType} overridden to nullable (a step without damage has neither, and a die need
+ * not have a damage type) and every column prefixed {@code damage_} so it cannot collide with
+ * this step's own {@code modifier_*} columns for {@code MODIFY_STAT} steps. Those columns are
+ * not a foreign key to {@code feature_modifiers}: that table's {@code value} column is
+ * non-nullable, and it has no value source or condition.
  * </p>
  */
 @Entity
@@ -70,8 +74,7 @@ public class FeatureActionStep extends BaseEntity {
     private FeatureAction featureAction;
 
     /**
-     * Execution order within the action, ascending, starting at 0. Sorted application-side, not
-     * via {@code @OrderColumn}, matching house convention.
+     * Execution order within the action, ascending, starting at 0.
      */
     @Column(name = "display_order", nullable = false)
     private Integer displayOrder;
@@ -94,8 +97,7 @@ public class FeatureActionStep extends BaseEntity {
 
     /**
      * True when the actor may apply this step more than once within a single resolution of its
-     * action, each press taking its full cost and effect (e.g. "spend an additional Hope for
-     * each creature").
+     * action, each press taking its full cost and effect.
      */
     @Column(nullable = false)
     @Builder.Default
@@ -103,23 +105,20 @@ public class FeatureActionStep extends BaseEntity {
 
     /**
      * Which pool is spent, gained or cleared. Open vocabulary -- deliberately a plain string,
-     * not a CHECK-constrained enum, since cards mint their own pools (Rally Die, Prayer Dice,
-     * token pools).
+     * not a CHECK-constrained enum, since cards define their own pools.
      */
     @Column(length = 50)
     private String resource;
 
     /**
      * How much of {@link #resource}, as a static integer. Mutually exclusive with
-     * {@link #amountExpression} -- set exactly one of the pair, or neither if the step has no
-     * amount.
+     * {@link #amountExpression}.
      */
     private Integer amount;
 
     /**
-     * A verbatim expression for an amount that is not a static integer -- an X-valued spend, a
-     * stat-derived amount, or a dice formula (there is no separate dice object on a non-damage
-     * step). Set instead of {@link #amount}, never alongside it.
+     * An amount that is not a static integer, which the player works out and enters. Set instead
+     * of {@link #amount}, never alongside it.
      */
     @Column(name = "amount_expression", columnDefinition = "TEXT")
     private String amountExpression;
@@ -180,20 +179,19 @@ public class FeatureActionStep extends BaseEntity {
     private DamageRoll damage;
 
     /**
-     * A verbatim expression for a dice count that is neither a literal nor Proficiency (e.g. "a
-     * number of d10s equal to the tokens you spent"). Set instead of {@code damage.diceCount},
-     * never alongside it. Kept as a sibling column rather than widening the shared
-     * {@link DamageRoll} embeddable, since {@code Weapon}/{@code Adversary}/{@code Beastform}
-     * have no use for it.
+     * A dice count that is neither a literal nor Proficiency, which the player works out and
+     * enters. Set instead of {@code damage.diceCount}, never alongside it. Kept as a sibling
+     * column rather than widening the shared {@link DamageRoll} embeddable, since
+     * {@code Weapon}/{@code Adversary}/{@code Beastform} have no use for it.
      */
     @Column(name = "damage_dice_count_expression", columnDefinition = "TEXT")
     private String damageDiceCountExpression;
 
     /**
-     * A verbatim expression for a flat, whole-roll addend that is not a static integer (e.g. "2
-     * x the number of Stress marked"). Set instead of {@code damage.modifier}, never alongside
-     * it. See {@link #damageDiceCountExpression} for why this is a sibling column rather than
-     * part of the embedded {@link DamageRoll}.
+     * A flat, whole-roll addend that is not a static integer, which the player works out and
+     * enters. Set instead of {@code damage.modifier}, never alongside it. See
+     * {@link #damageDiceCountExpression} for why this is a sibling column rather than part of
+     * the embedded {@link DamageRoll}.
      */
     @Column(name = "damage_modifier_expression", columnDefinition = "TEXT")
     private String damageModifierExpression;
@@ -230,16 +228,15 @@ public class FeatureActionStep extends BaseEntity {
     private Boolean isTemporary = false;
 
     /**
-     * Cost substitution -- names the cost this step replaces, verbatim (e.g. "spend a Hope
-     * instead of marking an Armor Slot").
+     * Cost substitution -- names the cost this step replaces.
      */
     @Column(name = "substitutes_for", columnDefinition = "TEXT")
     private String substitutesFor;
 
     /**
      * The range band this step operates at. There is no separate area vocabulary -- an area is
-     * this band plus an origin described in {@link #text}. Note the contract deliberately
-     * excludes the wider {@link Range#OUT_OF_RANGE}, a weapon-table-only concept, from step data.
+     * this band plus an origin described in {@link #text}. {@link Range#OUT_OF_RANGE}, a
+     * weapon-table-only concept, is not allowed here.
      */
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
@@ -253,25 +250,26 @@ public class FeatureActionStep extends BaseEntity {
     private ModifierTarget modifierTarget;
 
     /**
-     * How {@link #modifierValue}/{@link #modifierValueExpression} combines with the base stat.
+     * How {@link #modifierValue}/{@link #modifierValueSource} combines with the base stat.
      */
     @Enumerated(EnumType.STRING)
     @Column(name = "modifier_operation", length = 10)
     private ModifierOperation modifierOperation;
 
     /**
-     * The modifier's integer operand. Mutually exclusive with {@link #modifierValueExpression} --
-     * set exactly one of the pair.
+     * The modifier's integer operand. A {@code MODIFY_STAT} step has exactly one of this and
+     * {@link #modifierValueSource}.
      */
     @Column(name = "modifier_value")
     private Integer modifierValue;
 
     /**
-     * A verbatim expression for a modifier operand that is not a fixed integer (e.g. "half your
-     * Agility"). Set instead of {@link #modifierValue}, never alongside it.
+     * The stat the modifier's operand is read from when it is not a fixed integer. Set instead
+     * of {@link #modifierValue}, never alongside it.
      */
-    @Column(name = "modifier_value_expression", columnDefinition = "TEXT")
-    private String modifierValueExpression;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "modifier_value_source", length = 20)
+    private ModifierValueSource modifierValueSource;
 
     /**
      * The persistent character state {@link #modifierConditionComparator} compares against
@@ -297,8 +295,8 @@ public class FeatureActionStep extends BaseEntity {
     private Integer modifierConditionValue;
 
     /**
-     * Identifies the menu a {@code choose N of the following} step belongs to. Every step
-     * belonging to one menu carries the same key.
+     * Identifies the menu this step is an option of. Every step belonging to one menu carries
+     * the same key.
      */
     @Column(name = "choice_group", length = 100)
     private String choiceGroup;
@@ -318,8 +316,8 @@ public class FeatureActionStep extends BaseEntity {
     private Integer choicePicks;
 
     /**
-     * A verbatim expression for a pick count that is not static (e.g. "choose one option per
-     * Hope spent"). Set instead of {@link #choicePicks}, never alongside it.
+     * A pick count that is not static, which the player works out and enters. Set instead of
+     * {@link #choicePicks}, never alongside it.
      */
     @Column(name = "choice_picks_expression", columnDefinition = "TEXT")
     private String choicePicksExpression;
@@ -333,10 +331,19 @@ public class FeatureActionStep extends BaseEntity {
     private Boolean choiceAllowRepeats = true;
 
     /**
-     * The verbatim prose of a {@code NARRATIVE} step, and the prose residue of any other step --
-     * an area's origin, a card-local condition's defining sentence, a printed precondition. Note
-     * an environment's GM prompt does NOT live here: it belongs on the parent {@link Feature}.
+     * What the structured fields cannot express about this step; the whole content of a
+     * {@code NARRATIVE} step. For admins only -- the player reads the feature's own description.
      */
     @Column(columnDefinition = "TEXT")
     private String text;
+
+    /**
+     * The material bill of a {@code CRAFT} step, in order. Empty on every other step type.
+     */
+    @OneToMany(mappedBy = "step", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("displayOrder")
+    @BatchSize(size = 100)
+    @Builder.Default
+    @ToString.Exclude
+    private List<FeatureActionStepMaterial> materials = new ArrayList<>();
 }
