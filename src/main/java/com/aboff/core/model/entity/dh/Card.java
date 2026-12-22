@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -94,6 +95,7 @@ public abstract class Card extends BaseEntity {
         joinColumns = @JoinColumn(name = "card_id"),
         inverseJoinColumns = @JoinColumn(name = "feature_id")
     )
+    @BatchSize(size = 100)
     private Set<Feature> features;
 
     /**
@@ -105,6 +107,7 @@ public abstract class Card extends BaseEntity {
         joinColumns = @JoinColumn(name = "card_id"),
         inverseJoinColumns = @JoinColumn(name = "card_cost_tag_id")
     )
+    @BatchSize(size = 100)
     private Set<CardCostTag> costTags;
 
     /**

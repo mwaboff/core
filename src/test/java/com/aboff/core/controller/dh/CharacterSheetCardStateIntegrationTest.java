@@ -1,7 +1,10 @@
 package com.aboff.core.controller.dh;
 
+import com.aboff.core.model.dto.dh.response.CharacterSheetResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.CharacterSheet;
+import com.aboff.core.model.entity.dh.CharacterSheetActionState;
+import com.aboff.core.model.entity.dh.CharacterSheetCardTokens;
 import com.aboff.core.model.entity.dh.CharacterSheetDomainCard;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.DomainCard;
@@ -17,9 +20,12 @@ import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.security.CustomUserDetails;
+import com.aboff.core.service.dh.CharacterSheetService;
 import com.aboff.core.service.dh.FeatureActionWriter;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -61,7 +68,13 @@ class CharacterSheetCardStateIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private CharacterSheetService characterSheetService;
+
+    @Autowired
     private FeatureActionWriter featureActionWriter;
+
+    @Autowired
+    private SessionFactory sessionFactory;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -283,6 +296,45 @@ class CharacterSheetCardStateIntegrationTest {
 
         read().andExpect(jsonPath("$.featureActionStates").isEmpty())
                 .andExpect(jsonPath("$.cardTokens[0].tokens").value(3));
+    }
+
+    // ==================== queries ====================
+
+    @Test
+    void readingASheetTakesNoMoreQueriesForTenCardsThanForOne() {
+        assertThat(queriesToRead(10)).isEqualTo(queriesToRead(1));
+    }
+
+    private long queriesToRead(int cards) {
+        CharacterSheet read = persistSheet();
+        for (int i = 0; i < cards; i++) {
+            Feature feature = feature("Feature " + i);
+            FeatureAction action = addAction(feature, FeatureActionType.ACTIVE);
+            Domain domain = persistDomain("Gate " + cards + "." + i);
+            action.setSynergyGateDomain(domain);
+            action.setSynergyGateMinCount(4);
+            DomainCard held = persistCard("Card " + cards + "." + i, feature);
+            hold(read, held, i < 5);
+            entityManager.persist(CharacterSheetActionState.builder()
+                    .characterSheet(read).card(held).featureAction(action).used(1).build());
+            entityManager.persist(CharacterSheetCardTokens.builder()
+                    .characterSheet(read).card(held).tokens(1).build());
+        }
+        detachAll();
+        Statistics statistics = sessionFactory.getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            CharacterSheetResponse response =
+                    characterSheetService.getCharacterSheetById(read.getId(), SHEET_PAGE_EXPAND);
+            assertThat(response.getFeatureActionStates()).hasSize(cards);
+            assertThat(response.getCardTokens()).hasSize(cards);
+            assertThat(response.getDomainCards()).hasSize(cards)
+                    .allSatisfy(held -> assertThat(held.getFeatures().getFirst().getActions()).hasSize(1));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 
     // ==================== helpers ====================
