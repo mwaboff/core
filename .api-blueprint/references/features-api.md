@@ -338,6 +338,9 @@ touched by an update — once derived at create time it is immutable via this en
 - If both `modifierIds` and `modifiers` are null: preserves existing modifiers
 - Same logic applies to `costTagIds` and `costTags`
 
+The feature keeps its ID and its actions. To edit the actions, use
+`PUT /api/dh/features/{featureId}/actions` (see `feature-actions-api.md`).
+
 **Response:** `200 OK` -- Updated `FeatureResponse`
 
 **Error Responses:**

@@ -1,5 +1,7 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.model.dto.dh.request.FeatureActionInput;
+import com.aboff.core.model.dto.dh.request.UpdateFeatureActionsRequest;
 import com.aboff.core.model.dto.dh.response.FeatureActionResponse;
 import com.aboff.core.model.dto.dh.response.FeatureActionStepResponse;
 import com.aboff.core.model.embeddable.DamageRoll;
@@ -7,6 +9,7 @@ import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
+import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.model.enums.DamageType;
 import com.aboff.core.model.enums.DiceType;
 import com.aboff.core.model.enums.FeatureActionType;
@@ -16,20 +19,42 @@ import com.aboff.core.model.enums.ModifierTarget;
 import com.aboff.core.model.enums.ModifierValueSource;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.StepActor;
+import com.aboff.core.repository.dh.FeatureRepository;
+import com.aboff.core.service.AuditLogger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for FeatureActionService: the public form of an action leaves out the admin-only
  * fields, and the admin form does not. {@code FeatureActionWriterIntegrationTest} covers every
- * field.
+ * field, and {@code FeatureActionControllerIntegrationTest} covers editing.
  */
+@ExtendWith(MockitoExtension.class)
 class FeatureActionServiceTest {
 
-    private final FeatureActionService service = new FeatureActionService();
+    @Mock
+    private FeatureRepository featureRepository;
+
+    @Mock
+    private FeatureActionWriter featureActionWriter;
+
+    @Mock
+    private AuditLogger auditLogger;
+
+    @InjectMocks
+    private FeatureActionService service;
 
     private final Feature feature = Feature.builder().id(1L).actions(List.of(
             FeatureAction.builder()
@@ -110,5 +135,17 @@ class FeatureActionServiceTest {
     @Test
     void toResponses_FeatureWithoutActions_ReturnsEmptyList() {
         assertThat(service.toResponses(Feature.builder().id(1L).build())).isEmpty();
+    }
+
+    @Test
+    void updateActions_WritesLogsAndReturnsTheAdminForm() {
+        List<FeatureActionInput> inputs = List.of();
+        when(featureRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(feature));
+
+        assertThat(service.updateActions(1L, new UpdateFeatureActionsRequest(inputs), null).getActions())
+                .isEqualTo(service.toAdminResponses(feature));
+
+        verify(featureActionWriter).replaceActions(feature, inputs);
+        verify(auditLogger).log(eq(AuditAction.CONTENT_UPDATED), any(), eq("actions of feature_id: 1"));
     }
 }

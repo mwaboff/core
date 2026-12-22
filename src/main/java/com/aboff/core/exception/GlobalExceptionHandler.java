@@ -246,17 +246,22 @@ public class GlobalExceptionHandler {
             }
         });
 
-        log.warn("Validation failed on {}: {}", request.getRequestURI(), fieldErrors);
+        return validationFailed(fieldErrors, request);
+    }
 
-        ValidationErrorResponse errorResponse = ValidationErrorResponse.builder()
-                .status(HttpStatus.BAD_REQUEST.value())
-                .error("Validation Failed")
-                .fieldErrors(fieldErrors)
-                .path(request.getRequestURI())
-                .timestamp(LocalDateTime.now())
-                .build();
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    /**
+     * Handles InvalidFieldException.
+     * Returns 400 Bad Request with the one field error.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(InvalidFieldException.class)
+    public ResponseEntity<ValidationErrorResponse> handleInvalidField(
+            InvalidFieldException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of(ex.getField(), ex.getMessage()), request);
     }
 
     /**
@@ -285,6 +290,11 @@ public class GlobalExceptionHandler {
             });
         });
 
+        return validationFailed(fieldErrors, request);
+    }
+
+    private ResponseEntity<ValidationErrorResponse> validationFailed(
+            Map<String, String> fieldErrors, HttpServletRequest request) {
         log.warn("Validation failed on {}: {}", request.getRequestURI(), fieldErrors);
 
         ValidationErrorResponse errorResponse = ValidationErrorResponse.builder()
