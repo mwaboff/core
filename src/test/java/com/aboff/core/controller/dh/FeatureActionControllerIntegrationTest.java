@@ -27,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -205,6 +206,21 @@ class FeatureActionControllerIntegrationTest {
         assertThat(featureActionRepository.count()).isZero();
     }
 
+    @Test
+    void updateFeature_ChangingTheType_IsOnlyPossibleWithoutActions() throws Exception {
+        save(STRIKE);
+
+        updateFeatureType(FeatureType.DOMAIN).andExpect(status().isOk());
+        updateFeatureType(FeatureType.CLASS)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.featureType").value(
+                        "featureType must stay DOMAIN while the feature has actions; remove its actions first"));
+        assertThat(actions()).hasSize(1);
+
+        save();
+        updateFeatureType(FeatureType.CLASS).andExpect(status().isOk());
+    }
+
     // ==================== errors ====================
 
     @Test
@@ -327,7 +343,12 @@ class FeatureActionControllerIntegrationTest {
     }
 
     private ResultActions putActions(String token, Long id, String body) throws Exception {
-        ResultActions result = mockMvc.perform(put(path(id))
+        return perform(put(path(id)), token, body);
+    }
+
+    private ResultActions perform(MockHttpServletRequestBuilder request, String token, String body)
+            throws Exception {
+        ResultActions result = mockMvc.perform(request
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
                 .cookie(new Cookie("AUTH_TOKEN", token)));
@@ -335,6 +356,10 @@ class FeatureActionControllerIntegrationTest {
         entityManager.flush();
         entityManager.clear();
         return result;
+    }
+
+    private ResultActions updateFeatureType(FeatureType type) throws Exception {
+        return perform(put("/api/dh/features/" + featureId), adminToken, "{\"featureType\": \"" + type + "\"}");
     }
 
     private String save(String... actions) throws Exception {
