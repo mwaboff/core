@@ -27,7 +27,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -275,19 +274,22 @@ class FeatureActionImportControllerIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
                 .andExpect(jsonPath("$.fieldErrors['cards[0].features[0].actions[0]." + path + "']")
-                        .value("is not a valid value"))
+                        .value("missing or not a valid value"))
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(response).doesNotContain("NO_SUCH", "jackson", "com.aboff");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "not json", "{\"cards\": [{\"name\": \"Lantern"})
-    void importActions_BrokenJson_IsBadRequest(String body) throws Exception {
+    @CsvSource(delimiter = '|', textBlock = """
+            ''                            | body
+            not json                      | body
+            {"cards": [{"name": "Lantern  | cards[0].name
+            """)
+    void importActions_BrokenJson_NamesWhereItBreaks(String body, String path) throws Exception {
         importActions(adminToken, true, body)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid Request"))
-                .andExpect(jsonPath("$.message").value("The request body is missing or is not valid JSON"));
+                .andExpect(jsonPath("$.fieldErrors['" + path + "']").value("missing or not a valid value"));
     }
 
     @Test
@@ -297,8 +299,7 @@ class FeatureActionImportControllerIntegrationTest {
                         .content(body("Lantern of Glass", STRIKE))
                         .cookie(new Cookie("AUTH_TOKEN", adminToken)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid Request"))
-                .andExpect(jsonPath("$.message").value("Parameter 'dryRun' is required"));
+                .andExpect(jsonPath("$.fieldErrors.dryRun").value("query parameter is required"));
         assertThat(featureActionRepository.count()).isZero();
     }
 

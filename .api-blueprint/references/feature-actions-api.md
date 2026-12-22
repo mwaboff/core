@@ -231,7 +231,7 @@ Also:
 
 **Error Responses:**
 - `400 Bad Request` -- Missing `dryRun`, unreadable JSON or an invalid body. Nothing is written for
-  any card. For an invalid body, `fieldErrors` names each problem:
+  any card. `fieldErrors` names each problem:
 
 ```json
 {

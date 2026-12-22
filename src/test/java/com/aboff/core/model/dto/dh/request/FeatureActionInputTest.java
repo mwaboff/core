@@ -78,9 +78,9 @@ class FeatureActionInputTest {
                     a.setUsesMax(1);
                     a.setUsesMaxExpression("example");
                 }),
-                invalidAction("usesReset", a -> a.setUsesMax(1)),
-                invalidAction("usesReset", a -> a.setUsesMaxExpression("example")),
-                invalidAction("usesReset", a -> a.setResetCadence(ResetCadence.PERMANENT)),
+                invalidAction("resetCadenceCapped", a -> a.setUsesMax(1)),
+                invalidAction("resetCadenceCapped", a -> a.setUsesMaxExpression("example")),
+                invalidAction("resetCadenceCapped", a -> a.setResetCadence(ResetCadence.PERMANENT)),
                 invalidAction("consumesUseOnCapped", a -> a.setConsumesUseOn(UseGate.SUCCESS)),
                 invalidAction("synergyGate.domain", a -> a.setSynergyGate(gate(null, 4))),
                 invalidAction("synergyGate.minCount", a -> a.setSynergyGate(gate("Example", null))),

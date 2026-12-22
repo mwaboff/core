@@ -17,11 +17,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DatabindException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -251,17 +249,7 @@ public class GlobalExceptionHandler {
             }
         });
 
-        log.warn("Validation failed on {}: {}", request.getRequestURI(), fieldErrors);
-
-        ValidationErrorResponse errorResponse = ValidationErrorResponse.builder()
-                .status(HttpStatus.BAD_REQUEST.value())
-                .error("Validation Failed")
-                .fieldErrors(fieldErrors)
-                .path(request.getRequestURI())
-                .timestamp(LocalDateTime.now())
-                .build();
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+        return validationFailed(fieldErrors, request);
     }
 
     /**
@@ -290,6 +278,53 @@ public class GlobalExceptionHandler {
             });
         });
 
+        return validationFailed(fieldErrors, request);
+    }
+
+    /**
+     * Handles HttpMessageNotReadableException: a body that is missing, is not JSON, or holds a
+     * value its field cannot take, such as an unknown enum name.
+     * Returns 400 Bad Request naming the field, or {@code body} if there is no one field to name.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ValidationErrorResponse> handleUnreadableBody(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest request) {
+        StringBuilder field = new StringBuilder();
+        if (ex.getCause() instanceof JacksonException cause) {
+            for (JacksonException.Reference part : cause.getPath()) {
+                if (part.getPropertyName() == null) {
+                    field.append('[').append(part.getIndex()).append(']');
+                } else {
+                    field.append(field.isEmpty() ? "" : ".").append(part.getPropertyName());
+                }
+            }
+        }
+        return validationFailed(
+                Map.of(field.isEmpty() ? "body" : field.toString(), "missing or not a valid value"), request);
+    }
+
+    /**
+     * Handles MissingServletRequestParameterException.
+     * Returns 400 Bad Request naming the query parameter.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ValidationErrorResponse> handleMissingParameter(
+            MissingServletRequestParameterException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of(ex.getParameterName(), "query parameter is required"), request);
+    }
+
+    private ResponseEntity<ValidationErrorResponse> validationFailed(
+            Map<String, String> fieldErrors, HttpServletRequest request) {
         log.warn("Validation failed on {}: {}", request.getRequestURI(), fieldErrors);
 
         ValidationErrorResponse errorResponse = ValidationErrorResponse.builder()
@@ -301,69 +336,6 @@ public class GlobalExceptionHandler {
                 .build();
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
-    }
-
-    /**
-     * Handles a request body that cannot be read: broken JSON, or a value of the wrong type.
-     * Returns 400 Bad Request, naming the field when there is one. The exception's own text goes
-     * to the log only, because it quotes the request and names internal classes.
-     *
-     * @param ex      the exception
-     * @param request the HTTP request
-     * @return the error response entity
-     */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<?> handleUnreadableBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
-        log.warn("Unreadable body on {}: {}", request.getRequestURI(), ex.getMessage());
-
-        if (ex.getCause() instanceof DatabindException cause && !cause.getPath().isEmpty()) {
-            return ResponseEntity.badRequest().body(ValidationErrorResponse.builder()
-                    .status(HttpStatus.BAD_REQUEST.value())
-                    .error("Validation Failed")
-                    .fieldErrors(Map.of(toFieldName(cause.getPath()), "is not a valid value"))
-                    .path(request.getRequestURI())
-                    .timestamp(LocalDateTime.now())
-                    .build());
-        }
-        return invalidRequest("The request body is missing or is not valid JSON", request);
-    }
-
-    /**
-     * Handles a missing query parameter.
-     * Returns 400 Bad Request.
-     *
-     * @param ex      the exception
-     * @param request the HTTP request
-     * @return the error response entity
-     */
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<ErrorResponse> handleMissingParameter(
-            MissingServletRequestParameterException ex,
-            HttpServletRequest request) {
-        return invalidRequest("Parameter '" + ex.getParameterName() + "' is required", request);
-    }
-
-    private static ResponseEntity<ErrorResponse> invalidRequest(String message, HttpServletRequest request) {
-        return ResponseEntity.badRequest().body(ErrorResponse.builder()
-                .status(HttpStatus.BAD_REQUEST.value())
-                .error("Invalid Request")
-                .message(message)
-                .path(request.getRequestURI())
-                .timestamp(LocalDateTime.now())
-                .build());
-    }
-
-    /** Writes a JSON path the way validation errors do, e.g. {@code actions[0].label}. */
-    private static String toFieldName(List<JacksonException.Reference> path) {
-        StringBuilder name = new StringBuilder();
-        for (JacksonException.Reference part : path) {
-            if (part.getPropertyName() == null) {
-                name.append('[').append(part.getIndex()).append(']');
-            } else {
-                name.append(name.isEmpty() ? "" : ".").append(part.getPropertyName());
-            }
-        }
-        return name.toString();
     }
 
     /**

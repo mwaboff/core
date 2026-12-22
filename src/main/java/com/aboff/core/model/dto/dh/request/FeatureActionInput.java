@@ -88,7 +88,7 @@ public class FeatureActionInput {
      *         {@code PERMANENT} is the cadence of a use that never comes back.
      */
     @AssertTrue(message = "a use limit and a resetCadence must be sent together")
-    public boolean isUsesReset() {
+    public boolean isResetCadenceCapped() {
         return (resetCadence != null) == (usesMax != null || usesMaxExpression != null);
     }
 

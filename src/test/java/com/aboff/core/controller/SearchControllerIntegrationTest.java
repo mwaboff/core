@@ -76,7 +76,7 @@ class SearchControllerIntegrationTest {
         mockMvc.perform(get("/api/search")
                         .cookie(new Cookie("AUTH_TOKEN", userToken)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Parameter 'q' is required"));
+                .andExpect(jsonPath("$.fieldErrors.q").value("query parameter is required"));
     }
 
     @Test
