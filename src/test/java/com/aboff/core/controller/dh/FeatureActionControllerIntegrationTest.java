@@ -99,6 +99,7 @@ class FeatureActionControllerIntegrationTest {
     private String adminToken;
     private String ownerToken;
     private String moderatorToken;
+    private Expansion expansion;
     private Long featureId;
 
     @BeforeEach
@@ -107,7 +108,7 @@ class FeatureActionControllerIntegrationTest {
         ownerToken = tokenFor("actions-owner", Role.OWNER);
         moderatorToken = tokenFor("actions-moderator", Role.MODERATOR);
 
-        Expansion expansion = expansionRepository.save(
+        expansion = expansionRepository.save(
                 Expansion.builder().name("Actions Test Book").isPublished(true).build());
         domainRepository.save(Domain.builder().name("Clockwork").expansion(expansion).isOfficial(true).build());
         featureId = createFeature(FeatureType.DOMAIN).getId();
@@ -266,6 +267,20 @@ class FeatureActionControllerIntegrationTest {
                 .andExpect(jsonPath("$.fieldErrors", aMapWithSize(1)))
                 .andExpect(jsonPath("$.fieldErrors['actions[1].synergyGate.domain']")
                         .value("synergyGate.domain 'No Such Domain' is not a known domain"));
+    }
+
+    @Test
+    void update_DomainNamesThatDifferOnlyInCase_NeedsTheExactName() throws Exception {
+        Domain lowerCase = domainRepository.save(
+                Domain.builder().name("clockwork").expansion(expansion).isOfficial(false).build());
+
+        save(STRIKE);
+        assertThat(actions().get(0).getSynergyGateDomain()).isEqualTo(lowerCase);
+
+        putActions(adminToken, featureId, body(STRIKE.replace("clockwork", "CLOCKWORK")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['actions[0].synergyGate.domain']").value(
+                        "synergyGate.domain 'CLOCKWORK' matches more than one domain; use the exact name"));
     }
 
     @Test

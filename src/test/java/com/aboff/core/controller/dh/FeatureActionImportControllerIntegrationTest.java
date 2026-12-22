@@ -114,6 +114,7 @@ class FeatureActionImportControllerIntegrationTest {
     private String adminToken;
     private String ownerToken;
     private String moderatorToken;
+    private Expansion expansion;
     private Long featureId;
 
     @BeforeEach
@@ -122,7 +123,7 @@ class FeatureActionImportControllerIntegrationTest {
         ownerToken = tokenFor("import-owner", Role.OWNER);
         moderatorToken = tokenFor("import-moderator", Role.MODERATOR);
 
-        Expansion expansion = expansionRepository.save(
+        expansion = expansionRepository.save(
                 Expansion.builder().name("Import Test Book").isPublished(true).build());
         Domain domain = domainRepository.save(
                 Domain.builder().name("Clockwork").expansion(expansion).isOfficial(true).build());
@@ -237,6 +238,22 @@ class FeatureActionImportControllerIntegrationTest {
                 .andExpect(jsonPath("$.failures[0].reason").value(
                         "synergyGate.domain 'NO_SUCH_DOMAIN' is not a known domain"));
         assertThat(actions()).extracting(FeatureAction::getLabel).containsExactly("Strike");
+    }
+
+    @Test
+    void importActions_DomainNamesThatDifferOnlyInCase_NeedsTheExactName() throws Exception {
+        Domain upperCase = domainRepository.save(
+                Domain.builder().name("CLOCKWORK").expansion(expansion).isOfficial(false).build());
+
+        for (boolean dryRun : new boolean[] {true, false}) {
+            importActions(adminToken, dryRun, body("Lantern of Glass", STRIKE.replace("CLOCKWORK", "clockwork")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.failures[0].reason").value(
+                            "synergyGate.domain 'clockwork' matches more than one domain; use the exact name"));
+        }
+
+        importOnce(body("Lantern of Glass", STRIKE), 0, 1, 0);
+        assertThat(actions().get(0).getSynergyGateDomain()).isEqualTo(upperCase);
     }
 
     // ==================== validation ====================

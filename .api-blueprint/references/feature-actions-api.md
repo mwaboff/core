@@ -286,7 +286,8 @@ Replaces the actions of existing domain cards. Creates no cards or features.
 - `actions` is the feature's complete list, in display order. An empty list removes every action.
 - Actions and steps take the fields above, plus four that only admins see: `trigger`, `expiresOn`
   and `notes` on an action and `text` on a step. `synergyGate` is sent as
-  `{ "domain": "Example Domain", "minCount": 4 }`, with the name in any case.
+  `{ "domain": "Example Domain", "minCount": 4 }`, with the name in any case. If two domains differ
+  only in case, the exact name is needed. This is the same for an admin edit.
 - Unknown fields are ignored, and so is an action's `id`.
 - **Importing overwrites admin edits** to the features it lists.
 

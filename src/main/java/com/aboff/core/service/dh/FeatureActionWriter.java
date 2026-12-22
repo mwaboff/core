@@ -78,7 +78,7 @@ public class FeatureActionWriter {
      *
      * @param feature the feature the actions are for
      * @param inputs  the feature's complete list of actions
-     * @throws InvalidFieldException if a synergy gate names no domain
+     * @throws InvalidFieldException if a synergy gate does not name exactly one domain
      * @throws IllegalStateException if any other check fails; the API reports both as a 400
      */
     public void requireWritable(Feature feature, List<FeatureActionInput> inputs) {
@@ -103,10 +103,15 @@ public class FeatureActionWriter {
     }
 
     private Domain findDomain(FeatureActionInput.SynergyGate gate, int actionIndex) {
-        return domainRepository.findByNameIgnoreCaseAndDeletedAtIsNull(gate.getDomain())
+        List<Domain> matches = domainRepository.findByNameIgnoreCaseAndDeletedAtIsNull(gate.getDomain());
+        return matches.stream()
+                .filter(domain -> matches.size() == 1 || domain.getName().equals(gate.getDomain()))
+                .findFirst()
                 .orElseThrow(() -> new InvalidFieldException(
                         "actions[" + actionIndex + "].synergyGate.domain",
-                        "synergyGate.domain '" + gate.getDomain() + "' is not a known domain"));
+                        "synergyGate.domain '" + gate.getDomain() + "' " + (matches.isEmpty()
+                                ? "is not a known domain"
+                                : "matches more than one domain; use the exact name")));
     }
 
     private void apply(FeatureActionInput input, FeatureAction action, int displayOrder) {
