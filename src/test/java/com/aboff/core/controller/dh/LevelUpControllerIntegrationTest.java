@@ -785,6 +785,53 @@ class LevelUpControllerIntegrationTest {
     }
 
     /**
+     * The INTELLIGENT training needs one of the companion's Experiences as its target, and the
+     * options response is the only place the level-up page can read them from. The target chosen
+     * here is therefore taken from that response rather than from the database.
+     */
+    @Test
+    void levelUpThenUndo_IntelligentTraining_TargetsAnExperienceListedInTheOptions() throws Exception {
+        Companion companion = createCompanion("Rufus", testSheet);
+        grantCompanionFeature(testSheet);
+        Long trackerId = saveCompanionExperience(companion, "Loyal tracker").getId();
+        Long swimmerId = saveCompanionExperience(companion, "Strong swimmer").getId();
+        setLevelByHand(2);
+
+        String options = getOptions()
+                .andExpect(jsonPath("$.companionTraining.length()").value(1))
+                .andExpect(jsonPath("$.companionTraining[0].currentStats.experiences.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        flushAndClear();
+        List<Integer> listedIds = com.jayway.jsonpath.JsonPath.read(options,
+                "$.companionTraining[0].currentStats.experiences[?(@.description == 'Loyal tracker' && @.modifier == 2)].id");
+        assertThat(listedIds).containsExactly(trackerId.intValue());
+
+        LevelUpRequest request = basicRequest();
+        request.setCompanionTrainings(List.of(CompanionTrainingChoice.builder()
+                .companionId(companion.getId()).option(CompanionTrainingOption.INTELLIGENT)
+                .targetExperienceId(listedIds.getFirst().longValue()).build()));
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+
+        assertThat(experienceRepository.findById(trackerId).orElseThrow().getModifier()).isEqualTo(3);
+        assertThat(experienceRepository.findById(swimmerId).orElseThrow().getModifier()).isEqualTo(2);
+        assertThat(companionRepository.findById(companion.getId()).orElseThrow().getTrainings())
+                .singleElement()
+                .satisfies(training -> {
+                    assertThat(training.getOption()).isEqualTo(CompanionTrainingOption.INTELLIGENT);
+                    assertThat(training.getTargetExperience().getId()).isEqualTo(trackerId);
+                });
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk()).andExpect(jsonPath("$.level").value(2));
+        flushAndClear();
+
+        assertThat(experienceRepository.findById(trackerId).orElseThrow().getModifier()).isEqualTo(2);
+        assertThat(experienceRepository.findById(swimmerId).orElseThrow().getModifier()).isEqualTo(2);
+        assertThat(companionRepository.findById(companion.getId()).orElseThrow().getTrainings()).isEmpty();
+    }
+
+    /**
      * Rules-fidelity regression: the right to a companion Training pick comes from the
      * Companion feature itself (core-01:1249), not from merely owning an active companion.
      * {@code testSheet} here is the plain Pyromancer Wizard from {@code setUp()} -- no Companion
@@ -1036,5 +1083,10 @@ class LevelUpControllerIntegrationTest {
                 .advancesOnLevelUp(true)
                 .build();
         return companionRepository.save(companion);
+    }
+
+    private Experience saveCompanionExperience(Companion companion, String description) {
+        return experienceRepository.save(Experience.builder()
+                .companion(companion).createdBy(player1).description(description).modifier(2).build());
     }
 }

@@ -1382,7 +1382,7 @@ One entry per companion eligible to advance this level-up (active, `advancesOnLe
 |---------------------|------------------------------------|--------------|
 | `companionId`       | long                                | The companion's id |
 | `name`               | string                              | The companion's name |
-| `currentStats`       | CompanionResponse                   | The companion's current derived and base stats (see `companions-api.md`) |
+| `currentStats`       | CompanionResponse                   | The companion's current derived and base stats (see `companions-api.md`). `experiences` is always included here: its IDs are the valid `targetExperienceId` values for the `INTELLIGENT` option |
 | `availableOptions`   | AvailableCompanionTrainingOption[]  | Every `CompanionTrainingOption` and how many times it can still be selected |
 | `picksAvailable`     | integer                             | **Always `1` here.** This endpoint runs before the player has chosen their advancements for the level-up, so the `+1`/`+2` bonus from taking a Beastbound Specialization/Mastery card this same level-up cannot be known yet. The frontend recomputes this reactively once the Advancements step is filled in; `POST .../level-up`'s validation is the authoritative check on submit. |
 

@@ -33,7 +33,8 @@ public class CompanionLevelUpOptionsResponse {
 
     /**
      * The companion's current derived and base stats, reusing {@code CompanionService.toResponse}
-     * so this never drifts from the single real mapping.
+     * so this never drifts from the single real mapping. Includes the companion's Experiences,
+     * which are the possible targets of an {@code INTELLIGENT} training.
      */
     private CompanionResponse currentStats;
 

@@ -1140,7 +1140,8 @@ public class LevelUpService {
         return CompanionLevelUpOptionsResponse.builder()
                 .companionId(companion.getId())
                 .name(companion.getName())
-                .currentStats(companionService.toResponse(companion, Set.of()))
+                // The player picks the target of an INTELLIGENT training from these Experiences.
+                .currentStats(companionService.toResponse(companion, Set.of("experiences")))
                 .availableOptions(availableOptions)
                 .picksAvailable(picksAvailable)
                 .build();
