@@ -37,9 +37,9 @@ Only applies when entering a new tier (leveling to level 2, 5, or 8):
 2. **Increment proficiency** by 1.
 3. **Clear all marked traits** (levels 5 and 8 only). At levels 5 and 8, all six trait `marked` flags are reset to `false`. This does NOT happen at level 2 (entering Tier 2).
 
-### Step 2 -- Choose 2 Advancements
+### Step 2 -- Choose Advancements
 
-The player selects exactly 2 advancements from the available options for the target tier. See the "Advancement Types" section below for all options, their effects, and per-tier limits.
+A level-up fills exactly 2 advancement slots. Most advancements fill one slot. `BOOST_PROFICIENCY` and `MULTICLASS` fill both, so choosing one of them is the whole step. See the "Advancement Types" section below for all options, their effects, and limits.
 
 ### Step 3 -- Damage Thresholds
 
@@ -51,16 +51,13 @@ Both damage thresholds are incremented automatically:
 
 The player chooses one new domain card to add to their collection:
 - The card must be from a domain accessible to the character (determined by their subclass paths).
-- The card's level must be within the tier's domain card level cap.
+- The card's level must be within the cap for its domain (see "Domain Card Level Caps").
+- The character must not already own the card.
 - The player can optionally equip the new card (if equipped count is under 5, or if they also unequip another card).
 
-### Optional -- Domain Card Trades
+### Optional -- Domain Card Trade
 
-After the new domain card is added, the player may optionally perform one or more equal-swap trades:
-- Each trade removes N cards from the character's collection and adds N different cards.
-- Traded-in cards must be from accessible domains and within the level cap.
-- The player can specify which traded-in cards to equip.
-- Total equipped count must not exceed 5 after all operations.
+The player may trade at most one owned card for one new card of the same level or lower. See "Trading Rules".
 
 ### Final -- Level Increment
 
@@ -74,7 +71,7 @@ After all steps complete, the character's level is incremented by 1.
 
 #### BOOST_TRAITS
 - **Effect:** +1 modifier to two traits, mark both traits.
-- **Required fields:** `boostTraits` (exactly 2 Trait values, both must currently be unmarked -- except during tier transitions at levels 5 and 8, where previously marked traits may be re-selected since marks are cleared before the boost is applied)
+- **Required fields:** `traits` (exactly 2 Trait values, both must currently be unmarked -- except during tier transitions at levels 5 and 8, where previously marked traits may be re-selected since marks are cleared before the boost is applied)
 - **Per-tier limit:** 3
 
 #### GAIN_HP
@@ -89,7 +86,7 @@ After all steps complete, the character's level is incremented by 1.
 
 #### BOOST_EXPERIENCES
 - **Effect:** +1 modifier to two existing experiences.
-- **Required fields:** `boostExperienceIds` (exactly 2 experience IDs belonging to the character)
+- **Required fields:** `experienceIds` (exactly 2 different experience IDs belonging to the character)
 - **Per-tier limit:** 1
 
 #### GAIN_DOMAIN_CARD
@@ -107,17 +104,19 @@ After all steps complete, the character's level is incremented by 1.
 #### UPGRADE_SUBCLASS
 - **Effect:** Take the next-level subclass card in a path the character already has (e.g., Foundation to Specialization, Specialization to Mastery).
 - **Required fields:** `subclassCardId` (the upgraded card)
-- **Per-tier limit:** 1 (mutually exclusive with MULTICLASS)
+- **Per-tier limit:** 1 (see "Subclass Upgrades and Multiclassing")
 
 #### BOOST_PROFICIENCY
 - **Effect:** +1 to `proficiency`.
+- **Cost:** Both slots.
 - **Required fields:** None (type only)
-- **Per-tier limit:** 2
+- **Per-tier limit:** 1
 
 #### MULTICLASS
 - **Effect:** Choose an additional class by selecting a subclass path from a class the character doesn't already have, and take its Foundation-level card.
-- **Required fields:** `multiclassSubclassPathId`, `multiclassFoundationCardId`
-- **Per-tier limit:** 2 (mutually exclusive with UPGRADE_SUBCLASS)
+- **Cost:** Both slots.
+- **Required fields:** `subclassCardId` (the foundation card), `multiclassDomainId` (one domain of the new class the character cannot already access)
+- **Limit:** Once per character
 
 ---
 
@@ -132,22 +131,21 @@ After all steps complete, the character's level is incremented by 1.
 | GAIN_DOMAIN_CARD | 1 | 1 | 1 |
 | BOOST_EVASION | 1 | 1 | 1 |
 | UPGRADE_SUBCLASS | -- | 1 | 1 |
-| BOOST_PROFICIENCY | -- | 2 | 2 |
-| MULTICLASS | -- | 2 | 2 |
+| BOOST_PROFICIENCY | -- | 1 | 1 |
+| MULTICLASS | -- | 1 | 1 |
 
 `--` = Not available in this tier.
-UPGRADE_SUBCLASS and MULTICLASS are mutually exclusive within a tier (see below).
+
+Picks left unused in an earlier tier stay available. For example, a character who never took BOOST_EVASION has 2 picks of it in Tier 3. The exception is UPGRADE_COMBO_DIE, which is once per tier with no carry-over.
 
 ---
 
-## Mutual Exclusion Rules
+## Subclass Upgrades and Multiclassing
 
-**UPGRADE_SUBCLASS** and **MULTICLASS** are mutually exclusive within a tier:
-- If a character chooses UPGRADE_SUBCLASS at any level within a tier, MULTICLASS becomes unavailable for the rest of that tier (and vice versa).
-- Both types cannot appear in the same level-up request.
-- UPGRADE_SUBCLASS has a per-tier limit of 1; MULTICLASS has a per-tier limit of 2.
-- This resets at each tier boundary. A character who used UPGRADE_SUBCLASS in Tier 3 can use MULTICLASS in Tier 4.
-- Both can appear as available options initially; the exclusion only kicks in once one is used.
+- A character can multiclass once ever. This is judged by whether the sheet still holds a card of a class gained by multiclassing, even if the level has since been lowered by hand. Doing so takes away one unused subclass upgrade.
+- Each subclass upgrade takes away one tier's multiclass option.
+- A character who upgraded once in Tier 3 can still multiclass in Tier 4. One who upgraded twice cannot.
+- In Tier 4 a character with both upgrades left may take specialization and mastery in one level-up, in that order.
 
 ---
 
@@ -166,26 +164,22 @@ The response always includes:
 
 ### Domain Card Level Caps
 
-The maximum level of domain cards a character can acquire depends on the tier they are entering:
+A domain card's level can never exceed the character's new level. Two rules lower that cap:
 
-| Tier | Domain Card Level Cap |
-|------|-----------------------|
-| 2 | Level 4 or lower |
-| 3 | Level 7 or lower |
-| 4 | Uncapped |
+- **Multiclass domain:** at most half the new level, rounded up.
+- **GAIN_DOMAIN_CARD:** the tier whose slot is used also caps the card: level 4 for a Tier 2 slot, level 7 for a Tier 3 slot, no extra cap for a Tier 4 slot. Past picks are assumed to have used the lowest slot that fits their card, and a new pick uses the highest open slot.
 
 ### Accessible Domains
 
-A character can only acquire domain cards from domains that are accessible to them. Accessible domains are determined by the character's subclass paths -- each subclass path grants access to specific domains.
+A character can only acquire domain cards from domains that are accessible to them. The original class gives access to all of its domains. Multiclassing adds only the one domain chosen at the time, and it counts immediately for cards taken in the same level-up. Multiclasses recorded before that choice was stored give access to every domain of the new class, at the same half-level cap.
 
 ### Trading Rules
 
-During a level-up, after adding the new domain card (Step 4), the player can perform equal-swap trades:
-- The number of cards traded out must exactly equal the number traded in.
-- Cards being traded out must currently belong to the character.
-- Cards being traded in must be from accessible domains and within the tier's level cap.
-- Multiple trades can be performed in a single level-up.
-- The player specifies which traded-in cards to equip; the total equipped count must not exceed 5 after all operations.
+During a level-up the player can make one trade:
+- Exactly one owned card is exchanged for one new card.
+- The new card's level must be equal to or lower than the traded-out card's level.
+- The new card must be from an accessible domain, within that domain's level cap, and not already owned or chosen elsewhere in the same level-up.
+- The player can equip the new card; the total equipped count must not exceed 5 after all operations.
 
 ---
 
@@ -195,25 +189,25 @@ The system supports undoing level-ups via the `DELETE /api/dh/character-sheets/{
 
 ### How Undo Works
 
-1. The system finds the most recent advancement log entry for the character.
-2. It verifies the character's current level matches the `toLevel` in the log.
+1. The system finds the newest advancement log entry whose `toLevel` is the character's current level.
+2. If there is none, the undo is refused.
 3. It deserializes the JSON snapshot stored in the log entry.
 4. All changes from that level-up are reversed:
    - Character level is decremented.
    - Damage thresholds are restored from the snapshot.
    - Each advancement is reversed (e.g., HP decremented, traits unmarked and decremented, experience modifiers restored, gained cards removed).
    - If it was a tier transition: the created experience is deleted, proficiency is decremented, trait marked states are restored from the snapshot.
-   - Domain card trades are reversed: traded-in cards are removed, traded-out cards are re-added with their previous equipped state.
+   - The domain card trade is reversed: traded-in cards are removed, traded-out cards are re-added with their previous equipped state, or in the vault if 5 cards are already equipped.
    - The new domain card from Step 4 is removed.
-5. The advancement log entry is deleted.
+5. The advancement log entry is deleted, along with any older entries for the same level (left behind when a level was lowered by hand and gained again). An older entry stays if it is the record of a multiclass the character still has.
 6. The character sheet is saved.
 
 ### Repeated Undo
 
 The undo endpoint can be called multiple times in sequence to undo multiple level-ups:
 - Example: Level 7 -> 6 -> 5 -> 4 (three successive calls)
-- Each call pops the most recent log entry and reverses it.
-- The only constraint is that at least one advancement log entry must exist (the character cannot be undone below their original starting level).
+- Each call reverses the newest log entry for the current level.
+- The only constraint is that the current level must have a log entry (the character cannot be undone below their original starting level).
 
 ### What Gets Stored for Undo
 
@@ -239,23 +233,124 @@ Returns available advancement options for the character's next level-up.
 
 ```json
 {
-  "currentLevel": 4,
-  "nextLevel": 5,
-  "currentTier": 2,
+  "currentLevel": 5,
+  "nextLevel": 6,
+  "currentTier": 3,
   "nextTier": 3,
-  "isTierTransition": true,
+  "tierTransition": false,
   "availableAdvancements": [
     {
       "type": "BOOST_TRAITS",
-      "description": "+1 to two unmarked traits, mark them",
+      "description": "Gain +1 to two unmarked traits and mark them",
+      "cost": 1,
       "limitPerTier": 3,
-      "usedInTier": 1,
+      "usedInTier": 0,
+      "remaining": 5,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
+    },
+    {
+      "type": "GAIN_HP",
+      "description": "Gain one Hit Point slot",
+      "cost": 1,
+      "limitPerTier": 2,
+      "usedInTier": 0,
+      "remaining": 4,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
+    },
+    {
+      "type": "GAIN_STRESS",
+      "description": "Gain one Stress slot",
+      "cost": 1,
+      "limitPerTier": 2,
+      "usedInTier": 0,
+      "remaining": 3,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
+    },
+    {
+      "type": "BOOST_EXPERIENCES",
+      "description": "Gain +1 to two different Experiences",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 0,
       "remaining": 2,
-      "mutuallyExclusiveWith": null
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
+    },
+    {
+      "type": "GAIN_DOMAIN_CARD",
+      "description": "Take an extra domain card",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 0,
+      "remaining": 1,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
+    },
+    {
+      "type": "BOOST_EVASION",
+      "description": "Gain +1 to Evasion",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 0,
+      "remaining": 1,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
+    },
+    {
+      "type": "UPGRADE_SUBCLASS",
+      "description": "Take the next card of your subclass",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 1,
+      "remaining": 0,
+      "mutuallyExclusiveWith": [
+        "MULTICLASS"
+      ],
+      "unavailableReason": "All slots for this option are used"
+    },
+    {
+      "type": "BOOST_PROFICIENCY",
+      "description": "Gain +1 to Proficiency",
+      "cost": 2,
+      "limitPerTier": 1,
+      "usedInTier": 0,
+      "remaining": 1,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
+    },
+    {
+      "type": "MULTICLASS",
+      "description": "Add a second class and one of its domains",
+      "cost": 2,
+      "limitPerTier": 1,
+      "usedInTier": 0,
+      "remaining": 0,
+      "mutuallyExclusiveWith": [
+        "UPGRADE_SUBCLASS"
+      ],
+      "unavailableReason": "Upgrading your subclass used this option"
     }
   ],
-  "domainCardLevelCap": 7,
-  "accessibleDomainIds": [1, 3],
+  "domainCardLevelCap": 6,
+  "gainDomainCardLevelCap": 6,
+  "gainDomainCardLevelCaps": [6],
+  "accessibleDomainIds": [
+    1,
+    3
+  ],
+  "domainAccess": [
+    {
+      "domainId": 1,
+      "maxLevel": 6
+    },
+    {
+      "domainId": 3,
+      "maxLevel": 6
+    }
+  ],
   "equippedDomainCardCount": 4,
   "maxEquippedDomainCards": 5
 }
@@ -274,7 +369,7 @@ Performs a level-up with the given choices.
   "advancements": [
     {
       "type": "BOOST_TRAITS",
-      "boostTraits": ["AGILITY", "STRENGTH"]
+      "traits": ["AGILITY", "STRENGTH"]
     },
     {
       "type": "GAIN_HP"
@@ -286,8 +381,8 @@ Performs a level-up with the given choices.
   "unequipDomainCardId": 8,
   "trades": [
     {
-      "tradedOutDomainCardIds": [3],
-      "tradedInDomainCardIds": [12],
+      "tradeOutCardIds": [3],
+      "tradeInCardIds": [12],
       "equipTradedInCardIds": []
     }
   ]
@@ -315,12 +410,12 @@ Performs a level-up with the given choices.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `advancements` | AdvancementChoice[] | Yes | Exactly 2 |
+| `advancements` | AdvancementChoice[] | Yes | Must fill exactly 2 slots |
 | `newExperienceDescription` | string | At tier transitions | Description for the tier achievement experience |
 | `newDomainCardId` | long | Yes | Domain card to add in Step 4 |
 | `equipNewDomainCard` | boolean | No | Default false |
 | `unequipDomainCardId` | long | No | Unequip a card to make room |
-| `trades` | DomainCardTradeRequest[] | No | Equal-swap trades |
+| `trades` | DomainCardTradeRequest[] | No | At most 1 one-for-one trade |
 
 ### DELETE /api/dh/character-sheets/{id}/level-up
 
@@ -330,4 +425,4 @@ Undoes the most recent level-up.
 
 **Response:** `CharacterSheetResponse` (the character sheet after the undo)
 
-Can be called repeatedly to undo multiple levels. Returns 400 if no advancement log exists.
+Can be called repeatedly to undo multiple levels. Returns 400 if no level-up to the current level is recorded.

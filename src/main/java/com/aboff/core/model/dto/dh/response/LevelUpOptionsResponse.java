@@ -52,14 +52,32 @@ public class LevelUpOptionsResponse {
     private List<AvailableAdvancement> availableAdvancements;
 
     /**
-     * Maximum domain card level allowed in the next tier, or null if uncapped.
+     * Highest domain card level allowed after this level-up, which is the level being reached.
      */
-    private Integer domainCardLevelCap;
+    private int domainCardLevelCap;
+
+    /**
+     * Highest card level allowed for the extra-domain-card advancement, given which tiers' slots
+     * for it are still open. The first entry of {@link #gainDomainCardLevelCaps}, or null when no
+     * slot is open.
+     */
+    private Integer gainDomainCardLevelCap;
+
+    /**
+     * Highest card level allowed for each remaining extra-domain-card pick, highest open slot
+     * first. Empty when no slot is open.
+     */
+    private List<Integer> gainDomainCardLevelCaps;
 
     /**
      * IDs of domains accessible to this character through their subclass paths.
      */
     private Set<Long> accessibleDomainIds;
+
+    /**
+     * The highest card level allowed in each accessible domain, one entry per domain.
+     */
+    private List<DomainAccessResponse> domainAccess;
 
     /**
      * Number of currently equipped domain cards.

@@ -246,13 +246,15 @@ Character advancement options available during level-up. Each type has a minimum
 | `FEATURE_DOMAIN_CARD` | Bonus domain card granted by a subclass feature's `BONUS_DOMAIN_CARD_SELECTIONS` modifier. Client-injected; not returned by `getLevelUpOptions` and not player-selectable. | 1 |
 | `UPGRADE_COMBO_DIE` | Step the Brawler's Combo Die up one size (`D4`→`D6`→`D8`→`D10`→`D12`→`D20`). Only offered to, and only accepted from, characters with a class feature named "Combo Strike". Rejected if already at `D20`. This is the only way `comboDie` is ever set on a character sheet. | 1 |
 
-**Per-tier limits:** BOOST_TRAITS: 3, GAIN_HP: 2, GAIN_STRESS: 2, BOOST_EXPERIENCES: 1, GAIN_DOMAIN_CARD: 1, BOOST_EVASION: 1, UPGRADE_SUBCLASS: 1, BOOST_PROFICIENCY: 2, MULTICLASS: 2, UPGRADE_COMBO_DIE: 1. Players may select the same advancement type twice in one level-up if the per-tier limit allows it. `FEATURE_DOMAIN_CARD` has no per-tier cap and does not count toward `GAIN_DOMAIN_CARD`'s limit.
+**Slots:** Every level-up fills exactly 2 slots. BOOST_PROFICIENCY and MULTICLASS fill both; every other player-chosen type fills 1. `FEATURE_DOMAIN_CARD` fills none.
 
-**Mutual exclusion:** UPGRADE_SUBCLASS and MULTICLASS are mutually exclusive within a tier. If one is chosen at any point during a tier, the other becomes unavailable for the remainder of that tier. Both types cannot appear in the same level-up request.
+**Picks per tier:** BOOST_TRAITS: 3, GAIN_HP: 2, GAIN_STRESS: 2, BOOST_EXPERIENCES: 1, GAIN_DOMAIN_CARD: 1, BOOST_EVASION: 1, UPGRADE_SUBCLASS: 1, BOOST_PROFICIENCY: 1, MULTICLASS: 1, UPGRADE_COMBO_DIE: 1. Unused picks carry over to later tiers, except UPGRADE_COMBO_DIE. The same type may be picked twice in one level-up when at least 2 picks remain. `FEATURE_DOMAIN_CARD` has no cap and does not count toward `GAIN_DOMAIN_CARD`'s limit.
 
-**Cross-validation for duplicates:** When the same type is chosen twice in one request: BOOST_TRAITS requires all traits to be distinct across both choices; MULTICLASS requires each choice to target a different class.
+**Subclass upgrades and multiclassing:** A character can multiclass once ever, and doing so takes away one subclass upgrade. Each subclass upgrade takes away one tier's multiclass option. So a character who upgraded once in Tier 3 can still multiclass in Tier 4, but one who upgraded twice cannot.
 
-**Player vs. feature entries:** The `advancements` list must contain exactly two player-chosen entries (any type other than `FEATURE_DOMAIN_CARD`). Additional `FEATURE_DOMAIN_CARD` entries may ride along — they are validated per-entry (domain accessibility, tier cap) but are not counted toward the "exactly 2" rule or any tier-usage cap. Cards granted by `FEATURE_DOMAIN_CARD` are always added unequipped.
+**Cross-validation for duplicates:** When BOOST_TRAITS is chosen twice in one request, all traits must be distinct across both choices. No domain card may be chosen twice in one request.
+
+**Player vs. feature entries:** Additional `FEATURE_DOMAIN_CARD` entries may ride along with the player-chosen entries. They are validated per entry (domain access, level cap, not already owned) but fill no slot. Cards granted by `FEATURE_DOMAIN_CARD` are equipped when `equipDomainCard` is `true` (default `false`), within the usual maximum of 5 equipped cards.
 
 **Used by:** LevelUpRequest (AdvancementChoice), LevelUpOptionsResponse, CharacterAdvancementLog entity, LevelUpService
 

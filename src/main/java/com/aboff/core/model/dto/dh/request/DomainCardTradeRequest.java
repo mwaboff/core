@@ -11,8 +11,8 @@ import java.util.List;
 /**
  * DTO representing a domain card trade during level-up.
  * <p>
- * Trades allow exchanging owned domain cards for new ones from accessible domains.
- * The number of cards traded out must equal the number traded in.
+ * One owned card is exchanged for one new card of the same level or lower. Each list must hold
+ * exactly one ID.
  * </p>
  */
 @Data

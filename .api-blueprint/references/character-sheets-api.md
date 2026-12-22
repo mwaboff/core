@@ -448,9 +448,9 @@ GET /api/dh/character-sheets/{id}/level-up-options
 
 **Authorization:** Any authenticated user (character sheet owner or MODERATOR/ADMIN/OWNER role).
 
-Returns the available advancement options for the character's next level-up, including which advancements are still available in the current tier, domain card constraints, and tier transition information.
+Returns the available advancement options for the character's next level-up, including what each advancement costs, how many picks are left (unused picks from earlier tiers carry over), the highest domain card level allowed per domain, and tier transition information.
 
-The list is filtered to what the character can actually take: `FEATURE_DOMAIN_CARD` is never returned (the client injects it), and `UPGRADE_COMBO_DIE` is returned only for characters that have the Combo Die — that is, characters with a class whose class features include one named "Combo Strike" (the Brawler's, matched case-insensitively so homebrew classes reprinting it qualify).
+Advancements with no picks left stay in the list with `remaining: 0` and an `unavailableReason`. Two are left out entirely when they do not apply: `FEATURE_DOMAIN_CARD` is never returned (the client injects it), and `UPGRADE_COMBO_DIE` is returned only for characters that have the Combo Die — that is, characters with a class whose class features include one named "Combo Strike" (the Brawler's, matched case-insensitively so homebrew classes reprinting it qualify).
 
 **Path Parameters:**
 
@@ -471,60 +471,124 @@ curl -b "AUTH_TOKEN=<token>" \
 
 ```json
 {
-  "currentLevel": 4,
-  "nextLevel": 5,
-  "currentTier": 2,
+  "currentLevel": 5,
+  "nextLevel": 6,
+  "currentTier": 3,
   "nextTier": 3,
-  "isTierTransition": true,
+  "tierTransition": false,
   "availableAdvancements": [
     {
       "type": "BOOST_TRAITS",
-      "remaining": 2,
-      "mutuallyExclusiveWith": []
+      "description": "Gain +1 to two unmarked traits and mark them",
+      "cost": 1,
+      "limitPerTier": 3,
+      "usedInTier": 0,
+      "remaining": 5,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
     },
     {
       "type": "GAIN_HP",
-      "remaining": 2,
-      "mutuallyExclusiveWith": []
+      "description": "Gain one Hit Point slot",
+      "cost": 1,
+      "limitPerTier": 2,
+      "usedInTier": 0,
+      "remaining": 4,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
     },
     {
       "type": "GAIN_STRESS",
-      "remaining": 1,
-      "mutuallyExclusiveWith": []
+      "description": "Gain one Stress slot",
+      "cost": 1,
+      "limitPerTier": 2,
+      "usedInTier": 0,
+      "remaining": 3,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
     },
     {
       "type": "BOOST_EXPERIENCES",
-      "remaining": 1,
-      "mutuallyExclusiveWith": []
+      "description": "Gain +1 to two different Experiences",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 0,
+      "remaining": 2,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
     },
     {
       "type": "GAIN_DOMAIN_CARD",
+      "description": "Take an extra domain card",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 0,
       "remaining": 1,
-      "mutuallyExclusiveWith": []
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
     },
     {
       "type": "BOOST_EVASION",
+      "description": "Gain +1 to Evasion",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 0,
       "remaining": 1,
-      "mutuallyExclusiveWith": []
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
     },
     {
       "type": "UPGRADE_SUBCLASS",
-      "remaining": 1,
-      "mutuallyExclusiveWith": ["MULTICLASS"]
+      "description": "Take the next card of your subclass",
+      "cost": 1,
+      "limitPerTier": 1,
+      "usedInTier": 1,
+      "remaining": 0,
+      "mutuallyExclusiveWith": [
+        "MULTICLASS"
+      ],
+      "unavailableReason": "All slots for this option are used"
     },
     {
       "type": "BOOST_PROFICIENCY",
-      "remaining": 2,
-      "mutuallyExclusiveWith": []
+      "description": "Gain +1 to Proficiency",
+      "cost": 2,
+      "limitPerTier": 1,
+      "usedInTier": 0,
+      "remaining": 1,
+      "mutuallyExclusiveWith": [],
+      "unavailableReason": null
     },
     {
       "type": "MULTICLASS",
-      "remaining": 2,
-      "mutuallyExclusiveWith": ["UPGRADE_SUBCLASS"]
+      "description": "Add a second class and one of its domains",
+      "cost": 2,
+      "limitPerTier": 1,
+      "usedInTier": 0,
+      "remaining": 0,
+      "mutuallyExclusiveWith": [
+        "UPGRADE_SUBCLASS"
+      ],
+      "unavailableReason": "Upgrading your subclass used this option"
     }
   ],
-  "domainCardLevelCap": 7,
-  "accessibleDomainIds": [1, 3],
+  "domainCardLevelCap": 6,
+  "gainDomainCardLevelCap": 6,
+  "gainDomainCardLevelCaps": [6],
+  "accessibleDomainIds": [
+    1,
+    3
+  ],
+  "domainAccess": [
+    {
+      "domainId": 1,
+      "maxLevel": 6
+    },
+    {
+      "domainId": 3,
+      "maxLevel": 6
+    }
+  ],
   "equippedDomainCardCount": 4,
   "maxEquippedDomainCards": 5
 }
@@ -549,7 +613,7 @@ POST /api/dh/character-sheets/{id}/level-up
 
 **Authorization:** Character sheet owner OR MODERATOR/ADMIN/OWNER role.
 
-Performs a level-up on the character, applying tier achievements (if transitioning tiers), two chosen advancements, damage threshold increases, a new domain card, and optional domain card trades. All changes are applied atomically.
+Performs a level-up on the character, applying tier achievements (if transitioning tiers), the chosen advancements (exactly two slots' worth), damage threshold increases, a new domain card, and at most one optional domain card trade. All changes are applied atomically.
 
 **Path Parameters:**
 
@@ -654,17 +718,17 @@ curl -X POST -b "AUTH_TOKEN=<token>" \
 | Status | Condition                                                              |
 |--------|------------------------------------------------------------------------|
 | `400`  | Character is already at max level (10)                                 |
-| `400`  | Validation failure (wrong number of advancements, invalid types, etc.) |
+| `400`  | Validation failure (player advancements do not fill exactly 2 slots, invalid types, etc.) |
 | `400`  | Advancement type not available in target tier                          |
-| `400`  | Advancement type usage exceeded for tier                               |
-| `400`  | Mutual exclusion violation (UPGRADE_SUBCLASS vs MULTICLASS)            |
+| `400`  | Advancement requested more often than its `remaining` picks, including a second multiclass |
+| `400`  | UPGRADE_SUBCLASS: card is not the next one in a path the character has, or its mastery is already held |
 | `400`  | Duplicate BOOST_TRAITS with overlapping traits across choices          |
-| `400`  | Duplicate MULTICLASS targeting the same class in both choices          |
+| `400`  | MULTICLASS: `multiclassDomainId` missing, not a domain of the new class, or already accessible |
 | `400`  | BOOST_TRAITS: traits already marked (except at levels 5/8 tier transitions) or wrong count |
-| `400`  | BOOST_EXPERIENCES: experience IDs invalid or wrong count               |
-| `400`  | Domain card not from accessible domain or exceeds level cap            |
-| `400`  | Equipped domain card count would exceed 5                              |
-| `400`  | Trade validation failure (unequal count, invalid cards)                |
+| `400`  | BOOST_EXPERIENCES: experience IDs invalid, repeated within one choice, or wrong count |
+| `400`  | Domain card not from an accessible domain, above its level cap, already owned, or chosen twice in the request |
+| `400`  | More than 5 domain cards equipped once the whole request is applied                              |
+| `400`  | Trade validation failure (more than one trade or card, card not owned, new card of a higher level) |
 | `400`  | Missing `newExperienceDescription` at tier transition                  |
 | `401`  | Missing or invalid authentication token                                |
 | `403`  | Not the character owner and not MODERATOR+                             |
@@ -681,7 +745,7 @@ DELETE /api/dh/character-sheets/{id}/level-up
 
 **Authorization:** Character sheet owner OR MODERATOR/ADMIN/OWNER role.
 
-Undoes the most recent level-up for the character, reversing all changes including tier achievements, advancements, damage thresholds, domain card additions, and domain card trades. Can be called repeatedly to undo multiple level-ups (e.g., level 7 to 6 to 5 to 4).
+Undoes the level-up that brought the character to its current level, reversing all changes including tier achievements, advancements, damage thresholds, domain card additions, and domain card trades. Can be called repeatedly to undo multiple level-ups (e.g., level 7 to 6 to 5 to 4). If the level was lowered by hand, logs for higher levels are ignored, both here and when counting used advancements; if a level was reached more than once, only its newest level-up counts. A card that would be equipped again stays in the vault when 5 cards are already equipped.
 
 **Path Parameters:**
 
@@ -702,7 +766,7 @@ curl -X DELETE -b "AUTH_TOKEN=<token>" \
 
 | Status | Condition                                                  |
 |--------|------------------------------------------------------------|
-| `400`  | No advancement log exists (character has never leveled up) |
+| `400`  | No level-up to the current level is recorded               |
 | `401`  | Missing or invalid authentication token                    |
 | `403`  | Not the character owner and not MODERATOR+                 |
 | `404`  | Character sheet not found or soft-deleted                  |
@@ -1202,12 +1266,12 @@ Request body for the `POST /api/dh/character-sheets/{id}/level-up` endpoint.
 
 | Field                      | Type                       | Required | Validation / Notes                                                     |
 |----------------------------|----------------------------|----------|------------------------------------------------------------------------|
-| `advancements`             | AdvancementChoice[]        | Yes      | At least 2 items (`@Size(min=2)`). Must contain exactly two player-chosen entries (any type other than `FEATURE_DOMAIN_CARD`). Additional `FEATURE_DOMAIN_CARD` entries may be appended when a subclass feature's `BONUS_DOMAIN_CARD_SELECTIONS` modifier grants bonus cards. |
+| `advancements`             | AdvancementChoice[]        | Yes      | At least 1 item (`@Size(min=1)`). The `cost` of the player-chosen entries (any type other than `FEATURE_DOMAIN_CARD`) must add up to exactly 2: a single entry for `BOOST_PROFICIENCY` or `MULTICLASS`, otherwise two entries. Applied in list order, so a specialization must come before its mastery. Additional `FEATURE_DOMAIN_CARD` entries may be appended when a subclass feature's `BONUS_DOMAIN_CARD_SELECTIONS` modifier grants bonus cards. |
 | `newExperienceDescription` | string                     | Cond.    | Required at tier transitions (levels 2, 5, 8). Description for the new experience created during tier achievement. |
-| `newDomainCardId`          | long                       | Yes      | ID of the domain card to add in Step 4. Must be from an accessible domain and within the tier's level cap. |
+| `newDomainCardId`          | long                       | Yes      | ID of the domain card to add in Step 4. Must be from an accessible domain, within that domain's `domainAccess.maxLevel`, and not already owned. Domains gained by a `MULTICLASS` in the same request count. |
 | `equipNewDomainCard`       | boolean                    | No       | Default `false`. Whether to equip the new domain card (equipped count must not exceed 5). |
 | `unequipDomainCardId`      | long                       | No       | ID of a currently equipped domain card to unequip, to make room when at 5 equipped. |
-| `trades`                   | DomainCardTradeRequest[]   | No       | Optional list of equal-swap domain card trades.                        |
+| `trades`                   | DomainCardTradeRequest[]   | No       | Optional domain card trade. At most 1 entry.                           |
 | `companionTrainings`       | CompanionTrainingChoice[]  | Cond.    | Training picks for eligible companions. Every eligible companion (active, `advancesOnLevelUp`, existed before this level-up) must have exactly as many entries here as its `picksAvailable` (see `CompanionLevelUpOptionsResponse`) — 1, plus a Beastbound Specialization/Mastery bonus if taken this same level-up. |
 | `companionExperiences`     | CompanionExperienceGrant[] | Cond.    | The automatic Experience each eligible companion gains on a tier transition. Only consulted when this level-up crosses a tier boundary; silently ignored otherwise. Exactly one entry required per eligible companion on a tier transition. |
 | `newCompanionId`           | long                       | No       | ID of a companion this level-up granted, set by the frontend's two-phase submit (create the companion via `POST /api/dh/companions` first, or reference an existing soft-deleted one to restore). Only valid when one of `advancements` is a `MULTICLASS` choice whose target subclass card's foundation carries the "Companion" feature. Covers both a fresh companion (`origin = MANUAL`, promoted to `SUBCLASS_FEATURE`) and a soft-deleted one being restored (`origin` already `SUBCLASS_FEATURE`, matching `originSubclassCardId`). |
@@ -1236,17 +1300,18 @@ The automatic Experience grant for one companion on a tier transition, included 
 
 ### AdvancementChoice
 
-One of the two advancement choices included in a `LevelUpRequest`.
+One of the advancement choices included in a `LevelUpRequest`.
 
 | Field                       | Type    | Required     | Validation / Notes                                                              |
 |-----------------------------|---------|--------------|---------------------------------------------------------------------------------|
 | `type`                      | AdvancementType | Yes  | The advancement type to apply. Must be available in the target tier.             |
-| `traits`                    | Trait[] | BOOST_TRAITS | Exactly 2 traits. Must be unmarked, except during tier transitions at levels 5 and 8 where marks are cleared. |
-| `experienceIds`             | long[]  | BOOST_EXPERIENCES | Exactly 2 experience IDs belonging to the character.                       |
+| `traits`                    | Trait[] | BOOST_TRAITS | Exactly 2 different traits. Must be unmarked, except during tier transitions at levels 5 and 8 where marks are cleared. |
+| `experienceIds`             | long[]  | BOOST_EXPERIENCES | Exactly 2 different experience IDs belonging to the character.             |
 | `boostNewExperience`        | boolean | No           | `false`. When `true`, automatically includes the newly created tier transition experience as the second boost target. Only valid during tier transitions with BOOST_EXPERIENCES. |
-| `domainCardId`              | long    | GAIN_DOMAIN_CARD / FEATURE_DOMAIN_CARD | ID of a domain card from an accessible domain, within level cap.            |
-| `equipDomainCard`           | boolean | No           | Default `false`. For GAIN_DOMAIN_CARD: whether to equip the gained card.        |
+| `domainCardId`              | long    | GAIN_DOMAIN_CARD / FEATURE_DOMAIN_CARD | ID of a domain card not already owned, within its domain's `maxLevel`. For GAIN_DOMAIN_CARD also within the open slot's cap (`gainDomainCardLevelCaps`; two such choices in one request must fit the first two caps, in either order). |
+| `equipDomainCard`           | boolean | No           | Default `false`. For GAIN_DOMAIN_CARD and FEATURE_DOMAIN_CARD: whether to equip the gained card.        |
 | `subclassCardId`            | long    | UPGRADE_SUBCLASS / MULTICLASS | For UPGRADE_SUBCLASS: ID of the next-level subclass card in a path the character already has. For MULTICLASS: ID of a FOUNDATION-level subclass card from a class the character doesn't already have. |
+| `multiclassDomainId`        | long    | MULTICLASS   | The one domain to gain from the new class. Must belong to that class and not already be accessible. |
 
 **Field usage by AdvancementType:**
 
@@ -1259,19 +1324,19 @@ One of the two advancement choices included in a `LevelUpRequest`.
 | `GAIN_DOMAIN_CARD`  | `domainCardId`, optionally `equipDomainCard`              |
 | `BOOST_EVASION`     | None (type only)                                          |
 | `UPGRADE_SUBCLASS`  | `subclassCardId`                                          |
-| `BOOST_PROFICIENCY` | None (type only)                                          |
-| `MULTICLASS`        | `subclassCardId` (must be a FOUNDATION-level card)        |
-| `FEATURE_DOMAIN_CARD` | `domainCardId` (always added unequipped; bypasses the two-advancements count and the `GAIN_DOMAIN_CARD` per-tier limit; not returned by `getLevelUpOptions` — injected by the client when a subclass feature has a `BONUS_DOMAIN_CARD_SELECTIONS` modifier) |
+| `BOOST_PROFICIENCY` | None (type only). Fills both slots.                       |
+| `MULTICLASS`        | `subclassCardId` (must be a FOUNDATION-level card), `multiclassDomainId`. Fills both slots. |
+| `FEATURE_DOMAIN_CARD` | `domainCardId`, optionally `equipDomainCard` (fills no slot and does not count towards the `GAIN_DOMAIN_CARD` limit; not returned by `getLevelUpOptions` — injected by the client when a subclass feature has a `BONUS_DOMAIN_CARD_SELECTIONS` modifier) |
 | `UPGRADE_COMBO_DIE` | None (type only). Brawler resource. Requires the character to have a class with a class feature named "Combo Strike" — rejected with a 400 otherwise, and omitted from `getLevelUpOptions` for such characters. Steps `comboDie` up exactly one die size (`D4`→`D6`→`D8`→`D10`→`D12`→`D20`, defaulting from unset to `D4` first). Once per tier (min tier 1). Rejected with a 400 if the die is already at `D20`. This is the **only** way to set `comboDie` — it is not writable via `PUT /api/dh/character-sheets/{id}`. |
 
 ### DomainCardTradeRequest
 
-Represents an equal-swap trade of domain cards during level-up. Multiple trades can be included in a single level-up.
+Trades one owned domain card for one new card during level-up. Only one trade is allowed per level-up.
 
 | Field                  | Type   | Required | Validation / Notes                                                          |
 |------------------------|--------|----------|-----------------------------------------------------------------------------|
-| `tradeOutCardIds`        | long[] | Yes    | IDs of domain cards the character currently owns to give up. Not empty.     |
-| `tradeInCardIds`         | long[] | Yes    | IDs of domain cards to receive. Must be same count as traded out. Not empty. Cards must be from accessible domains and within level cap. |
+| `tradeOutCardIds`        | long[] | Yes    | Exactly 1 ID: the owned domain card to give up.     |
+| `tradeInCardIds`         | long[] | Yes    | Exactly 1 ID: the domain card to receive. Its level must not exceed the traded-out card's level or its domain's `maxLevel`, and it must not already be owned. |
 | `equipTradedInCardIds`   | long[] | No     | Subset of `tradeInCardIds` to equip. Total equipped count must not exceed 5 after all operations. |
 
 ### LevelUpOptionsResponse
@@ -1284,10 +1349,13 @@ Returned by `GET /api/dh/character-sheets/{id}/level-up-options`.
 | `nextLevel`              | integer                   | Level the character will reach after level-up                       |
 | `currentTier`            | integer                   | Tier for the current level                                          |
 | `nextTier`               | integer                   | Tier for the next level                                             |
-| `isTierTransition`       | boolean                   | `true` if leveling up crosses a tier boundary (levels 2, 5, 8)     |
+| `tierTransition`         | boolean                   | `true` if leveling up crosses a tier boundary (levels 2, 5, 8)     |
 | `availableAdvancements`  | AvailableAdvancement[]    | List of advancement types available for the next level-up. Excludes `FEATURE_DOMAIN_CARD` always, and `UPGRADE_COMBO_DIE` unless the character has the "Combo Strike" class feature. |
-| `domainCardLevelCap`     | integer (nullable)        | Maximum domain card level for the next tier. `null` means uncapped (Tier 4). |
+| `domainCardLevelCap`     | integer                   | Highest domain card level allowed; always equal to `nextLevel`.     |
+| `gainDomainCardLevelCap` | integer (nullable)        | Highest card level for the next `GAIN_DOMAIN_CARD` pick. Tier 2 slots take cards up to level 4, tier 3 slots up to level 7, tier 4 slots any level, never above `nextLevel`. `null` when no slot is open. |
+| `gainDomainCardLevelCaps`| integer[]                 | One cap per remaining `GAIN_DOMAIN_CARD` pick, highest open slot first; the first entry equals `gainDomainCardLevelCap`. Empty when no slot is open. |
 | `accessibleDomainIds`    | long[]                    | IDs of domains accessible to the character (determined by subclass paths) |
+| `domainAccess`           | DomainAccess[]            | `{ domainId, maxLevel }` for each accessible domain. `maxLevel` is `nextLevel`, or half of it rounded up for a domain gained by multiclassing. |
 | `equippedDomainCardCount`| integer                   | Number of currently equipped domain cards                           |
 | `maxEquippedDomainCards` | integer                   | Maximum equipped domain cards (always 5)                            |
 | `companionTraining`      | CompanionLevelUpOptionsResponse[] | Training options for every eligible companion. Empty if the character has no eligible companions. |
@@ -1298,8 +1366,13 @@ Returned by `GET /api/dh/character-sheets/{id}/level-up-options`.
 | Field                  | Type                | Description                                                        |
 |------------------------|---------------------|--------------------------------------------------------------------|
 | `type`                 | AdvancementType     | The advancement type                                               |
-| `remaining`            | integer             | How many more times this advancement can be chosen in this tier    |
-| `mutuallyExclusiveWith`| AdvancementType[]   | List of advancement types that are mutually exclusive with this one within a tier. Empty array if none. |
+| `description`          | string              | Short player-facing description                                    |
+| `cost`                 | integer             | Slots this option fills: 2 for `BOOST_PROFICIENCY` and `MULTICLASS`, otherwise 1 |
+| `limitPerTier`         | integer             | How many picks each tier adds                                      |
+| `usedInTier`           | integer             | Picks already made during the target tier                          |
+| `remaining`            | integer             | How many more times this can be picked, including picks left over from earlier tiers. `UPGRADE_COMBO_DIE` does not carry over. |
+| `mutuallyExclusiveWith`| AdvancementType[]   | Types whose use takes away one tier's option of this one. Empty array if none. |
+| `unavailableReason`    | string (nullable)   | Player-facing reason, set only when `remaining` is 0               |
 
 #### CompanionLevelUpOptionsResponse (nested in LevelUpOptionsResponse)
 
@@ -1311,7 +1384,7 @@ One entry per companion eligible to advance this level-up (active, `advancesOnLe
 | `name`               | string                              | The companion's name |
 | `currentStats`       | CompanionResponse                   | The companion's current derived and base stats (see `companions-api.md`) |
 | `availableOptions`   | AvailableCompanionTrainingOption[]  | Every `CompanionTrainingOption` and how many times it can still be selected |
-| `picksAvailable`     | integer                             | **Always `1` here.** This endpoint runs before the player has chosen their two advancements for the level-up, so the `+1`/`+2` bonus from taking a Beastbound Specialization/Mastery card this same level-up cannot be known yet. The frontend recomputes this reactively once the Advancements step is filled in; `POST .../level-up`'s validation is the authoritative check on submit. |
+| `picksAvailable`     | integer                             | **Always `1` here.** This endpoint runs before the player has chosen their advancements for the level-up, so the `+1`/`+2` bonus from taking a Beastbound Specialization/Mastery card this same level-up cannot be known yet. The frontend recomputes this reactively once the Advancements step is filled in; `POST .../level-up`'s validation is the authoritative check on submit. |
 
 #### AvailableCompanionTrainingOption (nested in CompanionLevelUpOptionsResponse)
 

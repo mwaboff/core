@@ -14,6 +14,7 @@ import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.Class;
 import com.aboff.core.model.entity.dh.Companion;
 import com.aboff.core.model.entity.dh.CompanionTraining;
+import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.Experience;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.SubclassCard;
@@ -154,7 +155,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void getLevelUpOptions_IncludesEligibleCompanionWithBaselinePicksAvailable() {
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(companionRepository.findByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
@@ -169,7 +170,7 @@ class LevelUpServiceCompanionTest {
 
     @Test
     void getLevelUpOptions_ExcludesCompanionThatDoesNotAdvanceOnLevelUp() {
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
         when(companionRepository.findByCharacterSheetId(1L)).thenReturn(List.of());
 
@@ -182,7 +183,7 @@ class LevelUpServiceCompanionTest {
     void getLevelUpOptions_IncludesSoftDeletedSubclassFeatureCompanionAsRestorable() {
         Companion softDeleted = buildCompanion(6L, sheet);
         softDeleted.softDelete();
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
         when(companionRepository.findByCharacterSheetId(1L)).thenReturn(List.of(softDeleted));
 
@@ -197,7 +198,7 @@ class LevelUpServiceCompanionTest {
         Companion softDeletedManual = buildCompanion(7L, sheet);
         softDeletedManual.setOrigin(CompanionOrigin.MANUAL);
         softDeletedManual.softDelete();
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
         when(companionRepository.findByCharacterSheetId(1L)).thenReturn(List.of(softDeletedManual));
 
@@ -211,7 +212,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void levelUp_WithoutRequiredCompanionTrainingPick_Throws() {
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest();
@@ -226,7 +227,7 @@ class LevelUpServiceCompanionTest {
         Companion companion = buildCompanion(5L, sheet);
         companion.getTrainings().add(CompanionTraining.builder().id(90L).companion(companion)
                 .option(CompanionTrainingOption.LIGHT_IN_THE_DARK).acquiredAtLevel(1).build());
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -240,11 +241,12 @@ class LevelUpServiceCompanionTest {
 
     @Test
     void levelUp_TwoPicksOfSameCappedOptionInOneRequest_SecondRejected() {
+        sheet.setLevel(5); // subclass upgrades start in tier 3
         Companion companion = buildCompanion(5L, sheet);
         SubclassPath path = buildSubclassPath(19L);
         sheet.getSubclassCards().add(buildPathCard(21L, SubclassLevel.FOUNDATION, path, null));
         SubclassCard expertTrainingCard = buildPathCard(41L, SubclassLevel.SPECIALIZATION, path, "Expert Training");
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(subclassCardRepository.findById(41L)).thenReturn(Optional.of(expertTrainingCard));
 
@@ -269,7 +271,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void levelUp_ViciousWithoutAxis_Throws() {
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -285,7 +287,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void levelUp_IntelligentWithoutTargetExperience_Throws() {
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -300,7 +302,7 @@ class LevelUpServiceCompanionTest {
 
     @Test
     void levelUp_TrainingForIneligibleCompanion_Throws() {
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -317,11 +319,12 @@ class LevelUpServiceCompanionTest {
 
     @Test
     void levelUp_ExpertTrainingCard_GrantsOneExtraPick() {
+        sheet.setLevel(5); // subclass upgrades start in tier 3
         Companion companion = buildCompanion(5L, sheet);
         SubclassPath path = buildSubclassPath(15L);
         sheet.getSubclassCards().add(buildPathCard(14L, SubclassLevel.FOUNDATION, path, null));
         SubclassCard expertTrainingCard = buildPathCard(41L, SubclassLevel.SPECIALIZATION, path, "Expert Training");
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(subclassCardRepository.findById(41L)).thenReturn(Optional.of(expertTrainingCard));
 
@@ -343,12 +346,13 @@ class LevelUpServiceCompanionTest {
 
     @Test
     void levelUp_AdvancedTrainingCard_GrantsTwoExtraPicks() {
+        sheet.setLevel(5); // subclass upgrades start in tier 3
         Companion companion = buildCompanion(5L, sheet);
         SubclassPath path = buildSubclassPath(16L);
         sheet.getSubclassCards().add(buildPathCard(17L, SubclassLevel.FOUNDATION, path, null));
         sheet.getSubclassCards().add(buildPathCard(18L, SubclassLevel.SPECIALIZATION, path, null));
         SubclassCard advancedTrainingCard = buildPathCard(42L, SubclassLevel.MASTERY, path, "Advanced Training");
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(subclassCardRepository.findById(42L)).thenReturn(Optional.of(advancedTrainingCard));
 
@@ -369,6 +373,36 @@ class LevelUpServiceCompanionTest {
         assertThat(companion.getTrainings()).hasSize(3);
     }
 
+    @Test
+    void levelUp_SpecializationAndMasteryTogether_GrantsThreeExtraPicks() {
+        sheet.setLevel(8);
+        Companion companion = buildCompanion(5L, sheet);
+        SubclassPath path = buildSubclassPath(16L);
+        sheet.getSubclassCards().add(buildPathCard(17L, SubclassLevel.FOUNDATION, path, null));
+        SubclassCard expertTrainingCard = buildPathCard(41L, SubclassLevel.SPECIALIZATION, path, "Expert Training");
+        SubclassCard advancedTrainingCard = buildPathCard(42L, SubclassLevel.MASTERY, path, "Advanced Training");
+        when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
+        when(subclassCardRepository.findById(41L)).thenReturn(Optional.of(expertTrainingCard));
+        when(subclassCardRepository.findById(42L)).thenReturn(Optional.of(advancedTrainingCard));
+
+        LevelUpRequest request = LevelUpRequest.builder()
+                .advancements(List.of(
+                        AdvancementChoice.builder().type(AdvancementType.UPGRADE_SUBCLASS).subclassCardId(41L).build(),
+                        AdvancementChoice.builder().type(AdvancementType.UPGRADE_SUBCLASS).subclassCardId(42L).build()
+                ))
+                .companionTrainings(List.of(
+                        CompanionTrainingChoice.builder().companionId(5L).option(CompanionTrainingOption.AWARE).build(),
+                        CompanionTrainingChoice.builder().companionId(5L).option(CompanionTrainingOption.RESILIENT).build(),
+                        CompanionTrainingChoice.builder().companionId(5L).option(CompanionTrainingOption.ARMORED).build(),
+                        CompanionTrainingChoice.builder().companionId(5L).option(CompanionTrainingOption.BONDED).build()
+                ))
+                .build();
+
+        levelUpService.levelUp(1L, request, authentication);
+
+        assertThat(companion.getTrainings()).hasSize(4);
+    }
+
     // ==================== Companion created this level-up gets no picks ====================
 
     @Test
@@ -377,7 +411,7 @@ class LevelUpServiceCompanionTest {
         // eligible -- a companion granted via newCompanionId this same request must not appear
         // there, since it's a *different* companion (the multiclass case), not one already active.
         sheet.setLevel(4); // MULTICLASS requires tier 3+ (nextLevel 5 -> nextTier 3)
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 3)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
 
         SubclassCard companionGrantingCard = buildCompanionGrantingFoundationCard(20L);
@@ -388,8 +422,8 @@ class LevelUpServiceCompanionTest {
 
         LevelUpRequest request = LevelUpRequest.builder()
                 .advancements(List.of(
-                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L).build(),
-                        AdvancementChoice.builder().type(AdvancementType.GAIN_HP).build()
+                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L)
+                                .multiclassDomainId(15020L).build()
                 ))
                 .newExperienceDescription("Tier 3 experience")
                 .newCompanionId(9L)
@@ -406,7 +440,7 @@ class LevelUpServiceCompanionTest {
 
     @Test
     void levelUp_NewCompanionIdWithoutGrantingAdvancement_Throws() {
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -421,7 +455,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void levelUp_RestoreCase_RestoresSoftDeletedCompanion() {
         sheet.setLevel(4); // MULTICLASS requires tier 3+ (nextLevel 5 -> nextTier 3)
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 3)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
 
         SubclassCard companionGrantingCard = buildCompanionGrantingFoundationCard(20L);
@@ -434,8 +468,8 @@ class LevelUpServiceCompanionTest {
 
         LevelUpRequest request = LevelUpRequest.builder()
                 .advancements(List.of(
-                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L).build(),
-                        AdvancementChoice.builder().type(AdvancementType.GAIN_HP).build()
+                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L)
+                                .multiclassDomainId(15020L).build()
                 ))
                 .newExperienceDescription("Tier 3 experience")
                 .newCompanionId(9L)
@@ -449,7 +483,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void levelUp_NewCompanionIdBelongingToDifferentSheet_Throws() {
         sheet.setLevel(4); // MULTICLASS requires tier 3+ (nextLevel 5 -> nextTier 3)
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 3)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
 
         SubclassCard companionGrantingCard = buildCompanionGrantingFoundationCard(20L);
@@ -461,8 +495,8 @@ class LevelUpServiceCompanionTest {
 
         LevelUpRequest request = LevelUpRequest.builder()
                 .advancements(List.of(
-                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L).build(),
-                        AdvancementChoice.builder().type(AdvancementType.GAIN_HP).build()
+                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L)
+                                .multiclassDomainId(15020L).build()
                 ))
                 .newExperienceDescription("Tier 3 experience")
                 .newCompanionId(9L)
@@ -479,7 +513,7 @@ class LevelUpServiceCompanionTest {
     void levelUp_TierTransition_GrantsCompanionExperience() {
         sheet.setLevel(1); // level 1 -> 2 is a tier transition
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(experienceRepository.save(any(Experience.class))).thenAnswer(i -> {
             Experience e = i.getArgument(0);
@@ -512,7 +546,7 @@ class LevelUpServiceCompanionTest {
             companion.getExperiences().add(Experience.builder().id((long) (200 + i)).companion(companion)
                     .createdBy(testOwner).description("Exp " + i).modifier(2).build());
         }
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -532,7 +566,7 @@ class LevelUpServiceCompanionTest {
     void levelUp_NonTierTransition_CompanionExperiencesSilentlyIgnored() {
         // sheet is already level 2 -> 3, both tier 2, not a transition
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -559,7 +593,7 @@ class LevelUpServiceCompanionTest {
      */
     @Test
     void levelUpThenUndo_AwareAndIntelligentWithTierExperience_RestoresCompanionExactly() {
-        sheet.setLevel(1); // tier transition
+        sheet.setLevel(4); // tier transition into tier 3, where subclass upgrades start
         Companion companion = buildCompanion(5L, sheet);
         Experience preExistingExp = Experience.builder().id(55L).companion(companion)
                 .createdBy(testOwner).description("Tracking").modifier(2).build();
@@ -571,7 +605,7 @@ class LevelUpServiceCompanionTest {
         sheet.getSubclassCards().add(buildPathCard(51L, SubclassLevel.FOUNDATION, path, null));
         SubclassCard expertTrainingCard = buildPathCard(52L, SubclassLevel.SPECIALIZATION, path, "Expert Training");
 
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(subclassCardRepository.findById(52L)).thenReturn(Optional.of(expertTrainingCard));
         when(experienceRepository.findById(55L)).thenReturn(Optional.of(preExistingExp));
@@ -613,10 +647,10 @@ class LevelUpServiceCompanionTest {
 
         String advancementDataJson = capturedLogJson();
         CharacterAdvancementLog logEntry = CharacterAdvancementLog.builder()
-                .id(1L).characterSheet(sheet).fromLevel(1).toLevel(2).tier(2)
+                .id(1L).characterSheet(sheet).fromLevel(4).toLevel(5).tier(3)
                 .advancementData(advancementDataJson).build();
-        when(characterAdvancementLogRepository.findTopByCharacterSheetIdOrderByToLevelDesc(1L))
-                .thenReturn(Optional.of(logEntry));
+        when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
+                .thenReturn(List.of(logEntry));
 
         levelUpService.undoLevelUp(1L, authentication);
 
@@ -624,7 +658,7 @@ class LevelUpServiceCompanionTest {
         assertThat(companion.getExperiences()).containsExactly(preExistingExp);
         assertThat(preExistingExp.getModifier()).isEqualTo(2);
         assertThat(CompanionDerivationService.evasion(companion)).isEqualTo(10); // back to base
-        assertThat(sheet.getLevel()).isEqualTo(1);
+        assertThat(sheet.getLevel()).isEqualTo(4);
     }
 
     @Test
@@ -636,8 +670,8 @@ class LevelUpServiceCompanionTest {
         ));
         CharacterAdvancementLog logEntry = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(1).toLevel(2).tier(1).advancementData(advancementDataJson).build();
-        when(characterAdvancementLogRepository.findTopByCharacterSheetIdOrderByToLevelDesc(1L))
-                .thenReturn(Optional.of(logEntry));
+        when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
+                .thenReturn(List.of(logEntry));
         when(companionRepository.findById(999L)).thenReturn(Optional.empty());
         sheet.setLevel(2);
 
@@ -660,8 +694,8 @@ class LevelUpServiceCompanionTest {
         ));
         CharacterAdvancementLog logEntry = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(1).toLevel(2).tier(1).advancementData(advancementDataJson).build();
-        when(characterAdvancementLogRepository.findTopByCharacterSheetIdOrderByToLevelDesc(1L))
-                .thenReturn(Optional.of(logEntry));
+        when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
+                .thenReturn(List.of(logEntry));
         when(companionRepository.findById(5L)).thenReturn(Optional.of(companion));
         sheet.setLevel(2);
 
@@ -722,7 +756,7 @@ class LevelUpServiceCompanionTest {
      */
     private void assertTrainingRoundTripRestoresDerivedStats(CompanionTrainingOption option, ViciousAxis axis) {
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(companionRepository.findById(5L)).thenReturn(Optional.of(companion));
 
@@ -738,8 +772,8 @@ class LevelUpServiceCompanionTest {
         CharacterAdvancementLog logEntry = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2)
                 .advancementData(advancementDataJson).build();
-        when(characterAdvancementLogRepository.findTopByCharacterSheetIdOrderByToLevelDesc(1L))
-                .thenReturn(Optional.of(logEntry));
+        when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
+                .thenReturn(List.of(logEntry));
 
         levelUpService.undoLevelUp(1L, authentication);
 
@@ -759,7 +793,7 @@ class LevelUpServiceCompanionTest {
         Experience experience = Experience.builder().id(55L).companion(companion)
                 .createdBy(testOwner).description("Tracking").modifier(2).build();
         companion.getExperiences().add(experience);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -786,7 +820,7 @@ class LevelUpServiceCompanionTest {
         // level-up and has no restore endpoint once archived (only findActiveCompanionOrThrow-
         // gated endpoints exist for a MANUAL companion).
         sheet.setLevel(4); // MULTICLASS requires tier 3+ (nextLevel 5 -> nextTier 3)
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 3)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
 
         SubclassCard companionGrantingCard = buildCompanionGrantingFoundationCard(20L);
@@ -798,8 +832,8 @@ class LevelUpServiceCompanionTest {
 
         LevelUpRequest request = LevelUpRequest.builder()
                 .advancements(List.of(
-                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L).build(),
-                        AdvancementChoice.builder().type(AdvancementType.GAIN_HP).build()
+                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(20L)
+                                .multiclassDomainId(15020L).build()
                 ))
                 .newExperienceDescription("Tier 3 experience")
                 .newCompanionId(9L)
@@ -812,8 +846,8 @@ class LevelUpServiceCompanionTest {
         CharacterAdvancementLog logEntry = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(4).toLevel(5).tier(3)
                 .advancementData(advancementDataJson).build();
-        when(characterAdvancementLogRepository.findTopByCharacterSheetIdOrderByToLevelDesc(1L))
-                .thenReturn(Optional.of(logEntry));
+        when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
+                .thenReturn(List.of(logEntry));
 
         levelUpService.undoLevelUp(1L, authentication);
 
@@ -831,7 +865,7 @@ class LevelUpServiceCompanionTest {
         // finding 1: unlike the adopt case above, a *restored* companion must go back into the
         // archive on undo (it was genuinely inactive before this level-up granted it back).
         sheet.setLevel(4); // MULTICLASS requires tier 3+ (nextLevel 5 -> nextTier 3)
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 3)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of());
 
         SubclassCard grantingCard = buildCompanionGrantingFoundationCard(30L);
@@ -844,8 +878,8 @@ class LevelUpServiceCompanionTest {
 
         LevelUpRequest request = LevelUpRequest.builder()
                 .advancements(List.of(
-                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(30L).build(),
-                        AdvancementChoice.builder().type(AdvancementType.GAIN_HP).build()
+                        AdvancementChoice.builder().type(AdvancementType.MULTICLASS).subclassCardId(30L)
+                                .multiclassDomainId(15030L).build()
                 ))
                 .newExperienceDescription("Tier 3 experience")
                 .newCompanionId(9L)
@@ -859,8 +893,8 @@ class LevelUpServiceCompanionTest {
         CharacterAdvancementLog logEntry = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(4).toLevel(5).tier(3)
                 .advancementData(advancementDataJson).build();
-        when(characterAdvancementLogRepository.findTopByCharacterSheetIdOrderByToLevelDesc(1L))
-                .thenReturn(Optional.of(logEntry));
+        when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
+                .thenReturn(List.of(logEntry));
 
         levelUpService.undoLevelUp(1L, authentication);
 
@@ -875,7 +909,7 @@ class LevelUpServiceCompanionTest {
     void undoLevelUp_LightInTheDarkRemoved_ClampsHopeMarked() {
         sheet.setHopeMax(3);
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
         when(companionRepository.findById(5L)).thenReturn(Optional.of(companion));
 
@@ -894,8 +928,8 @@ class LevelUpServiceCompanionTest {
         CharacterAdvancementLog logEntry = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2)
                 .advancementData(advancementDataJson).build();
-        when(characterAdvancementLogRepository.findTopByCharacterSheetIdOrderByToLevelDesc(1L))
-                .thenReturn(Optional.of(logEntry));
+        when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
+                .thenReturn(List.of(logEntry));
 
         levelUpService.undoLevelUp(1L, authentication);
 
@@ -915,7 +949,7 @@ class LevelUpServiceCompanionTest {
     void levelUp_BeastboundCharacterWithCompanion_GrantsExactlyOnePick() {
         // sheet already carries the Companion feature by default (see setUp).
         Companion companion = buildCompanion(5L, sheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(companion));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -935,7 +969,7 @@ class LevelUpServiceCompanionTest {
         // working even though the character does have the Companion feature.
         Companion flavorPet = buildCompanion(6L, sheet);
         flavorPet.setAdvancesOnLevelUp(false);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(flavorPet));
 
         LevelUpRequest request = twoBasicAdvancementsRequest(); // no companionTrainings submitted
@@ -951,7 +985,7 @@ class LevelUpServiceCompanionTest {
         when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
         gmGrantedPet.setOrigin(CompanionOrigin.GM_GRANTED);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));
 
         LevelUpRequest request = twoBasicAdvancementsRequest(); // no companionTrainings submitted
@@ -968,7 +1002,7 @@ class LevelUpServiceCompanionTest {
         CharacterSheet bareSheet = buildSheet(2);
         when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -992,7 +1026,7 @@ class LevelUpServiceCompanionTest {
         when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
         gmGrantedPet.setOrigin(CompanionOrigin.GM_GRANTED);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -1010,7 +1044,7 @@ class LevelUpServiceCompanionTest {
         CharacterSheet bareSheet = buildSheet(1);
         when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));
 
         LevelUpRequest request = twoBasicAdvancementsRequest().toBuilder()
@@ -1029,7 +1063,7 @@ class LevelUpServiceCompanionTest {
         CharacterSheet bareSheet = buildSheet(2);
         when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
-        when(characterAdvancementLogRepository.findByCharacterSheetIdAndTier(1L, 2)).thenReturn(List.of());
+        when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));
         when(companionRepository.findByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));
 
@@ -1126,7 +1160,8 @@ class LevelUpServiceCompanionTest {
     private SubclassPath buildSubclassPath(Long id) {
         Class beastbound = Class.builder().id(id + 6000).name("Ranger").build();
         return SubclassPath.builder().id(id).name("Beastbound")
-                .associatedClass(beastbound).associatedDomains(Set.of()).build();
+                .associatedClass(beastbound)
+                .associatedDomains(Set.of(Domain.builder().id(id + 8000).name("Domain " + id).build())).build();
     }
 
     /**
