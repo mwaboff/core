@@ -10,7 +10,8 @@ import com.aboff.core.model.entity.dh.FeatureActionStep;
 import com.aboff.core.model.entity.dh.FeatureActionStepMaterial;
 import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.repository.dh.DomainRepository;
-import com.aboff.core.repository.dh.FeatureRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,12 +33,17 @@ import java.util.stream.Collectors;
 public class FeatureActionWriter {
 
     private final DomainRepository domainRepository;
-    private final FeatureRepository featureRepository;
+    private final EntityManager entityManager;
 
     /**
      * Replaces a feature's actions with the given list, in its order. An input with an ID
      * updates that action, one without adds an action, and existing actions no input names are
      * deleted. Steps are always replaced and get new IDs.
+     * <p>
+     * Locks the feature, so that two writes at the same moment take turns. The lock is only of
+     * use if the second one then reads what the first one wrote, so a caller must not have read
+     * {@code feature.getActions()} without already holding the lock.
+     * </p>
      *
      * @param feature the feature, loaded in the current transaction
      * @param inputs  the feature's complete list of actions, already bean-validated
@@ -45,6 +51,7 @@ public class FeatureActionWriter {
      */
     @Transactional
     public void replaceActions(Feature feature, List<FeatureActionInput> inputs) {
+        entityManager.lock(feature, LockModeType.PESSIMISTIC_WRITE);
         requireWritable(feature, inputs);
 
         Map<Long, FeatureAction> existing = feature.getActions().stream()
@@ -61,7 +68,7 @@ public class FeatureActionWriter {
         feature.getActions().clear();
         feature.getActions().addAll(actions);
         // Gives new actions and steps their IDs, so the caller can return them.
-        featureRepository.flush();
+        entityManager.flush();
     }
 
     /**

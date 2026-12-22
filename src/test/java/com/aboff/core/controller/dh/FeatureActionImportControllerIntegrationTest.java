@@ -19,11 +19,15 @@ import com.aboff.core.repository.dh.ExpansionRepository;
 import com.aboff.core.repository.dh.FeatureActionRepository;
 import com.aboff.core.repository.dh.FeatureRepository;
 import com.aboff.core.security.JwtTokenProvider;
+import com.aboff.core.service.dh.FeatureActionService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -32,6 +36,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -94,6 +99,12 @@ class FeatureActionImportControllerIntegrationTest {
 
     @Autowired
     private FeatureActionRepository featureActionRepository;
+
+    @Autowired
+    private FeatureActionService featureActionService;
+
+    @Autowired
+    private JsonMapper jsonMapper;
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
@@ -250,6 +261,101 @@ class FeatureActionImportControllerIntegrationTest {
                 .andExpect(jsonPath(action + "steps[0].rangeAllowed']").exists())
                 .andExpect(jsonPath(action + "steps[1].resource']")
                         .value("resource is required on a SPEND_RESOURCE step"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            {"actionType": "NO_SUCH_TYPE"}                                               | actionType
+            {"actionType": "ACTIVE", "usesMax": "two"}                                   | usesMax
+            {"actionType": "ACTIVE", "steps": [{"damage": {"diceType": "NO_SUCH_DIE"}}]} | steps[0].damage.diceType
+            {"actionType": "ACTIVE", "steps": "not a list"}                              | steps
+            """)
+    void importActions_ValueOfTheWrongType_NamesTheField(String action, String path) throws Exception {
+        String response = importActions(adminToken, true, body("Lantern of Glass", action))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors['cards[0].features[0].actions[0]." + path + "']")
+                        .value("is not a valid value"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(response).doesNotContain("NO_SUCH", "jackson", "com.aboff");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "not json", "{\"cards\": [{\"name\": \"Lantern"})
+    void importActions_BrokenJson_IsBadRequest(String body) throws Exception {
+        importActions(adminToken, true, body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid Request"))
+                .andExpect(jsonPath("$.message").value("The request body is missing or is not valid JSON"));
+    }
+
+    @Test
+    void importActions_WithoutDryRun_IsBadRequest() throws Exception {
+        mockMvc.perform(post("/api/dh/feature-actions/import")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("Lantern of Glass", STRIKE))
+                        .cookie(new Cookie("AUTH_TOKEN", adminToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid Request"))
+                .andExpect(jsonPath("$.message").value("Parameter 'dryRun' is required"));
+        assertThat(featureActionRepository.count()).isZero();
+    }
+
+    @ParameterizedTest(name = "{1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            {"cards": [null]}                                                 | cards[0]
+            {"cards": [{"name": "Example", "features": [null]}]}              | cards[0].features[0]
+            {"cards": [{"name": "Example", "features": [{"description": "Example.", "actions": [null]}]}]} | cards[0].features[0].actions[0]
+            """)
+    void importActions_NullEntry_NamesIt(String body, String path) throws Exception {
+        importActions(adminToken, true, body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['" + path + "']").value("must not be null"));
+    }
+
+    @ParameterizedTest(name = "{1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            {"actionType": "ACTIVE", "steps": [null]} | steps[0]
+            {"actionType": "ACTIVE", "steps": [{"stepType": "CRAFT", "rendersChip": true, "materials": [null]}]} | steps[0].materials[0]
+            """)
+    void importActions_NullStepOrMaterial_NamesIt(String action, String path) throws Exception {
+        importActions(adminToken, true, body("Lantern of Glass", action))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['cards[0].features[0].actions[0]." + path + "']")
+                        .value("must not be null"));
+    }
+
+    @Test
+    void importActions_BlankText_CountsAsMissing() throws Exception {
+        String blanks = """
+                {"actionType": "ACTIVE", "label": "", "trigger": " ", "usesMaxExpression": "", "expiresOn": "",
+                 "notes": "", "steps": [
+                   {"stepType": "SPEND_RESOURCE", "rendersChip": true, "payer": "SELF", "resource": "HOPE",
+                    "amount": 1, "amountExpression": "", "conditionApplied": "", "substitutesFor": "",
+                    "choiceGroup": "", "choiceOption": "", "choicePicksExpression": "", "text": " "},
+                   {"stepType": "DAMAGE", "rendersChip": true, "payer": "TARGET", "roller": "SELF",
+                    "damage": {"diceCount": 1, "diceCountExpression": "", "diceType": "D6", "modifier": 1,
+                               "modifierExpression": ""}},
+                   {"stepType": "CRAFT", "rendersChip": true,
+                    "materials": [{"resource": "", "amount": 1, "text": ""}]}]}
+                """;
+        importOnce(body("Lantern of Glass", blanks), 0, 1, 0);
+
+        String stored = jsonMapper.writeValueAsString(featureActionService.toAdminResponses(
+                featureRepository.findById(featureId).orElseThrow()));
+        assertThat(stored).contains("HOPE").doesNotContain("\"\"", "\" \"");
+    }
+
+    @Test
+    void importActions_BlankRequiredText_IsBadRequest() throws Exception {
+        String blankResource = """
+                {"actionType": "ACTIVE", "steps": [
+                   {"stepType": "SPEND_RESOURCE", "rendersChip": true, "payer": "SELF", "resource": " ", "amount": 1}]}
+                """;
+        importActions(adminToken, true, body("Lantern of Glass", blankResource))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['cards[0].features[0].actions[0].steps[0].resource']").exists());
     }
 
     // ==================== helpers ====================

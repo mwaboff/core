@@ -14,6 +14,7 @@ import com.aboff.core.model.enums.Range;
 import com.aboff.core.model.enums.RollType;
 import com.aboff.core.model.enums.StepActor;
 import com.aboff.core.model.enums.Trait;
+import com.aboff.core.util.BlankToNull;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
@@ -23,13 +24,14 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.util.List;
 
 /**
  * One step of a {@link FeatureActionInput}. Its place in the list is its order. See
  * {@code FeatureActionStep} for what each field means, and {@link RequiredStepFields} for which
- * ones each step type needs.
+ * ones each step type needs. Blank text counts as missing.
  */
 @Data
 @Builder
@@ -47,11 +49,13 @@ public class FeatureActionStepInput {
     private Boolean repeatable;
 
     @Size(max = 50, message = "resource must be at most 50 characters")
+    @JsonDeserialize(converter = BlankToNull.class)
     private String resource;
 
     @Positive(message = "amount must be at least 1")
     private Integer amount;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String amountExpression;
 
     private StepActor payer;
@@ -72,10 +76,12 @@ public class FeatureActionStepInput {
     private Aggregation aggregation;
 
     @Size(max = 50, message = "conditionApplied must be at most 50 characters")
+    @JsonDeserialize(converter = BlankToNull.class)
     private String conditionApplied;
 
     private Boolean isTemporary;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String substitutesFor;
 
     private Range range;
@@ -84,23 +90,27 @@ public class FeatureActionStepInput {
     private Modifier modifier;
 
     @Size(max = 100, message = "choiceGroup must be at most 100 characters")
+    @JsonDeserialize(converter = BlankToNull.class)
     private String choiceGroup;
 
     @Size(max = 100, message = "choiceOption must be at most 100 characters")
+    @JsonDeserialize(converter = BlankToNull.class)
     private String choiceOption;
 
     @Positive(message = "choicePicks must be at least 1")
     private Integer choicePicks;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String choicePicksExpression;
 
     /** Null means true. */
     private Boolean choiceAllowRepeats;
 
+    @JsonDeserialize(converter = BlankToNull.class)
     private String text;
 
     @Valid
-    private List<Material> materials;
+    private List<@NotNull(message = "must not be null") Material> materials;
 
     /**
      * @return false if both halves of the pair are set
@@ -140,6 +150,7 @@ public class FeatureActionStepInput {
         @Positive(message = "damage.diceCount must be at least 1")
         private Integer diceCount;
 
+        @JsonDeserialize(converter = BlankToNull.class)
         private String diceCountExpression;
 
         @NotNull(message = "damage.diceType is required")
@@ -147,6 +158,7 @@ public class FeatureActionStepInput {
 
         private Integer modifier;
 
+        @JsonDeserialize(converter = BlankToNull.class)
         private String modifierExpression;
 
         private DamageType damageType;
@@ -228,12 +240,14 @@ public class FeatureActionStepInput {
     public static class Material {
 
         @Size(max = 50, message = "material.resource must be at most 50 characters")
+        @JsonDeserialize(converter = BlankToNull.class)
         private String resource;
 
         @NotNull(message = "material.amount is required")
         @Positive(message = "material.amount must be at least 1")
         private Integer amount;
 
+        @JsonDeserialize(converter = BlankToNull.class)
         private String text;
     }
 }

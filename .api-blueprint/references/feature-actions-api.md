@@ -221,13 +221,17 @@ Also:
   `amountExpression`, `damage.diceCount` and `damage.diceCountExpression`, `damage.modifier` and
   `damage.modifierExpression`, `choicePicks` and `choicePicksExpression`.
 - `modifier` needs exactly one of `value` and `valueSource`.
+- `resetCadence` and a use limit (`usesMax` or `usesMaxExpression`) go together: send both or
+  neither. A use that never comes back is `PERMANENT`.
 - `consumesUseOn` needs a use limit.
+- Blank text counts as missing, and lists cannot contain null.
 - `endsOn` accepts only the three values above, not every `resetCadence`.
 - `usesMax`, `amount`, `damage.diceCount`, `choicePicks`, `synergyGate.minCount` and a material's
   `amount` must be at least 1.
 
 **Error Responses:**
-- `400 Bad Request` -- Invalid body. Nothing is written for any card. `fieldErrors` names each problem:
+- `400 Bad Request` -- Missing `dryRun`, unreadable JSON or an invalid body. Nothing is written for
+  any card. For an invalid body, `fieldErrors` names each problem:
 
 ```json
 {

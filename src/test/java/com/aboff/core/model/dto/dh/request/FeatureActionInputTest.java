@@ -69,11 +69,18 @@ class FeatureActionInputTest {
                 invalidAction("label", a -> a.setLabel("x".repeat(101))),
                 invalidAction("steps", a -> a.setSteps(null)),
                 invalidAction("steps", a -> a.setSteps(List.of())),
-                invalidAction("usesMax", a -> a.setUsesMax(0)),
+                invalidAction("usesMax", a -> {
+                    a.setResetCadence(ResetCadence.ANY_REST);
+                    a.setUsesMax(0);
+                }),
                 invalidAction("usesMaxExclusive", a -> {
+                    a.setResetCadence(ResetCadence.ANY_REST);
                     a.setUsesMax(1);
                     a.setUsesMaxExpression("example");
                 }),
+                invalidAction("usesReset", a -> a.setUsesMax(1)),
+                invalidAction("usesReset", a -> a.setUsesMaxExpression("example")),
+                invalidAction("usesReset", a -> a.setResetCadence(ResetCadence.PERMANENT)),
                 invalidAction("consumesUseOnCapped", a -> a.setConsumesUseOn(UseGate.SUCCESS)),
                 invalidAction("synergyGate.domain", a -> a.setSynergyGate(gate(null, 4))),
                 invalidAction("synergyGate.minCount", a -> a.setSynergyGate(gate("Example", null))),
@@ -138,7 +145,7 @@ class FeatureActionInputTest {
 
     static Stream<Arguments> requiredFields() {
         return Stream.of(
-                missing("resource", spend(), s -> s.setResource(" ")),
+                missing("resource", spend(), s -> s.setResource(null)),
                 missing("amount", spend(), s -> s.setAmount(null)),
                 missing("payer", spend(), s -> s.setPayer(null)),
                 missing("resource", step(FeatureStepType.GAIN_RESOURCE), s -> {
@@ -161,7 +168,7 @@ class FeatureActionInputTest {
                 missing("payer", modifyStat(), s -> s.setPayer(null)),
                 missing("modifier", modifyStat(), s -> s.setModifier(null)),
                 missing("materials", craft(), s -> s.setMaterials(List.of())),
-                missing("text", narrative(), s -> s.setText("")),
+                missing("text", narrative(), s -> s.setText(null)),
                 missing("text", step(FeatureStepType.SUMMON), s -> { }),
                 missing("text", step(FeatureStepType.GRANT_SPOTLIGHT), s -> { }),
                 missing("text", step(FeatureStepType.PLAYER_CHOICE), s -> { }),
@@ -200,6 +207,7 @@ class FeatureActionInputTest {
         modifyStat.getModifier().setValueSource(ModifierValueSource.HALF_AGILITY);
         FeatureActionInput action = action(spend, damage, modifyStat);
         action.setUsesMaxExpression("example");
+        action.setResetCadence(ResetCadence.PERMANENT);
         action.setConsumesUseOn(UseGate.FAILURE);
 
         assertThat(invalidPaths(action)).isEmpty();
