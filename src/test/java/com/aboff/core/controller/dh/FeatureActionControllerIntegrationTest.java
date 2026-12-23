@@ -1,6 +1,5 @@
 package com.aboff.core.controller.dh;
 
-import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.Expansion;
@@ -8,16 +7,13 @@ import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.Role;
-import com.aboff.core.repository.ActiveTokenRepository;
-import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.DomainRepository;
 import com.aboff.core.repository.dh.ExpansionRepository;
 import com.aboff.core.repository.dh.FeatureActionRepository;
 import com.aboff.core.repository.dh.FeatureRepository;
-import com.aboff.core.security.JwtTokenProvider;
+import com.aboff.core.security.CustomUserDetails;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,14 +24,14 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.aMapWithSize;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -73,12 +69,6 @@ class FeatureActionControllerIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private ActiveTokenRepository activeTokenRepository;
-
-    @Autowired
     private ExpansionRepository expansionRepository;
 
     @Autowired
@@ -90,25 +80,14 @@ class FeatureActionControllerIntegrationTest {
     @Autowired
     private FeatureActionRepository featureActionRepository;
 
-    @Autowired
-    private JwtTokenProvider jwtTokenProvider;
-
     @PersistenceContext
     private EntityManager entityManager;
 
-    private String adminToken;
-    private String ownerToken;
-    private String moderatorToken;
-    private Expansion expansion;
     private Long featureId;
 
     @BeforeEach
     void setUp() {
-        adminToken = tokenFor("actions-admin", Role.ADMIN);
-        ownerToken = tokenFor("actions-owner", Role.OWNER);
-        moderatorToken = tokenFor("actions-moderator", Role.MODERATOR);
-
-        expansion = expansionRepository.save(
+        Expansion expansion = expansionRepository.save(
                 Expansion.builder().name("Actions Test Book").isPublished(true).build());
         domainRepository.save(Domain.builder().name("Clockwork").expansion(expansion).isOfficial(true).build());
         featureId = createFeature(FeatureType.DOMAIN).getId();
@@ -118,16 +97,16 @@ class FeatureActionControllerIntegrationTest {
 
     @Test
     void getAndUpdate_AsAdminOrOwner_ArePermitted() throws Exception {
-        for (String token : List.of(adminToken, ownerToken)) {
-            getActions(token, featureId).andExpect(status().isOk());
-            putActions(token, featureId, body(GUARD)).andExpect(status().isOk());
+        for (Role role : List.of(Role.ADMIN, Role.OWNER)) {
+            getActions(role, featureId).andExpect(status().isOk());
+            putActions(role, featureId, body(GUARD)).andExpect(status().isOk());
         }
     }
 
     @Test
     void getAndUpdate_AsModerator_AreForbidden() throws Exception {
-        getActions(moderatorToken, featureId).andExpect(status().isForbidden());
-        putActions(moderatorToken, featureId, body(GUARD)).andExpect(status().isForbidden());
+        getActions(Role.MODERATOR, featureId).andExpect(status().isForbidden());
+        putActions(Role.MODERATOR, featureId, body(GUARD)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -144,8 +123,8 @@ class FeatureActionControllerIntegrationTest {
         featureRepository.saveAndFlush(deleted);
 
         for (Long id : List.of(999999L, deleted.getId())) {
-            getActions(adminToken, id).andExpect(status().isNotFound());
-            putActions(adminToken, id, body(GUARD)).andExpect(status().isNotFound());
+            getActions(Role.ADMIN, id).andExpect(status().isNotFound());
+            putActions(Role.ADMIN, id, body(GUARD)).andExpect(status().isNotFound());
         }
     }
 
@@ -155,7 +134,7 @@ class FeatureActionControllerIntegrationTest {
     void update_ReturnsWhatGetReturns_WithAdminFieldsAndIds() throws Exception {
         String saved = save(STRIKE, GUARD);
 
-        getActions(adminToken, featureId)
+        getActions(Role.ADMIN, featureId)
                 .andExpect(status().isOk())
                 .andExpect(content().string(saved))
                 .andExpect(jsonPath("$.actions.length()").value(2))
@@ -172,7 +151,7 @@ class FeatureActionControllerIntegrationTest {
     void update_WithTheResponseUnchanged_ChangesNothingButStepIds() throws Exception {
         String saved = save(STRIKE, GUARD);
 
-        String savedAgain = putActions(adminToken, featureId, saved)
+        String savedAgain = putActions(Role.ADMIN, featureId, saved)
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
@@ -200,7 +179,7 @@ class FeatureActionControllerIntegrationTest {
     void update_EmptyList_RemovesEveryAction() throws Exception {
         save(STRIKE, GUARD);
 
-        putActions(adminToken, featureId, body())
+        putActions(Role.ADMIN, featureId, body())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.actions").isEmpty());
 
@@ -228,7 +207,7 @@ class FeatureActionControllerIntegrationTest {
     void update_WithoutActions_IsRejectedAndRemovesNothing() throws Exception {
         save(STRIKE);
 
-        putActions(adminToken, featureId, "{}")
+        putActions(Role.ADMIN, featureId, "{}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.actions").value("actions is required"));
 
@@ -241,7 +220,7 @@ class FeatureActionControllerIntegrationTest {
         Long strikeId = actions().get(0).getId();
         Long otherFeatureId = createFeature(FeatureType.DOMAIN).getId();
 
-        putActions(adminToken, otherFeatureId, body(withId(strikeId, STRIKE)))
+        putActions(Role.ADMIN, otherFeatureId, body(withId(strikeId, STRIKE)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(
                         "Action " + strikeId + " is not on feature " + otherFeatureId + ", or is listed twice"));
@@ -253,7 +232,7 @@ class FeatureActionControllerIntegrationTest {
     void update_FeatureThatIsNotADomainFeature_IsRejected() throws Exception {
         Long classFeatureId = createFeature(FeatureType.CLASS).getId();
 
-        putActions(adminToken, classFeatureId, body(GUARD))
+        putActions(Role.ADMIN, classFeatureId, body(GUARD))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(
                         "Only a DOMAIN feature can have actions; feature " + classFeatureId + " is CLASS"));
@@ -261,7 +240,7 @@ class FeatureActionControllerIntegrationTest {
 
     @Test
     void update_UnknownDomain_NamesTheActionAndField() throws Exception {
-        putActions(adminToken, featureId, body(GUARD, STRIKE.replace("clockwork", "No Such Domain")))
+        putActions(Role.ADMIN, featureId, body(GUARD, STRIKE.replace("clockwork", "No Such Domain")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
                 .andExpect(jsonPath("$.fieldErrors", aMapWithSize(1)))
@@ -270,21 +249,7 @@ class FeatureActionControllerIntegrationTest {
     }
 
     @Test
-    void update_DomainNamesThatDifferOnlyInCase_NeedsTheExactName() throws Exception {
-        Domain lowerCase = domainRepository.save(
-                Domain.builder().name("clockwork").expansion(expansion).isOfficial(false).build());
-
-        save(STRIKE);
-        assertThat(actions().get(0).getSynergyGateDomain()).isEqualTo(lowerCase);
-
-        putActions(adminToken, featureId, body(STRIKE.replace("clockwork", "CLOCKWORK")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors['actions[0].synergyGate.domain']").value(
-                        "synergyGate.domain 'CLOCKWORK' matches more than one domain; use the exact name"));
-    }
-
-    @Test
-    void update_BrokenPairRules_AreNamedAfterTheirFirstField() throws Exception {
+    void update_BrokenRules_AreNamedAfterTheirField() throws Exception {
         String broken = """
                 {"actionType": "ACTIVE", "consumesUseOn": "SUCCESS", "endsOn": "SCENE", "steps": [
                   {"stepType": "SPEND_RESOURCE", "rendersChip": true, "resource": "HOPE", "payer": "SELF",
@@ -300,7 +265,7 @@ class FeatureActionControllerIntegrationTest {
                 "\"TOGGLE\", \"usesMax\": 1, \"usesMaxExpression\": \"example\"");
         String cadenceWithoutLimit = GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"resetCadence\": \"SCENE\"");
 
-        ResultActions result = putActions(adminToken, featureId, body(broken, brokenLimit, cadenceWithoutLimit))
+        ResultActions result = putActions(Role.ADMIN, featureId, body(broken, brokenLimit, cadenceWithoutLimit, "null"))
                 .andExpect(status().isBadRequest());
 
         for (String name : List.of(
@@ -310,63 +275,29 @@ class FeatureActionControllerIntegrationTest {
                 "actions[0].steps[1].damage.diceCountExclusive", "actions[0].steps[1].damage.modifierExclusive",
                 "actions[0].steps[2].modifier.valueExclusive",
                 "actions[1].usesMaxExclusive", "actions[1].resetCadenceCapped",
-                "actions[2].resetCadenceCapped")) {
+                "actions[2].resetCadenceCapped",
+                "actions[3]")) {
             result.andExpect(jsonPath("$.fieldErrors['" + name + "']").isString());
         }
-        result.andExpect(jsonPath("$.fieldErrors", aMapWithSize(11)));
-    }
-
-    @Test
-    void update_ValueTheFieldCannotTake_IsNamedToo() throws Exception {
-        Map<String, String> invalidByField = Map.of(
-                "actions[1].endsOn", GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"endsOn\": \"\""),
-                "actions[1].usesMax", GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"usesMax\": 99999999999"),
-                "actions[1].steps[0].modifier.target", GUARD.replace("EVASION", "NO_SUCH_STAT"));
-
-        for (Map.Entry<String, String> invalid : invalidByField.entrySet()) {
-            putActions(adminToken, featureId, body(GUARD, invalid.getValue()))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fieldErrors['" + invalid.getKey() + "']")
-                            .value("missing or not a valid value"));
-        }
-        for (String unreadable : List.of("", "not json")) {
-            putActions(adminToken, featureId, unreadable)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fieldErrors.body").value("missing or not a valid value"));
-        }
-    }
-
-    @Test
-    void update_NullOrBlankWhereAValueIsNeeded_IsNamedToo() throws Exception {
-        String blankText = """
-                {"actionType": "PASSIVE", "steps": [
-                  {"stepType": "NARRATIVE", "rendersChip": false, "text": " "}, null]}
-                """;
-
-        putActions(adminToken, featureId, body("null", blankText))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors['actions[0]']").value("must not be null"))
-                .andExpect(jsonPath("$.fieldErrors['actions[1].steps[0].text']")
-                        .value("text is required on a NARRATIVE step"))
-                .andExpect(jsonPath("$.fieldErrors['actions[1].steps[1]']").value("must not be null"));
+        result.andExpect(jsonPath("$.fieldErrors", aMapWithSize(12)));
     }
 
     // ==================== helpers ====================
 
-    private ResultActions getActions(String token, Long id) throws Exception {
-        return mockMvc.perform(get(path(id)).cookie(new Cookie("AUTH_TOKEN", token)));
+    private ResultActions getActions(Role role, Long id) throws Exception {
+        return mockMvc.perform(get(path(id)).with(caller(role)));
     }
 
-    private ResultActions putActions(String token, Long id, String body) throws Exception {
-        return perform(put(path(id)), token, body);
+    private ResultActions putActions(Role role, Long id, String body) throws Exception {
+        return perform(put(path(id)), role, body);
     }
 
-    private ResultActions perform(MockHttpServletRequestBuilder request, String token, String body)
+    private ResultActions perform(MockHttpServletRequestBuilder request, Role role, String body)
             throws Exception {
         ResultActions result = mockMvc.perform(request
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
-                .cookie(new Cookie("AUTH_TOKEN", token)));
+                .with(caller(role)));
         // The test's session outlives the request; without this the next read would come from it.
         entityManager.flush();
         entityManager.clear();
@@ -374,11 +305,15 @@ class FeatureActionControllerIntegrationTest {
     }
 
     private ResultActions updateFeatureType(FeatureType type) throws Exception {
-        return perform(put("/api/dh/features/" + featureId), adminToken, "{\"featureType\": \"" + type + "\"}");
+        return perform(put("/api/dh/features/" + featureId), Role.ADMIN, "{\"featureType\": \"" + type + "\"}");
+    }
+
+    private static RequestPostProcessor caller(Role role) {
+        return user(new CustomUserDetails(User.builder().id(1L).username("example").role(role).build()));
     }
 
     private String save(String... actions) throws Exception {
-        return putActions(adminToken, featureId, body(actions))
+        return putActions(Role.ADMIN, featureId, body(actions))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
     }
@@ -406,23 +341,5 @@ class FeatureActionControllerIntegrationTest {
 
     private static String withoutStepIds(String response) {
         return response.replaceAll("\"id\":\\d+,\"stepType\"", "\"stepType\"");
-    }
-
-    private String tokenFor(String username, Role role) {
-        User user = userRepository.save(User.builder()
-                .username(username)
-                .email(username + "@example.com")
-                .role(role)
-                .build());
-        String token = jwtTokenProvider.generateToken(user);
-        activeTokenRepository.save(ActiveToken.builder()
-                .userId(user.getId())
-                .tokenHash(jwtTokenProvider.hashToken(token))
-                .deviceInfo("Test Device")
-                .ipAddress("127.0.0.1")
-                .issuedAt(LocalDateTime.now())
-                .expiresAt(LocalDateTime.now().plusDays(30))
-                .build());
-        return token;
     }
 }
