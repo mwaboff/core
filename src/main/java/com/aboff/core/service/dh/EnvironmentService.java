@@ -391,12 +391,16 @@ public class EnvironmentService {
     /**
      * Validates that the authenticated user has permission to view the environment.
      * Private non-official environments are only visible to creator and moderators+.
+     * <p>
+     * Package-private rather than private: {@code EncounterService} asks the same question before
+     * it puts an environment in an encounter.
+     * </p>
      *
      * @param environment The environment being viewed
      * @param auth Authentication context
      * @throws EntityNotFoundException if user cannot view the environment
      */
-    private void validateViewPermission(Environment environment, Authentication auth) {
+    void validateViewPermission(Environment environment, Authentication auth) {
         if (environment.getIsOfficial() || environment.getIsPublic()) {
             return;
         }

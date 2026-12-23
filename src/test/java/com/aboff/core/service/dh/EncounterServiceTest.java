@@ -80,6 +80,12 @@ class EncounterServiceTest {
     private AdversaryRepository adversaryRepository;
 
     @Mock
+    private AdversaryService adversaryService;
+
+    @Mock
+    private EnvironmentService environmentService;
+
+    @Mock
     private CampaignRepository campaignRepository;
 
     @Mock

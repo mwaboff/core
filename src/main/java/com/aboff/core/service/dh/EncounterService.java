@@ -77,9 +77,11 @@ public class EncounterService {
     private final EncounterRepository encounterRepository;
     private final EncounterAdversaryRepository encounterAdversaryRepository;
     private final AdversaryRepository adversaryRepository;
+    private final AdversaryService adversaryService;
     private final CampaignRepository campaignRepository;
     private final CampaignService campaignService;
     private final EnvironmentRepository environmentRepository;
+    private final EnvironmentService environmentService;
     private final EncounterRunRepository encounterRunRepository;
     private final RoleHierarchyService roleHierarchyService;
     private final ApplicationEventPublisher eventPublisher;
@@ -206,29 +208,13 @@ public class EncounterService {
 
         // Set optional environment
         if (request.getEnvironmentId() != null) {
-            encounter.setEnvironment(findActiveEnvironment(request.getEnvironmentId()));
+            encounter.setEnvironment(findViewableEnvironment(request.getEnvironmentId(), auth));
         }
 
         // Add adversaries if provided (richer `adversaries` entries preferred; falls back to
         // the deprecated bare `adversaryIds` list for backward compatibility)
-        List<CreateEncounterRequest.AdversaryEntry> entries = resolveAdversaryEntries(
-                request.getAdversaries(), request.getAdversaryIds());
-        int displayOrder = 0;
-        for (CreateEncounterRequest.AdversaryEntry entry : entries) {
-            Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(entry.getAdversaryId())
-                    .orElseThrow(() -> new EntityNotFoundException(
-                            "Adversary not found with id: " + entry.getAdversaryId()));
-
-            EncounterAdversary encounterAdversary = EncounterAdversary.builder()
-                    .encounter(encounter)
-                    .adversary(adversary)
-                    .label(entry.getLabel())
-                    .tierOverride(entry.getTierOverride())
-                    .displayOrder(displayOrder++)
-                    .build();
-
-            encounter.getEncounterAdversaries().add(encounterAdversary);
-        }
+        replaceAdversaries(encounter,
+                resolveAdversaryEntries(request.getAdversaries(), request.getAdversaryIds()), auth);
 
         Encounter savedEncounter = encounterRepository.save(encounter);
         eventPublisher.publishEvent(new EntityChangeEvent(this, savedEncounter, EntityChangeEvent.ChangeType.CREATED));
@@ -298,8 +284,8 @@ public class EncounterService {
         }
         if (Boolean.TRUE.equals(request.getClearEnvironment())) {
             encounter.setEnvironment(null);
-        } else if (request.getEnvironmentId() != null) {
-            encounter.setEnvironment(findActiveEnvironment(request.getEnvironmentId()));
+        } else if (request.getEnvironmentId() != null && !isEnvironmentOf(encounter, request.getEnvironmentId())) {
+            encounter.setEnvironment(findViewableEnvironment(request.getEnvironmentId(), auth));
         }
 
         // Replace adversaries if provided (richer `adversaries` entries preferred; falls back
@@ -307,24 +293,7 @@ public class EncounterService {
         List<CreateEncounterRequest.AdversaryEntry> entries = resolveAdversaryEntries(
                 request.getAdversaries(), request.getAdversaryIds());
         if (!entries.isEmpty() || request.getAdversaries() != null || request.getAdversaryIds() != null) {
-            encounter.getEncounterAdversaries().clear();
-
-            int displayOrder = 0;
-            for (CreateEncounterRequest.AdversaryEntry entry : entries) {
-                Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(entry.getAdversaryId())
-                        .orElseThrow(() -> new EntityNotFoundException(
-                                "Adversary not found with id: " + entry.getAdversaryId()));
-
-                EncounterAdversary encounterAdversary = EncounterAdversary.builder()
-                        .encounter(encounter)
-                        .adversary(adversary)
-                        .label(entry.getLabel())
-                        .tierOverride(entry.getTierOverride())
-                        .displayOrder(displayOrder++)
-                        .build();
-
-                encounter.getEncounterAdversaries().add(encounterAdversary);
-            }
+            replaceAdversaries(encounter, entries, auth);
         }
 
         Encounter updatedEncounter = encounterRepository.save(encounter);
@@ -483,6 +452,8 @@ public class EncounterService {
      * @param adversaryId The adversary ID to add
      * @param auth Authentication context
      * @return EncounterResponse containing the updated encounter
+     * @throws EntityNotFoundException if the encounter or adversary is not found, or the caller
+     *                                 cannot view the adversary
      */
     @Transactional
     public EncounterResponse addAdversaryToEncounter(Long encounterId, Long adversaryId, Authentication auth) {
@@ -491,8 +462,7 @@ public class EncounterService {
 
         validateModifyPermission(encounter, auth);
 
-        Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(adversaryId)
-                .orElseThrow(() -> new EntityNotFoundException("Adversary not found with id: " + adversaryId));
+        Adversary adversary = findViewableAdversary(adversaryId, auth);
 
         EncounterAdversary encounterAdversary = EncounterAdversary.builder()
                 .encounter(encounter)
@@ -871,16 +841,79 @@ public class EncounterService {
     }
 
     /**
-     * Looks up an active (non-deleted) environment by ID.
+     * Replaces an encounter's adversaries with the given entries, in that order.
+     * <p>
+     * The caller must be able to view every adversary the encounter does not hold yet. One that it
+     * already holds can stay, and be used more often, whoever may view it: a copy of a public
+     * encounter would be impossible to save otherwise.
+     * </p>
      *
-     * @param environmentId The environment ID to look up
-     * @return The environment entity
-     * @throws EntityNotFoundException if no active environment exists with that ID
+     * @param encounter The encounter to change
+     * @param entries The adversaries it should hold
+     * @param auth Authentication context
+     * @throws EntityNotFoundException if a new adversary does not exist or the caller cannot view it
      */
-    private Environment findActiveEnvironment(Long environmentId) {
-        return environmentRepository.findByIdAndDeletedAtIsNull(environmentId)
+    private void replaceAdversaries(
+            Encounter encounter, List<CreateEncounterRequest.AdversaryEntry> entries, Authentication auth) {
+        Map<Long, Adversary> alreadyHeld = encounter.getEncounterAdversaries().stream()
+                .map(EncounterAdversary::getAdversary)
+                .collect(Collectors.toMap(Adversary::getId, adversary -> adversary, (first, same) -> first));
+        encounter.getEncounterAdversaries().clear();
+
+        int displayOrder = 0;
+        for (CreateEncounterRequest.AdversaryEntry entry : entries) {
+            Adversary held = alreadyHeld.get(entry.getAdversaryId());
+            encounter.getEncounterAdversaries().add(EncounterAdversary.builder()
+                    .encounter(encounter)
+                    .adversary(held != null ? held : findViewableAdversary(entry.getAdversaryId(), auth))
+                    .label(entry.getLabel())
+                    .tierOverride(entry.getTierOverride())
+                    .displayOrder(displayOrder++)
+                    .build());
+        }
+    }
+
+    /**
+     * Looks up an adversary that the user may put in an encounter.
+     *
+     * @param adversaryId The adversary ID
+     * @param auth Authentication context
+     * @return The adversary
+     * @throws EntityNotFoundException if no active adversary has that ID or the user cannot view it
+     */
+    private Adversary findViewableAdversary(Long adversaryId, Authentication auth) {
+        Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(adversaryId)
+                .orElseThrow(() -> new EntityNotFoundException("Adversary not found with id: " + adversaryId));
+        adversaryService.validateViewPermission(adversary, auth);
+        return adversary;
+    }
+
+    /**
+     * Looks up an environment that the user may put in an encounter.
+     *
+     * @param environmentId The environment ID
+     * @param auth Authentication context
+     * @return The environment
+     * @throws EntityNotFoundException if no active environment has that ID or the user cannot view it
+     */
+    private Environment findViewableEnvironment(Long environmentId, Authentication auth) {
+        Environment environment = environmentRepository.findByIdAndDeletedAtIsNull(environmentId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Environment not found with id: " + environmentId));
+        environmentService.validateViewPermission(environment, auth);
+        return environment;
+    }
+
+    /**
+     * Whether an encounter already takes place in the given environment. If so, a save that sends it
+     * again may keep it, whoever may view it.
+     *
+     * @param encounter The encounter
+     * @param environmentId The environment ID sent
+     * @return true if it is the encounter's environment
+     */
+    private boolean isEnvironmentOf(Encounter encounter, Long environmentId) {
+        return encounter.getEnvironment() != null && encounter.getEnvironment().getId().equals(environmentId);
     }
 
     /**
