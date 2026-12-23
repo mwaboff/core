@@ -117,8 +117,7 @@ public class FeatureActionStep extends BaseEntity {
     /**
      * Who bears the effect -- spends the resource, receives the condition, takes the damage.
      * Not who rolls; see {@link #roller}. Null on step types that transfer nothing ({@code ROLL},
-     * {@code NARRATIVE}, {@code SUMMON}, {@code GRANT_SPOTLIGHT}, {@code NEGATE_EFFECT},
-     * {@code RECLASSIFY_OUTCOME}).
+     * {@code NARRATIVE}, {@code SUMMON}, {@code NEGATE_EFFECT}, {@code RECLASSIFY_OUTCOME}).
      */
     @Enumerated(EnumType.STRING)
     @Column(length = 30)

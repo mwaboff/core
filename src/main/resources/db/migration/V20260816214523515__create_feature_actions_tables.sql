@@ -106,7 +106,7 @@ CREATE TABLE feature_action_steps (
     modifier_condition_comparator VARCHAR(5),
     modifier_condition_value INTEGER,
 
-    -- PLAYER_CHOICE / any step forming part of a choice menu
+    -- any step forming part of a choice menu
     choice_group VARCHAR(100),
     choice_option VARCHAR(100),
     choice_picks INTEGER,
@@ -124,8 +124,7 @@ CREATE TABLE feature_action_steps (
 
     CONSTRAINT chk_feature_action_steps_step_type CHECK (step_type IN (
         'SPEND_RESOURCE', 'GAIN_RESOURCE', 'CLEAR_RESOURCE', 'ROLL', 'DAMAGE', 'APPLY_CONDITION',
-        'MODIFY_STAT', 'NARRATIVE', 'SUMMON', 'GRANT_SPOTLIGHT', 'PLAYER_CHOICE',
-        'NEGATE_EFFECT', 'RECLASSIFY_OUTCOME'
+        'MODIFY_STAT', 'NARRATIVE', 'SUMMON', 'NEGATE_EFFECT', 'RECLASSIFY_OUTCOME'
     )),
     CONSTRAINT chk_feature_action_steps_payer CHECK (payer IS NULL OR payer IN (
         'SELF', 'TARGET', 'ALLY', 'EACH_CREATURE_IN_AREA', 'GM'

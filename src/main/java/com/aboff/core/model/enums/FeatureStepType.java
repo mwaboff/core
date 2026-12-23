@@ -33,12 +33,6 @@ public enum FeatureStepType {
     /** Something is brought into the scene. */
     SUMMON,
 
-    /** The spotlight passes to another adversary. */
-    GRANT_SPOTLIGHT,
-
-    /** A build-time configuration pick, distinct from an in-play toggle. */
-    PLAYER_CHOICE,
-
     /** An effect that would otherwise happen does not. */
     NEGATE_EFFECT,
 

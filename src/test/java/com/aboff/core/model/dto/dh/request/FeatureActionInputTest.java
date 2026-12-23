@@ -159,8 +159,6 @@ class FeatureActionInputTest {
                 missing("modifier", modifyStat(), s -> s.setModifier(null)),
                 missing("text", narrative(), s -> s.setText(null)),
                 missing("text", step(FeatureStepType.SUMMON), s -> { }),
-                missing("text", step(FeatureStepType.GRANT_SPOTLIGHT), s -> { }),
-                missing("text", step(FeatureStepType.PLAYER_CHOICE), s -> { }),
                 missing("text", step(FeatureStepType.NEGATE_EFFECT), s -> { }),
                 missing("text", step(FeatureStepType.RECLASSIFY_OUTCOME), s -> { }));
     }
