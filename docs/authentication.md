@@ -34,7 +34,7 @@ SPA                    Backend                      Google
 
 On failure (e.g., user denies consent), the backend redirects to `${FRONTEND_BASE_URL}/login?error`.
 
-The JWT is stored in an `AUTH_TOKEN` HttpOnly cookie and read by `JwtAuthenticationFilter` on every subsequent request.
+The JWT is stored in an `AUTH_TOKEN` HttpOnly cookie and read by `JwtAuthenticationFilter` on every subsequent request. Only this token signs a user in. The server session (`JSESSIONID`) carries the authorization request to the provider and back, and no login.
 
 ---
 

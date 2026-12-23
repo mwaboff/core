@@ -19,6 +19,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
+import org.springframework.security.web.authentication.logout.CookieClearingLogoutHandler;
+import org.springframework.security.web.authentication.logout.LogoutHandler;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,6 +39,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/auth")
 @Validated
 public class AuthController {
+
+    private static final LogoutHandler SESSION_LOGOUT = new CompositeLogoutHandler(
+            new SecurityContextLogoutHandler(), new CookieClearingLogoutHandler("JSESSIONID"));
 
     private final AuthenticationService authenticationService;
     private final UserService userService;
@@ -61,11 +68,11 @@ public class AuthController {
     }
 
     /**
-     * Logout user by revoking token and clearing the auth cookie.
+     * Logout user by revoking the token, ending the session and clearing both cookies.
      * POST /api/auth/logout
      *
      * @param httpRequest    the HTTP servlet request
-     * @param httpResponse   the HTTP servlet response to clear the cookie
+     * @param httpResponse   the HTTP servlet response to clear the cookies
      * @param authentication the current authentication object
      */
     @PostMapping("/logout")
@@ -86,6 +93,7 @@ public class AuthController {
         }
 
         cookieUtil.clearAuthCookie(httpResponse);
+        SESSION_LOGOUT.logout(httpRequest, httpResponse, authentication);
 
         auditLogger.requestCompleted(ctx, "POST", "/api/auth/logout", startTime);
     }

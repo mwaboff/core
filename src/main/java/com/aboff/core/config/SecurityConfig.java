@@ -10,9 +10,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -72,9 +72,11 @@ public class SecurityConfig {
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 // Disable CSRF - using SameSite=Lax cookies for protection
                                 .csrf(csrf -> csrf.disable())
-                                // Session required for OAuth2 authorization code flow
-                                .sessionManagement(session -> session
-                                                .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                                // Only the token signs a user in, so the login lasts for one request and is never
+                                // kept in the session. The session only carries the OAuth2 authorization request.
+                                .securityContext(context -> context
+                                                .securityContextRepository(new RequestAttributeSecurityContextRepository()))
+                                .requestCache(cache -> cache.disable())
                                 // Authorization rules
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()

@@ -91,7 +91,7 @@ No re-login is needed — the JWT cookie was set in step 3.
 
 ```
 1. SPA calls: POST /api/auth/logout
-   → AUTH_TOKEN cookie cleared
+   → Token revoked, AUTH_TOKEN and JSESSIONID cookies cleared
    → SPA redirects to login page
 ```
 
@@ -110,6 +110,7 @@ Dev users always have `usernameChosen: true` so they skip the username selection
 ### Key Points for Frontend
 
 - The `AUTH_TOKEN` cookie is HttpOnly — JavaScript cannot read it. It's sent automatically by the browser on every request.
+- Only `AUTH_TOKEN` signs a user in. `JSESSIONID` is set for the redirect to the OAuth2 provider and back, and carries no login.
 - Use `GET /api/auth/me` as the session check — not cookie inspection.
 - The `usernameChosen` field in the response determines whether to show the username selection page.
 - Username validation: 3–30 characters, only letters, numbers, underscores, hyphens.
@@ -281,9 +282,9 @@ curl -s -X POST http://localhost:8080/api/auth/dev-login \
 
 ### POST `/api/auth/logout`
 
-Revoke the current JWT token and clear the authentication cookie.
+Revoke the current JWT token, end the server session and clear both cookies.
 
-**Authentication:** Authenticated (requires valid `AUTH_TOKEN` cookie)
+**Authentication:** None (public; without a token it only ends the session and clears the cookies)
 **Status:** `204 No Content`
 
 #### Request Body
@@ -292,19 +293,20 @@ None. The JWT token is read from the `AUTH_TOKEN` cookie.
 
 #### Response — `204 No Content`
 
-Empty body. The `AUTH_TOKEN` cookie is cleared (set to `maxAge=0`).
+Empty body. The `AUTH_TOKEN` and `JSESSIONID` cookies are cleared (set to `maxAge=0`).
 
 Response headers include:
 
 ```
 Set-Cookie: AUTH_TOKEN=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax
+Set-Cookie: JSESSIONID=; Path=/; Max-Age=0
 ```
 
 #### Error Responses
 
 | Status | Condition | Example Body |
 |---|---|---|
-| `204 No Content` | No token present (still clears cookie) | Empty body |
+| `204 No Content` | No token present (still clears the cookies) | Empty body |
 
 #### Example
 
