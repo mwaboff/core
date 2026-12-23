@@ -11,8 +11,7 @@ import lombok.NoArgsConstructor;
  * Request DTO for updating a campaign's game master notes.
  * <p>
  * The value replaces the stored notes wholesale; an empty string clears them.
- * The notes are sanitized before persistence, so the stored value may differ
- * from the submitted one.
+ * The text is stored as typed, apart from line endings and control characters.
  * </p>
  */
 @Data

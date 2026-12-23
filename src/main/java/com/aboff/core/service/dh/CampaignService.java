@@ -31,7 +31,7 @@ import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.RoleHierarchyService;
 import com.aboff.core.service.UserService;
 import com.aboff.core.util.ExpandUtil;
-import com.aboff.core.util.MarkdownSanitizerUtil;
+import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +49,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -447,9 +448,11 @@ public class CampaignService {
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         Long userId = userDetails.getUserId();
 
+        // Locked before the campaign, so that a sheet being deleted is not put on the roster.
+        Optional<CharacterSheet> lockedSheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId);
         Campaign campaign = lockCampaign(campaignId);
 
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         // Must be the character sheet owner
@@ -574,12 +577,14 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse addNonPlayerCharacter(Long campaignId, Long characterSheetId, Authentication auth) {
+        // Locked before the campaign, so that a sheet being deleted is not put on the roster.
+        Optional<CharacterSheet> lockedSheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId);
         Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "add NPCs to");
         validateNotEnded(campaign, "add NPCs to");
 
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         // One-campaign constraint
@@ -934,8 +939,8 @@ public class CampaignService {
      * Updates the campaign's game master notes.
      * <p>
      * Only the campaign creator/GM or users with MODERATOR/ADMIN/OWNER role can change the notes.
-     * The submitted text is sanitized before persistence, so the stored value may differ from
-     * the request. An empty string clears the notes.
+     * The text is stored as typed, apart from {@link PlainTextUtil#tidy}. An empty string clears
+     * the notes.
      * </p>
      * <p>
      * A request that names the version it started from is refused if the notes have changed since.
@@ -959,7 +964,7 @@ public class CampaignService {
         validateGameMasterAccess(campaign, auth, "update GM notes for");
         validateNotEnded(campaign, "update GM notes for");
 
-        String gmNotes = MarkdownSanitizerUtil.sanitize(request.getGmNotes());
+        String gmNotes = PlainTextUtil.tidy(request.getGmNotes());
         boolean textChanged = !gmNotes.equals(Objects.requireNonNullElse(campaign.getGmNotes(), ""));
         if (textChanged) {
             Integer startedFrom = request.getGmNotesVersion();

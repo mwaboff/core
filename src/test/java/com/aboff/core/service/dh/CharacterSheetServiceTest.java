@@ -982,7 +982,7 @@ class CharacterSheetServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
-        when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of());
+        when(campaignRepository.findActiveCampaignIdsByCharacterSheetId(1L)).thenReturn(List.of());
 
         // Act
         characterSheetService.deleteCharacterSheet(1L, authentication);
@@ -1007,7 +1007,7 @@ class CharacterSheetServiceTest {
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
-        when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of());
+        when(campaignRepository.findActiveCampaignIdsByCharacterSheetId(1L)).thenReturn(List.of());
 
         // Act
         characterSheetService.deleteCharacterSheet(1L, authentication);
@@ -1035,7 +1035,9 @@ class CharacterSheetServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
-        when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of(campaign1, campaign2));
+        when(campaignRepository.findActiveCampaignIdsByCharacterSheetId(1L)).thenReturn(List.of(10L, 11L));
+        when(campaignRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(campaign1));
+        when(campaignRepository.findActiveByIdForUpdate(11L)).thenReturn(Optional.of(campaign2));
 
         // Act
         characterSheetService.deleteCharacterSheet(1L, authentication);
@@ -4037,7 +4039,7 @@ class CharacterSheetServiceTest {
     // ==================== UPDATE NOTES TESTS ====================
 
     @Test
-    void updateNotes_AsOwner_SavesSanitizedNotes() {
+    void updateNotes_AsOwner_SavesNotesAsTyped() {
         // Arrange
         User owner = User.builder().id(1L).username("player1").role(Role.USER).build();
         CharacterSheet sheet = CharacterSheet.builder()
@@ -4063,16 +4065,16 @@ class CharacterSheetServiceTest {
         });
 
         // Act
-        characterSheetService.updateNotes(1L, "My notes", authentication);
+        characterSheetService.updateNotes(1L, "HP < 5 & <secret door>\r\n", authentication);
 
         // Assert
         ArgumentCaptor<CharacterSheet> captor = ArgumentCaptor.forClass(CharacterSheet.class);
         verify(characterSheetRepository).save(captor.capture());
-        assertThat(captor.getValue().getNotes()).isEqualTo("My notes");
+        assertThat(captor.getValue().getNotes()).isEqualTo("HP < 5 & <secret door>\n");
     }
 
     @Test
-    void updateNotes_AsModerator_SavesSanitizedNotes() {
+    void updateNotes_AsModerator_SavesNotes() {
         // Arrange
         User owner = User.builder().id(1L).username("player1").build();
         User moderator = User.builder().id(2L).username("moderator1").role(Role.MODERATOR).build();
@@ -4178,78 +4180,6 @@ class CharacterSheetServiceTest {
         ArgumentCaptor<CharacterSheet> captor = ArgumentCaptor.forClass(CharacterSheet.class);
         verify(characterSheetRepository).save(captor.capture());
         assertThat(captor.getValue().getNotes()).isEqualTo("");
-    }
-
-    @Test
-    void updateNotes_XssPayload_Stripped() {
-        // Arrange
-        User owner = User.builder().id(1L).username("player1").role(Role.USER).build();
-        CharacterSheet sheet = CharacterSheet.builder()
-                .id(1L)
-                .name("Aragorn")
-                .owner(owner)
-                .build();
-
-        CustomUserDetails userDetails = new CustomUserDetails(owner);
-        when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
-        when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
-            CharacterSheet saved = invocation.getArgument(0);
-            saved.setCommunityCards(new HashSet<>());
-            saved.setAncestryCards(new HashSet<>());
-            saved.setSubclassCards(new HashSet<>());
-            saved.setCharacterSheetDomainCards(new HashSet<>());
-            saved.setCharacterSheetWeapons(new HashSet<>());
-            saved.setCharacterSheetArmors(new HashSet<>());
-            saved.setCharacterSheetLoot(new HashSet<>());
-            saved.setExperiences(new HashSet<>());
-            return saved;
-        });
-
-        // Act
-        characterSheetService.updateNotes(1L, "<script>x</script>hello", authentication);
-
-        // Assert
-        ArgumentCaptor<CharacterSheet> captor = ArgumentCaptor.forClass(CharacterSheet.class);
-        verify(characterSheetRepository).save(captor.capture());
-        assertThat(captor.getValue().getNotes()).doesNotContain("<script>");
-        assertThat(captor.getValue().getNotes()).contains("hello");
-    }
-
-    @Test
-    void updateNotes_JavascriptUri_Neutralized() {
-        // Arrange
-        User owner = User.builder().id(1L).username("player1").role(Role.USER).build();
-        CharacterSheet sheet = CharacterSheet.builder()
-                .id(1L)
-                .name("Aragorn")
-                .owner(owner)
-                .build();
-
-        CustomUserDetails userDetails = new CustomUserDetails(owner);
-        when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
-        when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
-            CharacterSheet saved = invocation.getArgument(0);
-            saved.setCommunityCards(new HashSet<>());
-            saved.setAncestryCards(new HashSet<>());
-            saved.setSubclassCards(new HashSet<>());
-            saved.setCharacterSheetDomainCards(new HashSet<>());
-            saved.setCharacterSheetWeapons(new HashSet<>());
-            saved.setCharacterSheetArmors(new HashSet<>());
-            saved.setCharacterSheetLoot(new HashSet<>());
-            saved.setExperiences(new HashSet<>());
-            return saved;
-        });
-
-        // Act
-        characterSheetService.updateNotes(1L, "[x](javascript:alert(1))", authentication);
-
-        // Assert
-        ArgumentCaptor<CharacterSheet> captor = ArgumentCaptor.forClass(CharacterSheet.class);
-        verify(characterSheetRepository).save(captor.capture());
-        assertThat(captor.getValue().getNotes()).doesNotContain("javascript:");
-        assertThat(captor.getValue().getNotes()).contains("unsafe:");
     }
 
     // ==================== COMPANIONS TESTS ====================

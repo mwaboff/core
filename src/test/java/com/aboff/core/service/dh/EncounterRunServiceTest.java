@@ -756,7 +756,7 @@ class EncounterRunServiceTest {
     }
 
     @Test
-    void updateRunAdversary_SanitizesNote() {
+    void updateRunAdversary_KeepsNoteAsTyped() {
         authAs(ownerDetails);
         Adversary adversary = testAdversary(50L);
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
@@ -766,10 +766,10 @@ class EncounterRunServiceTest {
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L,
-                UpdateEncounterRunAdversaryRequest.builder().note("<script>alert('x')</script>Flanking").build(),
+                UpdateEncounterRunAdversaryRequest.builder().note("HP < 5 & <secret door>\r\n").build(),
                 authentication);
 
-        assertThat(response.getAdversaries().get(0).getNote()).doesNotContain("<script>");
+        assertThat(response.getAdversaries().get(0).getNote()).isEqualTo("HP < 5 & <secret door>\n");
     }
 
     @Test

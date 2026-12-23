@@ -29,7 +29,7 @@ import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.RoleHierarchyService;
 import com.aboff.core.util.ContentRedaction;
-import com.aboff.core.util.MarkdownSanitizerUtil;
+import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,7 +69,7 @@ import java.util.stream.Collectors;
  * {@link CampaignService#hasGameMasterAccess}, the application's single definition of "is a GM".
  * </p>
  * <p>
- * <strong>Concurrency.</strong> There is no optimistic locking anywhere in this codebase.
+ * <strong>Concurrency.</strong> A run has no version to check, unlike a campaign's GM notes.
  * {@link #updateRunAdversary} follows the same convention as {@code CountdownService#updateCountdownValue}
  * and {@code CampaignService#updateFear}: absolute values, not deltas, so two GMs (or two open
  * tabs) resolve to last-write-wins instead of compounding a lost update. It locks the adversary's
@@ -361,7 +361,7 @@ public class EncounterRunService {
             instance.setIsDefeated(request.getIsDefeated());
         }
         if (request.getNote() != null) {
-            instance.setNote(MarkdownSanitizerUtil.sanitize(request.getNote()));
+            instance.setNote(PlainTextUtil.tidy(request.getNote()));
         }
 
         encounterRunAdversaryRepository.save(instance);

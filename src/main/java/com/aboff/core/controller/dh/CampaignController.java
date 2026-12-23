@@ -364,8 +364,7 @@ public class CampaignController {
      * Updates the campaign's game master notes.
      * <p>
      * Only the campaign creator/GM or users with MODERATOR/ADMIN/OWNER role can update the notes.
-     * The submitted text is sanitized before storage, and the notes are returned only to
-     * callers with GM-level access.
+     * The text is stored as typed, and the notes are returned only to callers with GM-level access.
      * </p>
      *
      * @param id The campaign ID

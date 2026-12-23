@@ -26,8 +26,6 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -258,7 +256,7 @@ class CampaignGmScreenIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
-    // ==================== PATCH GM NOTES — VALIDATION & SANITIZATION ====================
+    // ==================== PATCH GM NOTES — VALIDATION & STORAGE ====================
 
     @Test
     void updateGmNotes_NullNotes_Returns400() throws Exception {
@@ -297,14 +295,14 @@ class CampaignGmScreenIntegrationTest {
     }
 
     @Test
-    void updateGmNotes_ScriptTag_IsSanitized() throws Exception {
-        mockMvc.perform(patchGmNotes(testCampaign.getId(), "<script>alert(1)</script>Real notes", creatorToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.gmNotes", not(containsString("<script"))))
-                .andExpect(jsonPath("$.gmNotes", containsString("Real notes")));
+    void updateGmNotes_SpecialCharacters_ComeBackAsTyped() throws Exception {
+        String typed = "HP < 5 & <secret door> &lt;b&gt;";
 
-        assertThat(campaignRepository.findById(testCampaign.getId()).orElseThrow().getGmNotes())
-                .doesNotContain("<script");
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), typed, creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gmNotes").value(typed));
+
+        assertThat(campaignRepository.findById(testCampaign.getId()).orElseThrow().getGmNotes()).isEqualTo(typed);
     }
 
     // ==================== PATCH GM NOTES — VERSION ====================
@@ -342,8 +340,8 @@ class CampaignGmScreenIntegrationTest {
 
     @Test
     void updateGmNotes_RetryOfTheStoredText_SucceedsWithoutRaisingVersion() throws Exception {
-        // Cleaning changes this text, so the retry never equals the stored notes letter for letter.
-        String typed = "<div>Bridge</div>\r\ncollapses";
+        // Tidying changes this text, so the retry never equals the stored notes letter for letter.
+        String typed = "HP < 5 &\r\n<secret\u0007 door>";
         mockMvc.perform(patchGmNotes(testCampaign.getId(), typed, 0, creatorToken))
                 .andExpect(status().isOk());
 

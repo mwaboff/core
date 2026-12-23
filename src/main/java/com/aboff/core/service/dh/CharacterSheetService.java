@@ -9,7 +9,7 @@ import com.aboff.core.model.dto.dh.request.InventoryLootRequest;
 import com.aboff.core.model.dto.dh.request.InventoryWeaponRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCharacterSheetRequest;
 import com.aboff.core.model.dto.dh.response.*;
-import com.aboff.core.util.MarkdownSanitizerUtil;
+import com.aboff.core.util.PlainTextUtil;
 import com.aboff.core.model.dto.response.PagedResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.*;
@@ -44,6 +44,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -657,8 +658,12 @@ public class CharacterSheetService {
         // Validate access - must be owner or moderator+
         validateAccess(characterSheet, auth, "delete");
 
-        // Remove from any campaigns before soft deleting
-        List<Campaign> campaigns = campaignRepository.findActiveByCampaignCharacterSheetId(id);
+        // Remove from any campaigns before soft deleting. A roster is read only once its campaign is
+        // locked, so a change made at the same moment, such as an approval, is seen.
+        List<Campaign> campaigns = campaignRepository.findActiveCampaignIdsByCharacterSheetId(id).stream()
+                .map(campaignRepository::findActiveByIdForUpdate)
+                .flatMap(Optional::stream)
+                .toList();
         if (!campaigns.isEmpty()) {
             log.info("Removing character_sheet_id: {} from {} campaign(s) before soft delete", id, campaigns.size());
             for (Campaign campaign : campaigns) {
@@ -707,25 +712,24 @@ public class CharacterSheetService {
      * Updates the notes field on a character sheet.
      * <p>
      * The caller must be the character sheet owner or have MODERATOR/ADMIN/OWNER role.
-     * The raw notes string is sanitized via {@link MarkdownSanitizerUtil#sanitize(String)}
-     * before being persisted to strip XSS vectors and dangerous URI schemes.
+     * The text is stored as typed, apart from {@link PlainTextUtil#tidy}.
      * An empty string is accepted and clears any existing notes.
      * </p>
      *
-     * @param id       the character sheet ID
-     * @param rawNotes the unsanitized notes content supplied by the client; must not be null
-     * @param auth     the authentication context used for ownership and role checks
+     * @param id    the character sheet ID
+     * @param notes the notes as typed; must not be null
+     * @param auth  the authentication context used for ownership and role checks
      * @return the full updated character sheet response
      * @throws EntityNotFoundException          if the character sheet is not found or is soft-deleted
      * @throws InsufficientPermissionsException if the caller is neither the owner nor a MODERATOR+
      */
     @Transactional
-    public CharacterSheetResponse updateNotes(Long id, String rawNotes, Authentication auth) {
+    public CharacterSheetResponse updateNotes(Long id, String notes, Authentication auth) {
         CharacterSheet sheet = characterSheetRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + id));
         validateAccess(sheet, auth, "update notes");
         log.info("Updating notes for character sheet id={}", id);
-        sheet.setNotes(MarkdownSanitizerUtil.sanitize(rawNotes));
+        sheet.setNotes(PlainTextUtil.tidy(notes));
         return toResponse(characterSheetRepository.save(sheet), Set.of(), auth);
     }
 

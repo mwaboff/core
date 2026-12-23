@@ -255,7 +255,7 @@ Updates an existing experience. Supports partial updates -- only non-null fields
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- User is not the sheet owner and does not have MODERATOR+ role
-- `404 Not Found` -- Experience with given ID does not exist
+- `404 Not Found` -- Experience with given ID does not exist, or its character sheet is deleted
 
 ---
 
@@ -270,7 +270,7 @@ Permanently deletes an experience (hard delete).
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- User is not the sheet owner and does not have MODERATOR+ role
-- `404 Not Found` -- Experience with given ID does not exist
+- `404 Not Found` -- Experience with given ID does not exist, or its character sheet is deleted
 
 ---
 

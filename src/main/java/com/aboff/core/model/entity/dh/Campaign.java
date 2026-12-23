@@ -77,7 +77,7 @@ public class Campaign extends BaseEntity {
     /**
      * Free-text preparation notes kept by the game master.
      * Visible only to the campaign creator, game masters, and MODERATOR/ADMIN/OWNER users.
-     * Content is sanitized before persistence.
+     * Stored as typed, so it must be escaped when shown.
      */
     @Column(name = "gm_notes", columnDefinition = "TEXT")
     private String gmNotes;
