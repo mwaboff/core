@@ -125,7 +125,7 @@ public class CharacterSheetConditionService {
     public CharacterSheetConditionResponse createCharacterSheetCondition(
             CreateCharacterSheetConditionRequest request, Authentication auth) {
 
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(request.getCharacterSheetId())
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByIdForUpdate(request.getCharacterSheetId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "CharacterSheet not found with id: " + request.getCharacterSheetId()));
         validateSheetAccess(characterSheet, auth, "attach a condition to");
@@ -141,6 +141,7 @@ public class CharacterSheetConditionService {
                 .build();
 
         CharacterSheetCondition savedInstance = characterSheetConditionRepository.save(instance);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.CONTENT_CREATED,
                 AuditContext.forUser(auth).withEntityType("characterSheetCondition").build(),
@@ -164,6 +165,8 @@ public class CharacterSheetConditionService {
     public CharacterSheetConditionResponse updateCharacterSheetCondition(
             Long id, UpdateCharacterSheetConditionRequest request, Authentication auth) {
 
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByConditionInstanceIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("CharacterSheetCondition not found with id: " + id));
         CharacterSheetCondition instance = characterSheetConditionRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheetCondition not found with id: " + id));
 
@@ -174,6 +177,7 @@ public class CharacterSheetConditionService {
         }
 
         CharacterSheetCondition updatedInstance = characterSheetConditionRepository.save(instance);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.CONTENT_UPDATED,
                 AuditContext.forUser(auth).withEntityType("characterSheetCondition").build(),
@@ -193,12 +197,15 @@ public class CharacterSheetConditionService {
      */
     @Transactional
     public void deleteCharacterSheetCondition(Long id, Authentication auth) {
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByConditionInstanceIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("CharacterSheetCondition not found with id: " + id));
         CharacterSheetCondition instance = characterSheetConditionRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheetCondition not found with id: " + id));
 
         validateAccess(instance, auth, "remove");
 
         characterSheetConditionRepository.delete(instance);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.CONTENT_DELETED,
                 AuditContext.forUser(auth).withEntityType("characterSheetCondition").build(),

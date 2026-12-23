@@ -125,6 +125,7 @@ class LevelUpServiceCompanionTest {
         // GM-granted companion build their own bare sheet instead.
         sheet.getSubclassCards().add(buildCompanionGrantingFoundationCard(500000L));
         lenient().when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        lenient().when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         lenient().when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         lenient().when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
             CharacterAdvancementLog l = i.getArgument(0);
@@ -984,7 +985,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void levelUp_NonBeastboundCharacterWithGmGrantedCompanion_SucceedsWithNoTrainingPayload() {
         CharacterSheet bareSheet = buildSheet(2); // no subclass cards at all -- not Beastbound
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
         gmGrantedPet.setOrigin(CompanionOrigin.GM_GRANTED);
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
@@ -1002,7 +1003,7 @@ class LevelUpServiceCompanionTest {
     void levelUp_NonBeastboundCharacterWithGmGrantedCompanion_SubmittingATrainingPickStillThrows() {
         // The character has no picks to spend at all -- not "spend 0 or however many you like."
         CharacterSheet bareSheet = buildSheet(2);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));
@@ -1025,7 +1026,7 @@ class LevelUpServiceCompanionTest {
         // a build step on that sheet. Level 1 -> 2 is a tier transition, which is exactly the
         // case that used to force a grant here.
         CharacterSheet bareSheet = buildSheet(1);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
         gmGrantedPet.setOrigin(CompanionOrigin.GM_GRANTED);
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
@@ -1044,7 +1045,7 @@ class LevelUpServiceCompanionTest {
     @Test
     void levelUp_NonBeastboundCharacterWithGmGrantedCompanion_SubmittingExperienceGrantAnywayThrows() {
         CharacterSheet bareSheet = buildSheet(1);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(bareSheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(bareSheet));
         Companion gmGrantedPet = buildCompanion(5L, bareSheet);
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(companionRepository.findActiveByCharacterSheetId(1L)).thenReturn(List.of(gmGrantedPet));

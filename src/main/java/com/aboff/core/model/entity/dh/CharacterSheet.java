@@ -602,6 +602,15 @@ public class CharacterSheet extends BaseEntity {
     }
 
     /**
+     * Marks the sheet as changed now. Hibernate moves {@code lastModifiedAt} by itself only when a
+     * column of the sheet changes, so call this after a change to something that belongs to the
+     * sheet, such as its equipment, cards, Experiences, conditions or companions.
+     */
+    public void touch() {
+        setLastModifiedAt(LocalDateTime.now());
+    }
+
+    /**
      * Soft deletes the character sheet by setting the deleted_at timestamp to the current time.
      * The character sheet remains in the database but is filtered out from normal queries.
      * This preserves character history and relationships.

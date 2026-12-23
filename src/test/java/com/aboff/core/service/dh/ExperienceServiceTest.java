@@ -359,7 +359,7 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(userRepository.findById(2L)).thenReturn(Optional.of(creator));
         when(roleHierarchyService.hasModeratorOrHigher(userDetails)).thenReturn(true);
         when(experienceRepository.save(any(Experience.class))).thenReturn(savedExp);
@@ -402,7 +402,7 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(userRepository.findById(1L)).thenReturn(Optional.of(owner));
         when(experienceRepository.save(any(Experience.class))).thenReturn(savedExp);
 
@@ -434,7 +434,7 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(userRepository.findById(3L)).thenReturn(Optional.of(otherUser));
 
         // Act & Assert
@@ -472,7 +472,7 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(userRepository.findById(2L)).thenReturn(Optional.of(creator));
         when(roleHierarchyService.hasModeratorOrHigher(userDetails)).thenReturn(true);
         when(experienceRepository.save(any(Experience.class))).thenReturn(savedExp);
@@ -497,7 +497,7 @@ class ExperienceServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(userRepository.findById(2L)).thenReturn(Optional.of(creator));
-        when(characterSheetRepository.findActiveById(999L)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         // Act & Assert
         assertThatThrownBy(() -> experienceService.createExperience(request, authentication))
@@ -539,6 +539,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(10L))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(10L)).thenReturn(Optional.of(companion));
         when(userRepository.findById(1L)).thenReturn(Optional.of(owner));
         when(experienceRepository.save(any(Experience.class))).thenReturn(savedExp);
@@ -571,6 +573,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(10L))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(10L)).thenReturn(Optional.of(companion));
         when(userRepository.findById(1L)).thenReturn(Optional.of(owner));
 
@@ -630,6 +634,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(1L))
+                .thenReturn(Optional.of(exp.getCharacterSheet()));
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
         when(experienceRepository.save(any(Experience.class))).thenReturn(updatedExp);
 
@@ -677,6 +683,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(1L))
+                .thenReturn(Optional.of(exp.getCharacterSheet()));
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
         when(experienceRepository.save(any(Experience.class))).thenReturn(updatedExp);
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
@@ -716,6 +724,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(1L))
+                .thenReturn(Optional.of(exp.getCharacterSheet()));
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
 
         // Act & Assert
@@ -749,6 +759,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(1L))
+                .thenReturn(Optional.of(exp.getCharacterSheet()));
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
         when(experienceRepository.save(any(Experience.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -783,6 +795,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(1L))
+                .thenReturn(Optional.of(exp.getCharacterSheet()));
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
 
         // Act
@@ -814,6 +828,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(1L))
+                .thenReturn(Optional.of(exp.getCharacterSheet()));
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
 
@@ -846,6 +862,8 @@ class ExperienceServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(1L))
+                .thenReturn(Optional.of(exp.getCharacterSheet()));
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
 
         // Act & Assert
@@ -859,7 +877,7 @@ class ExperienceServiceTest {
     @Test
     void deleteExperience_WithInvalidId_ThrowsEntityNotFoundException() {
         // Arrange
-        when(experienceRepository.findById(999L)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByExperienceIdForUpdate(999L)).thenReturn(Optional.empty());
 
         // Act & Assert
         assertThatThrownBy(() -> experienceService.deleteExperience(999L, authentication))

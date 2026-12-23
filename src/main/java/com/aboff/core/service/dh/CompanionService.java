@@ -155,7 +155,7 @@ public class CompanionService {
      */
     @Transactional
     public CompanionResponse createCompanion(CreateCompanionRequest request, Authentication auth) {
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(request.getCharacterSheetId())
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByIdForUpdate(request.getCharacterSheetId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "CharacterSheet not found with id: " + request.getCharacterSheetId()));
         validateSheetAccess(characterSheet, auth, "create a companion for");
@@ -179,6 +179,7 @@ public class CompanionService {
         validateStressMarkedWithinMax(companion);
 
         Companion savedCompanion = companionRepository.save(companion);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.COMPANION_CREATED,
                 AuditContext.forUser(auth).withCharacterSheetId(characterSheet.getId()).build(),
@@ -207,6 +208,7 @@ public class CompanionService {
      */
     @Transactional
     public CompanionResponse updateCompanion(Long id, UpdateCompanionRequest request, Authentication auth) {
+        CharacterSheet characterSheet = lockSheetOfCompanionOrThrow(id);
         Companion companion = findActiveCompanionOrThrow(id);
         validateAccess(companion, auth, "update");
 
@@ -242,6 +244,7 @@ public class CompanionService {
         validateStressMarkedWithinMax(companion);
 
         Companion updatedCompanion = companionRepository.save(companion);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.COMPANION_UPDATED,
                 AuditContext.forUser(auth).withCharacterSheetId(updatedCompanion.getCharacterSheet().getId()).build(),
@@ -266,6 +269,7 @@ public class CompanionService {
      */
     @Transactional
     public void deleteCompanion(Long id, Authentication auth) {
+        CharacterSheet characterSheet = lockSheetOfCompanionOrThrow(id);
         Companion companion = findActiveCompanionOrThrow(id);
         validateAccess(companion, auth, "delete");
 
@@ -274,9 +278,9 @@ public class CompanionService {
 
         // A deleted companion's LIGHT_IN_THE_DARK Training (if any) no longer grants its bonus
         // Hope slot -- clamp the owning sheet's hopeMarked back down if it now overflows.
-        CharacterSheet characterSheet = companion.getCharacterSheet();
         List<Companion> remainingActive = companionRepository.findActiveByCharacterSheetId(characterSheet.getId());
         CompanionDerivationService.clampHopeMarked(characterSheet, remainingActive);
+        characterSheet.touch();
         characterSheetRepository.save(characterSheet);
 
         auditLogger.log(AuditAction.COMPANION_DELETED,
@@ -303,6 +307,7 @@ public class CompanionService {
      */
     @Transactional
     public CompanionResponse addTraining(Long companionId, CreateCompanionTrainingRequest request, Authentication auth) {
+        CharacterSheet characterSheet = lockSheetOfCompanionOrThrow(companionId);
         Companion companion = findActiveCompanionOrThrow(companionId);
         validateAccess(companion, auth, "add training to");
 
@@ -327,6 +332,7 @@ public class CompanionService {
         companion.getTrainings().add(training);
 
         Companion savedCompanion = companionRepository.save(companion);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.COMPANION_TRAINING_ADDED,
                 AuditContext.forUser(auth).withCharacterSheetId(companion.getCharacterSheet().getId()).build(),
@@ -354,6 +360,7 @@ public class CompanionService {
      */
     @Transactional
     public CompanionResponse removeTraining(Long companionId, Long trainingId, Authentication auth) {
+        CharacterSheet characterSheet = lockSheetOfCompanionOrThrow(companionId);
         Companion companion = findActiveCompanionOrThrow(companionId);
         validateAccess(companion, auth, "remove training from");
 
@@ -369,9 +376,9 @@ public class CompanionService {
 
         // A removed LIGHT_IN_THE_DARK Training no longer grants its bonus Hope slot -- clamp the
         // owning sheet's hopeMarked back down if it now overflows.
-        CharacterSheet characterSheet = savedCompanion.getCharacterSheet();
         List<Companion> activeCompanions = companionRepository.findActiveByCharacterSheetId(characterSheet.getId());
         CompanionDerivationService.clampHopeMarked(characterSheet, activeCompanions);
+        characterSheet.touch();
         characterSheetRepository.save(characterSheet);
 
         auditLogger.log(AuditAction.COMPANION_TRAINING_REMOVED,
@@ -379,6 +386,19 @@ public class CompanionService {
                 "companion_id: " + companionId + ", training_id: " + trainingId);
 
         return toResponse(savedCompanion, Set.of());
+    }
+
+    /**
+     * Locks the character sheet a companion belongs to. Call it before loading the companion, so
+     * that a change to either one that is being saved right now is waited for and not undone.
+     *
+     * @param companionId the companion ID
+     * @return the locked character sheet
+     * @throws EntityNotFoundException if there is no such companion, or its sheet is deleted
+     */
+    private CharacterSheet lockSheetOfCompanionOrThrow(Long companionId) {
+        return characterSheetRepository.findActiveByCompanionIdForUpdate(companionId)
+                .orElseThrow(() -> new EntityNotFoundException("Companion not found with id: " + companionId));
     }
 
     /**

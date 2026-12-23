@@ -193,11 +193,15 @@ public class ExperienceService {
         User createdByUser = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("User not found with id: " + userId));
 
+        CharacterSheet lockedSheet;
         CharacterSheet characterSheet = null;
         Companion companion = null;
 
         if (request.getCompanionId() != null) {
             // Handle companion experience
+            lockedSheet = characterSheetRepository.findActiveByCompanionIdForUpdate(request.getCompanionId())
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Companion not found with id: " + request.getCompanionId()));
             companion = companionRepository.findById(request.getCompanionId())
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Companion not found with id: " + request.getCompanionId()));
@@ -217,9 +221,10 @@ public class ExperienceService {
             }
         } else {
             // Handle character sheet experience
-            characterSheet = characterSheetRepository.findActiveById(request.getCharacterSheetId())
+            lockedSheet = characterSheetRepository.findActiveByIdForUpdate(request.getCharacterSheetId())
                     .orElseThrow(() -> new EntityNotFoundException(
                             "CharacterSheet not found with id: " + request.getCharacterSheetId()));
+            characterSheet = lockedSheet;
 
             requireOwnerOrModerator(characterSheet.getOwner().getId(), userDetails,
                     "create an experience for this character sheet");
@@ -235,6 +240,7 @@ public class ExperienceService {
                 .build();
 
         Experience savedExperience = experienceRepository.save(experience);
+        lockedSheet.touch();
 
         if (companion != null) {
             auditLogger.log(AuditAction.EXPERIENCE_CREATED,
@@ -266,6 +272,8 @@ public class ExperienceService {
      */
     @Transactional
     public ExperienceResponse updateExperience(Long id, UpdateExperienceRequest request, Authentication auth) {
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByExperienceIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Experience not found with id: " + id));
         Experience experience = experienceRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Experience not found with id: " + id));
 
@@ -281,6 +289,7 @@ public class ExperienceService {
         }
 
         Experience updatedExperience = experienceRepository.save(experience);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.EXPERIENCE_UPDATED,
                 AuditContext.forUser(auth).build(),
@@ -303,6 +312,8 @@ public class ExperienceService {
      */
     @Transactional
     public void deleteExperience(Long id, Authentication auth) {
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByExperienceIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Experience not found with id: " + id));
         Experience experience = experienceRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Experience not found with id: " + id));
 
@@ -310,6 +321,7 @@ public class ExperienceService {
         validateAccess(experience, auth, "delete");
 
         experienceRepository.delete(experience);
+        characterSheet.touch();
 
         auditLogger.log(AuditAction.EXPERIENCE_DELETED,
                 AuditContext.forUser(auth).build(),
