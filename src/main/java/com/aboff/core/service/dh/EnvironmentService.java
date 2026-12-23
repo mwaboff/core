@@ -391,12 +391,16 @@ public class EnvironmentService {
     /**
      * Validates that the authenticated user has permission to view the environment.
      * Private non-official environments are only visible to creator and moderators+.
+     * <p>
+     * Package-private rather than private: {@code EncounterService} asks the same question before
+     * it puts an environment in an encounter.
+     * </p>
      *
      * @param environment The environment being viewed
      * @param auth Authentication context
      * @throws EntityNotFoundException if user cannot view the environment
      */
-    private void validateViewPermission(Environment environment, Authentication auth) {
+    void validateViewPermission(Environment environment, Authentication auth) {
         if (environment.getIsOfficial() || environment.getIsPublic()) {
             return;
         }
@@ -439,8 +443,12 @@ public class EnvironmentService {
 
     /**
      * Converts an Environment entity to EnvironmentResponse DTO.
+     * <p>
+     * Package-private rather than private: a fight's answer includes the stat block of its
+     * environment.
+     * </p>
      */
-    private EnvironmentResponse toResponse(Environment environment, Set<String> expand) {
+    EnvironmentResponse toResponse(Environment environment, Set<String> expand) {
         if (!contentAccessService.mayView(environment.getIsOfficial(), environment.getSrd())) {
             return ContentRedaction.stub(EnvironmentResponse::new, environment.getId(),
                     environment.getExpansion() != null ? environment.getExpansion().getName() : null);

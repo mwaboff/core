@@ -2,6 +2,7 @@ package com.aboff.core.controller.dh;
 
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
+import com.aboff.core.model.dto.dh.request.AddEncounterRunConditionRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
@@ -115,8 +116,8 @@ public class EncounterRunController {
     }
 
     /**
-     * Updates a single adversary instance's live state within a run: marked HP/Stress, defeated,
-     * and/or note. Every provided field is an absolute value, not a delta.
+     * Updates a single adversary instance's live state within a run: marked HP/Stress, tokens,
+     * spotlights taken, defeated, and/or note. Every provided field is an absolute value, not a delta.
      *
      * @param runId The run ID
      * @param instanceId The run adversary instance ID to update
@@ -141,6 +142,65 @@ public class EncounterRunController {
         EncounterRunResponse response = encounterRunService.updateRunAdversary(runId, instanceId, request, authentication);
 
         auditLogger.requestCompleted(ctx, "PATCH", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Puts a condition on an adversary in a fight. One that is already on it is not added again.
+     *
+     * @param runId The run ID
+     * @param instanceId The run adversary instance ID
+     * @param request The catalogue condition or a name
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The updated run
+     */
+    @PostMapping(RUNS_PATH + "/{runId}/adversaries/{instanceId}/conditions")
+    public ResponseEntity<EncounterRunResponse> addCondition(
+            @PathVariable Long runId,
+            @PathVariable Long instanceId,
+            @Valid @RequestBody AddEncounterRunConditionRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/adversaries/" + instanceId + "/conditions";
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "POST", path);
+
+        EncounterRunResponse response = encounterRunService.addCondition(runId, instanceId, request, authentication);
+
+        auditLogger.requestCompleted(ctx, "POST", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Takes a condition off an adversary in a fight. If it is already gone, nothing changes.
+     *
+     * @param runId The run ID
+     * @param instanceId The run adversary instance ID
+     * @param runConditionId The ID of the condition on that adversary, not its catalogue ID
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The updated run
+     */
+    @DeleteMapping(RUNS_PATH + "/{runId}/adversaries/{instanceId}/conditions/{runConditionId}")
+    public ResponseEntity<EncounterRunResponse> removeCondition(
+            @PathVariable Long runId,
+            @PathVariable Long instanceId,
+            @PathVariable Long runConditionId,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/adversaries/" + instanceId + "/conditions/" + runConditionId;
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "DELETE", path);
+
+        EncounterRunResponse response =
+                encounterRunService.removeCondition(runId, instanceId, runConditionId, authentication);
+
+        auditLogger.requestCompleted(ctx, "DELETE", path, startTime);
         return ResponseEntity.ok(response);
     }
 
@@ -195,6 +255,31 @@ public class EncounterRunController {
         EncounterRunResponse response = encounterRunService.removeRunAdversary(runId, instanceId, authentication);
 
         auditLogger.requestCompleted(ctx, "DELETE", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Ends the GM turn: no adversary in the fight counts as spotlighted any more.
+     *
+     * @param runId The run ID
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The updated run
+     */
+    @PostMapping(RUNS_PATH + "/{runId}/end-gm-turn")
+    public ResponseEntity<EncounterRunResponse> endGameMasterTurn(
+            @PathVariable Long runId,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/end-gm-turn";
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "POST", path);
+
+        EncounterRunResponse response = encounterRunService.endGameMasterTurn(runId, authentication);
+
+        auditLogger.requestCompleted(ctx, "POST", path, startTime);
         return ResponseEntity.ok(response);
     }
 

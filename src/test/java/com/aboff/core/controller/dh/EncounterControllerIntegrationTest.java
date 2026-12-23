@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -824,6 +825,135 @@ class EncounterControllerIntegrationTest {
     }
 
     // ==================== HELPER METHODS ====================
+
+    // ==================== WHAT MAY BE PUT IN AN ENCOUNTER ====================
+
+    @Test
+    void createEncounter_WithAnotherUsersPrivateAdversaryOrEnvironment_Returns404() throws Exception {
+        Adversary adversary = createPrivateAdversary(otherUser);
+        Environment environment = createPrivateEnvironment(otherUser);
+
+        for (String field : List.of(
+                "\"adversaries\":[{\"adversaryId\":" + adversary.getId() + "}]",
+                "\"adversaryIds\":[" + adversary.getId() + "]",
+                "\"environmentId\":" + environment.getId())) {
+            mockMvc.perform(post("/api/dh/encounters")
+                            .cookie(new Cookie("AUTH_TOKEN", userToken))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Ambush\"," + field + "}"))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void createEncounter_WithOwnPrivateAdversaryAndEnvironment_Returns201() throws Exception {
+        Adversary adversary = createPrivateAdversary(regularUser);
+        Environment environment = createPrivateEnvironment(regularUser);
+
+        postJson("{\"name\":\"Ambush\",\"adversaryIds\":[" + adversary.getId() + "],\"environmentId\":"
+                + environment.getId() + "}");
+    }
+
+    @Test
+    void addAdversaryToEncounter_AnotherUsersPrivateOne_Returns404() throws Exception {
+        Encounter encounter = createEncounter("Ambush", regularUser, false, false);
+        Long adversaryId = createPrivateAdversary(otherUser).getId();
+
+        mockMvc.perform(post("/api/dh/encounters/{id}/adversaries", encounter.getId())
+                        .param("adversaryId", adversaryId.toString())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/dh/encounters/{id}/adversaries", encounter.getId())
+                        .param("adversaryId", adversaryId.toString())
+                        .cookie(new Cookie("AUTH_TOKEN", adminToken)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void updateEncounter_BringingInAnotherUsersPrivateAdversaryOrEnvironment_Returns404() throws Exception {
+        Encounter encounter = createEncounter("Ambush", regularUser, false, false);
+
+        updateEncounter(encounter, UpdateEncounterRequest.builder()
+                .adversaryIds(List.of(createPrivateAdversary(otherUser).getId())).build(), userToken)
+                .andExpect(status().isNotFound());
+        updateEncounter(encounter, UpdateEncounterRequest.builder()
+                .environmentId(createPrivateEnvironment(otherUser).getId()).build(), userToken)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void copyOfAPublicEncounter_WithItsCreatorsPrivateContent_CanBeSavedAndPlayed() throws Exception {
+        Adversary adversary = createPrivateAdversary(otherUser);
+        Environment environment = createPrivateEnvironment(otherUser);
+        Encounter shared = createEncounter("Shared", otherUser, false, true);
+        shared.setEnvironment(environment);
+        shared.getEncounterAdversaries().add(
+                EncounterAdversary.builder().encounter(shared).adversary(adversary).displayOrder(0).build());
+        encounterRepository.save(shared);
+
+        String copy = mockMvc.perform(post("/api/dh/encounters/{id}/copy", shared.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long copyId = objectMapper.readTree(copy).get("id").asLong();
+        UpdateEncounterRequest save = UpdateEncounterRequest.builder()
+                .name("Mine now")
+                .environmentId(environment.getId())
+                .clearEnvironment(false)
+                .adversaries(Collections.nCopies(2,
+                        CreateEncounterRequest.AdversaryEntry.builder().adversaryId(adversary.getId()).build()))
+                .build();
+
+        updateEncounter(encounterRepository.findById(copyId).orElseThrow(), save, userToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Mine now"))
+                .andExpect(jsonPath("$.environmentId").value(environment.getId()))
+                .andExpect(jsonPath("$.adversaries.length()").value(2));
+        mockMvc.perform(post("/api/dh/encounters/{id}/runs", copyId).cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.adversaries[0].adversary.name").value(adversary.getName()))
+                .andExpect(jsonPath("$.environment.name").value(environment.getName()));
+    }
+
+    @Test
+    void updateEncounter_AfterItsPrivateAdversaryWasTakenOut_CannotBringItBack() throws Exception {
+        Adversary adversary = createPrivateAdversary(otherUser);
+        Encounter encounter = createEncounter("Ambush", regularUser, false, false);
+        encounter.getEncounterAdversaries().add(
+                EncounterAdversary.builder().encounter(encounter).adversary(adversary).displayOrder(0).build());
+        encounterRepository.save(encounter);
+
+        updateEncounter(encounter, UpdateEncounterRequest.builder().adversaryIds(List.of()).build(), userToken)
+                .andExpect(status().isOk());
+        updateEncounter(encounter,
+                UpdateEncounterRequest.builder().adversaryIds(List.of(adversary.getId())).build(), userToken)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateEncounter_WithClearEnvironment_RemovesOneTheCallerMayNotView() throws Exception {
+        Encounter encounter = createEncounter(null, createPrivateEnvironment(otherUser));
+
+        updateEncounter(encounter, UpdateEncounterRequest.builder().clearEnvironment(true).build(), userToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.environmentId").doesNotExist());
+    }
+
+    private Adversary createPrivateAdversary(User creator) {
+        Adversary adversary = createAdversary("Homemade Horror", AdversaryType.STANDARD, 1);
+        adversary.setIsOfficial(false);
+        adversary.setIsPublic(false);
+        adversary.setCreatedBy(creator);
+        return adversaryRepository.save(adversary);
+    }
+
+    private Environment createPrivateEnvironment(User creator) {
+        Environment environment = createEnvironment("Homemade Hollow");
+        environment.setIsOfficial(false);
+        environment.setIsPublic(false);
+        environment.setCreatedBy(creator);
+        return environmentRepository.save(environment);
+    }
 
     private User createUserWithRole(String username, String email, Role role) {
         User user = User.builder().username(username).email(email).role(role).build();

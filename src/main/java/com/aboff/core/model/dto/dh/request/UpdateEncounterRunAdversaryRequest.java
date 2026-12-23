@@ -48,4 +48,11 @@ public class UpdateEncounterRunAdversaryRequest {
      */
     @Min(value = 0, message = "Tokens must be at least 0")
     private Integer tokens;
+
+    /**
+     * How many times this instance was spotlighted in the current GM turn. Absolute value, never a
+     * delta. Not clamped to any maximum.
+     */
+    @Min(value = 0, message = "Spotlights taken must be at least 0")
+    private Integer spotlightsTaken;
 }

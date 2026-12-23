@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh;
 
 import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
+import com.aboff.core.model.dto.dh.request.AddEncounterRunConditionRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
@@ -126,6 +127,61 @@ class EncounterRunConcurrencyIntegrationTest {
         EncounterRunAdversary saved = encounterRunAdversaryRepository.findById(instanceId).orElseThrow();
         assertThat(saved.getHitPointsMarked()).isEqualTo(2);
         assertThat(saved.getStressMarked()).isEqualTo(1);
+    }
+
+    @Test
+    void addCondition_WhileTheAdversaryIsBeingMarked_KeepsBothChanges() {
+        Long runId = startRun();
+        Long instanceId = instanceIdOf(runId);
+
+        duringUnfinishedRequest(
+                () -> update(runId, instanceId, UpdateEncounterRunAdversaryRequest.builder().hitPointsMarked(2).build()),
+                () -> addCondition(runId, instanceId));
+
+        assertThat(encounterRunService.getRun(runId, auth).getAdversaries()).singleElement().satisfies(instance -> {
+            assertThat(instance.getHitPointsMarked()).isEqualTo(2);
+            assertThat(instance.getConditions()).hasSize(1);
+        });
+    }
+
+    @Test
+    void addCondition_WhileTheSameOneIsBeingAdded_KeepsOne() {
+        Long runId = startRun();
+        Long instanceId = instanceIdOf(runId);
+
+        duringUnfinishedRequest(() -> addCondition(runId, instanceId), () -> addCondition(runId, instanceId));
+
+        assertThat(encounterRunService.getRun(runId, auth).getAdversaries().getFirst().getConditions()).hasSize(1);
+    }
+
+    @Test
+    void endGameMasterTurn_WhileAnAdversaryIsBeingMarked_ClearsItsSpotlightAndKeepsTheMarks() {
+        Long runId = startRun();
+        Long instanceId = instanceIdOf(runId);
+
+        duringUnfinishedRequest(
+                () -> update(runId, instanceId,
+                        UpdateEncounterRunAdversaryRequest.builder().spotlightsTaken(1).hitPointsMarked(2).build()),
+                () -> encounterRunService.endGameMasterTurn(runId, auth).getId());
+
+        EncounterRunAdversary saved = encounterRunAdversaryRepository.findById(instanceId).orElseThrow();
+        assertThat(saved.getSpotlightsTaken()).isZero();
+        assertThat(saved.getHitPointsMarked()).isEqualTo(2);
+    }
+
+    @Test
+    void updateRunAdversary_WhileTheGameMasterTurnEnds_DoesNotBringTheSpotlightBack() {
+        Long runId = startRun();
+        Long instanceId = instanceIdOf(runId);
+        update(runId, instanceId, UpdateEncounterRunAdversaryRequest.builder().spotlightsTaken(1).build());
+
+        duringUnfinishedRequest(
+                () -> encounterRunService.endGameMasterTurn(runId, auth).getId(),
+                () -> update(runId, instanceId, UpdateEncounterRunAdversaryRequest.builder().hitPointsMarked(2).build()));
+
+        EncounterRunAdversary saved = encounterRunAdversaryRepository.findById(instanceId).orElseThrow();
+        assertThat(saved.getSpotlightsTaken()).isZero();
+        assertThat(saved.getHitPointsMarked()).isEqualTo(2);
     }
 
     @Test
@@ -257,6 +313,11 @@ class EncounterRunConcurrencyIntegrationTest {
 
     private Long update(Long runId, Long instanceId, UpdateEncounterRunAdversaryRequest request) {
         return encounterRunService.updateRunAdversary(runId, instanceId, request, auth).getId();
+    }
+
+    private Long addCondition(Long runId, Long instanceId) {
+        AddEncounterRunConditionRequest request = AddEncounterRunConditionRequest.builder().name("Vulnerable").build();
+        return encounterRunService.addCondition(runId, instanceId, request, auth).getId();
     }
 
     private Long add(Long runId) {

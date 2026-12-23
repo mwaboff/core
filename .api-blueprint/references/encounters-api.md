@@ -12,6 +12,7 @@ Encounters represent groups of adversaries designed for combat scenarios in the 
 - GET endpoints: All authenticated users (filtered by visibility -- official, public, or user's own)
 - POST (create/copy): All authenticated users (creator is set to current user)
 - Attaching an encounter to a campaign (`campaignId` on create or PUT): also requires being a GM of that campaign, or MODERATOR+
+- Putting an adversary or environment in an encounter: only one the caller can view (official, public, their own, or MODERATOR+), otherwise `404`. What an encounter already holds stays usable in it: whoever can view the encounter can run and copy it with everything in it, and a PUT may send those IDs again
 - PUT/DELETE: Creator OR MODERATOR+ for non-official; OWNER only for official encounters
 - POST restore: ADMIN or OWNER only (`@PreAuthorize`)
 
@@ -328,7 +329,7 @@ Creates a new encounter. The authenticated user becomes the creator.
 - `400 Bad Request` -- Missing name, invalid tier, or partySize outside 1-12
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller is not a GM of the campaign
-- `404 Not Found` -- Referenced campaign, environment, or adversary does not exist
+- `404 Not Found` -- Referenced campaign, environment, or adversary does not exist, or the caller cannot view the environment or adversary
 
 ---
 
@@ -495,7 +496,7 @@ Adds a single adversary instance to an encounter.
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Insufficient permissions
-- `404 Not Found` -- Encounter or adversary does not exist
+- `404 Not Found` -- Encounter or adversary does not exist, or the caller cannot view the adversary
 
 ---
 
