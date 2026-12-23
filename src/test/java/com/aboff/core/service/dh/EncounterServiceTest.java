@@ -679,7 +679,7 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
 
         // Act
         encounterService.deleteEncounter(1L, authentication);
@@ -694,7 +694,7 @@ class EncounterServiceTest {
         // Arrange -- an in-progress fight must not be left playable against a deleted encounter.
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         EncounterRun activeRun = EncounterRun.builder()
                 .id(500L).encounter(encounter).startedBy(regularUser).status(EncounterRunStatus.ACTIVE)
                 .encounterRunAdversaries(new ArrayList<>())
@@ -714,7 +714,7 @@ class EncounterServiceTest {
         // Arrange -- the common case: no in-progress fight exists for this encounter.
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         when(encounterRunRepository.findByEncounter_IdAndStatus(1L, EncounterRunStatus.ACTIVE))
                 .thenReturn(List.of());
 

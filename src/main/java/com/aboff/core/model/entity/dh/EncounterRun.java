@@ -45,8 +45,8 @@ import java.util.List;
 public class EncounterRun extends BaseEntity {
 
     /**
-     * The encounter this run was started from. Never changes. Instances are copied from it when
-     * the run starts and again when it is reset, and at no other time.
+     * The encounter this run was started from. Never changes. Instances and the extra-damage flag are
+     * copied from it when the run starts and again when it is reset, and at no other time.
      */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "encounter_id", nullable = false)
@@ -87,6 +87,14 @@ public class EncounterRun extends BaseEntity {
      */
     @Column(name = "ended_at")
     private LocalDateTime endedAt;
+
+    /**
+     * Whether this fight adds extra damage to every adversary's damage roll, copied from
+     * {@link Encounter#getAdjustmentBonusDamage()} when the run starts and again when it is reset.
+     */
+    @Column(name = "adjustment_bonus_damage", nullable = false)
+    @Builder.Default
+    private Boolean adjustmentBonusDamage = false;
 
     /**
      * The snapshotted adversary instances being tracked in this run.

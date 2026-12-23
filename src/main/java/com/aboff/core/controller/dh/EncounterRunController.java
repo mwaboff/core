@@ -1,6 +1,7 @@
 package com.aboff.core.controller.dh;
 
 import com.aboff.core.model.AuditContext;
+import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
@@ -18,8 +19,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * REST controller for running encounters: starting a run, tracking live per-instance state, and
- * completing, reopening, resetting or discarding it.
+ * REST controller for running encounters: starting a run, tracking live per-instance state, adding
+ * and removing adversaries, and completing, reopening, resetting or discarding it.
  * <p>
  * Runs are deliberately top-level ({@code /api/dh/encounter-runs/...}) rather than nested under
  * campaigns -- a nested path would imply a campaign is required, and running a fight is
@@ -140,6 +141,60 @@ public class EncounterRunController {
         EncounterRunResponse response = encounterRunService.updateRunAdversary(runId, instanceId, request, authentication);
 
         auditLogger.requestCompleted(ctx, "PATCH", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Adds reinforcements to a fight already started. The saved encounter is not changed.
+     *
+     * @param runId The run ID
+     * @param request The adversary to add, and how many
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The updated run
+     */
+    @PostMapping(RUNS_PATH + "/{runId}/adversaries")
+    public ResponseEntity<EncounterRunResponse> addRunAdversary(
+            @PathVariable Long runId,
+            @Valid @RequestBody AddEncounterRunAdversaryRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/adversaries";
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "POST", path);
+
+        EncounterRunResponse response = encounterRunService.addRunAdversary(runId, request, authentication);
+
+        auditLogger.requestCompleted(ctx, "POST", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Takes one adversary instance out of a fight. The saved encounter is not changed.
+     *
+     * @param runId The run ID
+     * @param instanceId The run adversary instance ID to remove
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The updated run
+     */
+    @DeleteMapping(RUNS_PATH + "/{runId}/adversaries/{instanceId}")
+    public ResponseEntity<EncounterRunResponse> removeRunAdversary(
+            @PathVariable Long runId,
+            @PathVariable Long instanceId,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/adversaries/" + instanceId;
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "DELETE", path);
+
+        EncounterRunResponse response = encounterRunService.removeRunAdversary(runId, instanceId, authentication);
+
+        auditLogger.requestCompleted(ctx, "DELETE", path, startTime);
         return ResponseEntity.ok(response);
     }
 

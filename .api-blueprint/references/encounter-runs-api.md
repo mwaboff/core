@@ -36,7 +36,7 @@ Starts a run of an encounter, or returns the active run it already has. **Omitti
 | With `campaignId` | The encounter's active run in that campaign, whoever started it | The caller's own active standalone run of the encounter, which now joins the campaign | A new run tagged to the campaign |
 | Without `campaignId` | The caller's own active standalone run of the encounter | A new standalone run | |
 
-A new run is a snapshot of the encounter's current adversary instances. Two starts at the same moment return the same run.
+A new run is a snapshot of the encounter's current adversary instances and its extra-damage adjustment (`adjustmentBonusDamage`). Editing the encounter afterwards changes neither. Two starts at the same moment return the same run.
 
 **Authorization:** Any user who can view the source encounter (delegated to `EncounterService.validateViewPermission` -- official/public encounters are open to anyone, private ones require the creator or MODERATOR+). With `campaignId`, also game master-level access to that campaign.
 
@@ -69,6 +69,7 @@ A new run is a snapshot of the encounter's current adversary instances. Two star
   "campaignId": null,
   "startedById": 12,
   "status": "ACTIVE",
+  "adjustmentBonusDamage": false,
   "startedAt": "2026-08-02T21:00:00",
   "adversaries": [
     {
@@ -170,6 +171,7 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
     "campaignId": null,
     "startedById": 12,
     "status": "ACTIVE",
+    "adjustmentBonusDamage": false,
     "startedAt": "2026-08-02T21:00:00",
     "adversaries": [
       {"id": 1, "adversaryId": 7, "label": "Archer A", "hitPointsMarked": 0, "hitPointMax": 6,
@@ -235,6 +237,56 @@ Updates a single adversary instance's live state within a run: marked HP/Stress,
 
 ---
 
+### POST /api/dh/encounter-runs/{runId}/adversaries
+
+Adds reinforcements to an active run. The new instances go at the end of the list, with nothing marked, and the instances already there keep their places. The saved encounter is not changed, so a reset takes the added instances out again.
+
+**Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+. The caller must also be able to view the adversary: official, public, their own, or MODERATOR+.
+
+**Request Body:**
+
+```json
+{
+  "adversaryId": 7,
+  "count": 4,
+  "label": "Late arrival",
+  "tierOverride": null
+}
+```
+
+| Field        | Type    | Required | Description |
+|--------------|---------|----------|-------------|
+| adversaryId  | Long    | Yes      | The catalog adversary to add |
+| count        | Integer | No       | How many instances to add, 1 to 12. Default 1. Use the party size to add a whole group of Minions at once |
+| label        | String  | No       | Max 100 characters; given to every instance added by this request |
+| tierOverride | Integer | No       | Retier target, 1 to 4 |
+
+**Response:** `200 OK` -- the full updated run (same shape as `GET /api/dh/encounter-runs/{runId}`)
+
+**Error Responses:**
+- `400 Bad Request` -- Missing `adversaryId`; `count` or `tierOverride` out of range; `label` too long; the run is completed; or its tagged campaign has ended
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller lacks access to the run
+- `404 Not Found` -- Run does not exist; or the adversary does not exist, was deleted, or the caller cannot view it
+
+---
+
+### DELETE /api/dh/encounter-runs/{runId}/adversaries/{instanceId}
+
+Takes one instance out of an active run, along with its marks and note. The other instances keep their places. Removing the last one leaves a run with an empty `adversaries` list. The saved encounter is not changed, so a reset brings back an instance that came from it.
+
+**Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
+
+**Response:** `200 OK` -- the full updated run
+
+**Error Responses:**
+- `400 Bad Request` -- The run is completed, or its tagged campaign has ended
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller lacks access to the run
+- `404 Not Found` -- Run does not exist, or the instance is not in it (including one already removed)
+
+---
+
 ### POST /api/dh/encounter-runs/{runId}/complete
 
 Marks a run complete: sets `status` to `COMPLETED` and stamps `endedAt`.
@@ -269,7 +321,7 @@ Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedA
 
 ### POST /api/dh/encounter-runs/{runId}/reset
 
-Starts an active run over **in place**. The run keeps its `id`, `startedById`, `campaignId` and `createdAt`. Its instances are replaced by a new copy of the encounter's current adversary instances, with new IDs and nothing marked, and `startedAt` is set to now. It all happens in one transaction, so a failed reset leaves the fight as it was. This cannot be undone.
+Starts an active run over **in place**. The run keeps its `id`, `startedById`, `campaignId` and `createdAt`. Its instances are replaced by a new copy of the encounter's current adversary instances, with new IDs and nothing marked, so reinforcements added during the fight are gone and instances removed from it are back. `adjustmentBonusDamage` is copied again too, and `startedAt` is set to now. It all happens in one transaction, so a failed reset leaves the fight as it was. This cannot be undone.
 
 Access to the encounter is not needed, so a campaign's game masters can reset a fight that came from another game master's private encounter.
 
@@ -315,6 +367,7 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 | campaignId      | Long                               | Null for a standalone run                                          |
 | startedById     | Long                               | The user who started the run                                       |
 | status          | ACTIVE \| COMPLETED                | -                                                                    |
+| adjustmentBonusDamage | Boolean                   | Whether this fight adds extra damage to every adversary's damage roll. Copied from the encounter when the run starts and again on reset |
 | startedAt       | LocalDateTime                      | -                                                                    |
 | endedAt         | LocalDateTime                      | Null while `ACTIVE`                                                |
 | adversaries     | List\<EncounterRunAdversaryResponse\> | The run's snapshotted, live-tracked instances, in display order |
@@ -340,7 +393,7 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 | isDefeated         | Boolean                     | -                                                                            |
 | note               | String                      | Free-text GM note for this instance during the run                          |
 | tokens             | Integer                     | Adversary Tokens placed on this instance's stat block (Daggerheart Core ch. 4). **Not clamped to any maximum.** Always included on both the single-run and list endpoints |
-| displayOrder       | Integer                     | Copied from the source instance at run start                               |
+| displayOrder       | Integer                     | Copied from the source instance at run start. An added instance gets one more than the highest in the run |
 
 The `adversary` stat block on this DTO is the full catalog `AdversaryResponse` -- id, name, tier, type, description, motives/tactics, difficulty, thresholds, HP/Stress max, attack modifier, weapon, range, damage, **and `features`/`experiences`** (both the ID sets and the full expanded objects, unconditionally -- there is no `?expand=` parameter on this endpoint to gate them behind). Features and experiences are batch-loaded once per distinct adversary referenced by the run, not once per instance, so a run holding several copies of the same adversary costs one query per collection, not one per copy. It never includes `hitPointMarked`/`stressMarked` from the catalog `Adversary` -- those columns exist on `Adversary` but are never written to by a run; a run's live state lives entirely in `encounter_run_adversaries`.
 
@@ -359,6 +412,7 @@ The `adversary` stat block on this DTO is the full catalog `AdversaryResponse` -
 | campaign_id       | BIGINT       | Yes      | FK to campaigns (SET NULL on delete) -- null for a standalone run |
 | started_by_id     | BIGINT       | No       | FK to users (CASCADE)                                       |
 | status            | VARCHAR(20)  | No       | `ACTIVE` \| `COMPLETED`                                     |
+| adjustment_bonus_damage | BOOLEAN | No     | Default false; copied from the encounter at start and reset |
 | started_at        | TIMESTAMP    | Yes      | Set again by a reset                                          |
 | ended_at          | TIMESTAMP    | Yes      | Null while `ACTIVE`                                          |
 | created_at        | TIMESTAMP    | No       | Auto-set                                                     |

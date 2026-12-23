@@ -56,6 +56,9 @@ public class EncounterRunResponse {
 
     private LocalDateTime endedAt;
 
+    /** Whether this fight adds extra damage to every adversary's damage roll. */
+    private Boolean adjustmentBonusDamage;
+
     /** The run's snapshotted, live-tracked adversary instances, in display order. */
     private List<EncounterRunAdversaryResponse> adversaries;
 

@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh;
 
 import com.aboff.core.exception.InsufficientPermissionsException;
+import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
@@ -1221,6 +1222,208 @@ class EncounterRunServiceTest {
         InOrder order = inOrder(encounterRepository, encounterRunRepository);
         order.verify(encounterRepository).findActiveByIdForUpdate(10L);
         order.verify(encounterRunRepository).findById(100L);
+    }
+
+    // ==================== ADD AND REMOVE ADVERSARIES ====================
+
+    private EncounterRun loadable(EncounterRun run) {
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
+        return run;
+    }
+
+    private Adversary inCatalog(Long id) {
+        Adversary adversary = testAdversary(id);
+        when(adversaryRepository.findByIdAndDeletedAtIsNull(id)).thenReturn(Optional.of(adversary));
+        return adversary;
+    }
+
+    private AddEncounterRunAdversaryRequest reinforcements(Long adversaryId, Integer count) {
+        return AddEncounterRunAdversaryRequest.builder().adversaryId(adversaryId).count(count).build();
+    }
+
+    @Test
+    void addRunAdversary_GoesAfterTheAdversariesAlreadyThere() {
+        authAs(ownerDetails);
+        inCatalog(51L);
+        loadable(activeRun(owner, null, runInstance(200L, testAdversary(50L), 4, 2, 3)));
+
+        EncounterRunResponse response = encounterRunService.addRunAdversary(100L,
+                AddEncounterRunAdversaryRequest.builder().adversaryId(51L).label("Late").tierOverride(2).build(),
+                authentication);
+
+        assertThat(response.getAdversaries()).extracting("adversaryId").containsExactly(50L, 51L);
+        assertThat(response.getAdversaries().getFirst().getHitPointsMarked()).isEqualTo(4);
+        assertThat(response.getAdversaries().getLast()).satisfies(added -> {
+            assertThat(added.getDisplayOrder()).isEqualTo(4);
+            assertThat(added.getLabel()).isEqualTo("Late");
+            assertThat(added.getTierOverride()).isEqualTo(2);
+            assertThat(added.getRetieredStatistics()).isNotNull();
+            assertThat(added.getHitPointsMarked()).isZero();
+            assertThat(added.getStressMarked()).isZero();
+            assertThat(added.getTokens()).isZero();
+            assertThat(added.getIsDefeated()).isFalse();
+        });
+        verify(auditLogger).log(eq(AuditAction.ENCOUNTER_RUN_ADVERSARY_ADDED), any(), anyString());
+    }
+
+    @Test
+    void addRunAdversary_WithACount_AddsThatManyInTheirOwnPlaces() {
+        authAs(ownerDetails);
+        inCatalog(51L);
+        loadable(activeRun(owner, null));
+
+        EncounterRunResponse response =
+                encounterRunService.addRunAdversary(100L, reinforcements(51L, 4), authentication);
+
+        assertThat(response.getAdversaries()).extracting("displayOrder").containsExactly(0, 1, 2, 3);
+        assertThat(response.getAdversaries()).extracting("adversaryId").containsOnly(51L);
+    }
+
+    @Test
+    void addRunAdversary_AdversaryTheCallerMayNotView_AddsNothing() {
+        authAs(ownerDetails);
+        Adversary hidden = inCatalog(51L);
+        EncounterRun run = loadable(activeRun(owner, null));
+        doThrow(new EntityNotFoundException("hidden"))
+                .when(adversaryService).validateViewPermission(hidden, authentication);
+
+        assertThatThrownBy(() -> encounterRunService.addRunAdversary(100L, reinforcements(51L, null), authentication))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        assertThat(run.getEncounterRunAdversaries()).isEmpty();
+    }
+
+    @Test
+    void addRunAdversary_UnknownOrDeletedAdversary_Throws() {
+        authAs(ownerDetails);
+        loadable(activeRun(owner, null));
+
+        assertThatThrownBy(() -> encounterRunService.addRunAdversary(100L, reinforcements(99L, null), authentication))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessageContaining("Adversary not found");
+    }
+
+    @Test
+    void addAndRemoveRunAdversary_CompletedRun_Throw() {
+        authAs(ownerDetails);
+        inCatalog(51L);
+        EncounterRun run = completedRun(null, runInstance(200L, testAdversary(50L), 0, 0, 0));
+
+        assertThatThrownBy(() -> encounterRunService.addRunAdversary(100L, reinforcements(51L, null), authentication))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> encounterRunService.removeRunAdversary(100L, 200L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(run.getEncounterRunAdversaries()).hasSize(1);
+    }
+
+    @Test
+    void addAndRemoveRunAdversary_CampaignEnded_Throw() {
+        authAs(ownerDetails);
+        inCatalog(51L);
+        loadable(activeRun(owner, campaign, runInstance(200L, testAdversary(50L), 0, 0, 0)));
+        doThrow(new IllegalStateException("ended")).when(campaignService).validateNotEnded(eq(campaign), anyString());
+
+        assertThatThrownBy(() -> encounterRunService.addRunAdversary(100L, reinforcements(51L, null), authentication))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> encounterRunService.removeRunAdversary(100L, 200L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void addAndRemoveRunAdversary_WithoutAccess_Throw() {
+        authAs(outsiderDetails);
+        inCatalog(51L);
+        loadable(activeRun(owner, null, runInstance(200L, testAdversary(50L), 0, 0, 0)));
+
+        assertThatThrownBy(() -> encounterRunService.addRunAdversary(100L, reinforcements(51L, null), authentication))
+                .isInstanceOf(InsufficientPermissionsException.class);
+        assertThatThrownBy(() -> encounterRunService.removeRunAdversary(100L, 200L, authentication))
+                .isInstanceOf(InsufficientPermissionsException.class);
+    }
+
+    @Test
+    void addRunAdversary_LocksTheEncounterBeforeItLoadsTheRun() {
+        authAs(ownerDetails);
+        inCatalog(51L);
+        loadable(activeRun(owner, null));
+
+        encounterRunService.addRunAdversary(100L, reinforcements(51L, null), authentication);
+
+        InOrder order = inOrder(encounterRepository, encounterRunRepository);
+        order.verify(encounterRepository).findActiveByIdForUpdate(10L);
+        order.verify(encounterRunRepository).findById(100L);
+    }
+
+    @Test
+    void removeRunAdversary_TakesOutOnlyThatInstance() {
+        authAs(ownerDetails);
+        loadable(activeRun(owner, null,
+                runInstance(200L, testAdversary(50L), 1, 0, 0),
+                runInstance(201L, testAdversary(50L), 2, 0, 1),
+                runInstance(202L, testAdversary(50L), 3, 0, 2)));
+
+        EncounterRunResponse response = encounterRunService.removeRunAdversary(100L, 201L, authentication);
+
+        assertThat(response.getAdversaries()).extracting("id").containsExactly(200L, 202L);
+        assertThat(response.getAdversaries()).extracting("hitPointsMarked").containsExactly(1, 3);
+        verify(auditLogger).log(eq(AuditAction.ENCOUNTER_RUN_ADVERSARY_REMOVED), any(), anyString());
+    }
+
+    @Test
+    void removeRunAdversary_TheLastOne_LeavesAnEmptyRun() {
+        authAs(ownerDetails);
+        loadable(activeRun(owner, null, runInstance(200L, testAdversary(50L), 0, 0, 0)));
+
+        assertThat(encounterRunService.removeRunAdversary(100L, 200L, authentication).getAdversaries()).isEmpty();
+    }
+
+    @Test
+    void removeRunAdversary_NotInTheRun_Throws() {
+        authAs(ownerDetails);
+        loadable(activeRun(owner, null, runInstance(200L, testAdversary(50L), 0, 0, 0)));
+
+        assertThatThrownBy(() -> encounterRunService.removeRunAdversary(100L, 999L, authentication))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void getRun_AdversariesSharingAPlace_AreOrderedById() {
+        authAs(ownerDetails);
+        loadable(activeRun(owner, null,
+                runInstance(202L, testAdversary(50L), 0, 0, 0),
+                runInstance(200L, testAdversary(50L), 0, 0, 0),
+                runInstance(201L, testAdversary(50L), 0, 0, 0)));
+
+        assertThat(encounterRunService.getRun(100L, authentication).getAdversaries())
+                .extracting("id").containsExactly(200L, 201L, 202L);
+    }
+
+    // ==================== EXTRA DAMAGE ====================
+
+    @Test
+    void startRun_CopiesTheExtraDamageFlag() {
+        authAs(ownerDetails);
+        encounter.setAdjustmentBonusDamage(true);
+
+        assertThat(encounterRunService.startRun(10L, null, authentication).getAdjustmentBonusDamage()).isTrue();
+    }
+
+    @Test
+    void getRun_ReadsTheExtraDamageFlagFromTheRun() {
+        authAs(ownerDetails);
+        loadable(activeRun(owner, null));
+        encounter.setAdjustmentBonusDamage(true);
+
+        assertThat(encounterRunService.getRun(100L, authentication).getAdjustmentBonusDamage()).isFalse();
+    }
+
+    @Test
+    void resetRun_CopiesTheExtraDamageFlagAgain() {
+        authAs(ownerDetails);
+        loadable(activeRun(owner, null));
+        encounter.setAdjustmentBonusDamage(true);
+
+        assertThat(encounterRunService.resetRun(100L, authentication).getAdjustmentBonusDamage()).isTrue();
     }
 
     // ==================== ENCOUNTER NAME ====================
