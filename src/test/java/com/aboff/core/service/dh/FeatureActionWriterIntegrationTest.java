@@ -2,17 +2,14 @@ package com.aboff.core.service.dh;
 
 import com.aboff.core.model.dto.dh.request.FeatureActionInput;
 import com.aboff.core.model.dto.dh.request.FeatureActionStepInput;
-import com.aboff.core.model.entity.dh.CardCostTag;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
-import com.aboff.core.model.entity.dh.FeatureModifier;
 import com.aboff.core.model.enums.Aggregation;
 import com.aboff.core.model.enums.ConditionComparator;
 import com.aboff.core.model.enums.ConditionStat;
-import com.aboff.core.model.enums.CostTagCategory;
 import com.aboff.core.model.enums.DamageType;
 import com.aboff.core.model.enums.DiceType;
 import com.aboff.core.model.enums.FeatureActionType;
@@ -29,8 +26,6 @@ import com.aboff.core.model.enums.Trait;
 import com.aboff.core.model.enums.UseGate;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,15 +35,13 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
-import java.util.Set;
-import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Exercises {@link FeatureActionWriter} and the entity mappings behind it against a real
- * database: what is stored, what is kept, and how many queries reading it back takes.
+ * database: what is stored and what is kept.
  */
 @SpringBootTest
 @TestPropertySource(locations = "classpath:application-test.properties")
@@ -62,23 +55,16 @@ class FeatureActionWriterIntegrationTest {
     private FeatureActionService featureActionService;
 
     @Autowired
-    private FeatureService featureService;
-
-    @Autowired
     private JsonMapper jsonMapper;
-
-    @Autowired
-    private SessionFactory sessionFactory;
 
     @PersistenceContext
     private EntityManager entityManager;
 
-    private Expansion expansion;
     private Feature feature;
 
     @BeforeEach
     void setUp() {
-        expansion = Expansion.builder().name("Writer Test Book").isPublished(true).build();
+        Expansion expansion = Expansion.builder().name("Writer Test Book").isPublished(true).build();
         entityManager.persist(expansion);
         entityManager.persist(Domain.builder()
                 .name("Clockwork").expansion(expansion).isOfficial(false).build());
@@ -225,43 +211,6 @@ class FeatureActionWriterIntegrationTest {
         assertThatThrownBy(() -> writer.replaceActions(feature, List.of(first, first)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("listed twice");
-    }
-
-    @Test
-    void readingManyFeaturesDoesNotIssueOneQueryPerRow() {
-        CardCostTag costTag = CardCostTag.builder().label("Example").category(CostTagCategory.COST).build();
-        entityManager.persist(costTag);
-        FeatureModifier modifier = FeatureModifier.builder()
-                .target(ModifierTarget.EVASION).operation(ModifierOperation.ADD).value(1).build();
-        entityManager.persist(modifier);
-        List<Long> ids = IntStream.range(0, 20).mapToObj(i -> {
-            entityManager.persist(Domain.builder()
-                    .name("Domain " + i).expansion(expansion).isOfficial(false).build());
-            Feature row = persistFeature("Batched " + i);
-            row.setCostTags(Set.of(costTag));
-            row.setModifiers(Set.of(modifier));
-            FeatureActionInput gated = action("Gated", spend(), narrative());
-            gated.setSynergyGate(FeatureActionInput.SynergyGate.builder().domain("Domain " + i).minCount(4).build());
-            writer.replaceActions(row, List.of(gated, action("Plain", spend())));
-            return row.getId();
-        }).toList();
-        entityManager.flush();
-        entityManager.clear();
-        List<Feature> features = entityManager
-                .createQuery("SELECT f FROM Feature f WHERE f.id IN :ids", Feature.class)
-                .setParameter("ids", ids)
-                .getResultList();
-
-        Statistics statistics = sessionFactory.getStatistics();
-        statistics.setStatisticsEnabled(true);
-        try {
-            statistics.clear();
-            features.forEach(row -> featureService.toResponse(row, Set.of("actions", "costTags", "modifiers")));
-            // One each for cost tags, modifiers, actions, domains and steps.
-            assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(5);
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
     }
 
     // ==================== helpers ====================

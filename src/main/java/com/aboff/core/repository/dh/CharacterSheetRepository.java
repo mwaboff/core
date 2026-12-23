@@ -1,9 +1,11 @@
 package com.aboff.core.repository.dh;
 
 import com.aboff.core.model.entity.dh.CharacterSheet;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -55,6 +57,18 @@ public interface CharacterSheetRepository extends JpaRepository<CharacterSheet, 
      */
     @Query("SELECT cs FROM CharacterSheet cs WHERE cs.id = :id AND cs.deletedAt IS NULL")
     Optional<CharacterSheet> findActiveById(Long id);
+
+    /**
+     * Finds an active character sheet and locks its row until the transaction ends, so that other
+     * callers of this method wait for it. Level-up, undo and notes saves don't call it, so they
+     * don't wait.
+     *
+     * @param id the ID of the character sheet
+     * @return the character sheet if found and not deleted
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT cs FROM CharacterSheet cs WHERE cs.id = :id AND cs.deletedAt IS NULL")
+    Optional<CharacterSheet> findActiveByIdForUpdate(@Param("id") Long id);
 
     /**
      * Finds all active (non-deleted) character sheets.

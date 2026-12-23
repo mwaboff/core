@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 
 /**
  * Entity representing a domain card in the Daggerheart TTRPG system.
@@ -22,6 +23,7 @@ import lombok.experimental.SuperBuilder;
 @SearchIndexed(type = SearchableEntityType.DOMAIN_CARD)
 @Table(name = "domain_cards")
 @DiscriminatorValue("DOMAIN")
+@BatchSize(size = 100)
 @Data
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 @SuperBuilder

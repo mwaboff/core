@@ -117,6 +117,7 @@ public class Feature extends BaseEntity {
         joinColumns = @JoinColumn(name = "feature_id"),
         inverseJoinColumns = @JoinColumn(name = "card_cost_tag_id")
     )
+    @OrderBy("id")
     @BatchSize(size = 100)
     private Set<CardCostTag> costTags;
 
@@ -129,6 +130,7 @@ public class Feature extends BaseEntity {
         joinColumns = @JoinColumn(name = "feature_id"),
         inverseJoinColumns = @JoinColumn(name = "feature_modifier_id")
     )
+    @OrderBy("id")
     @BatchSize(size = 100)
     private Set<FeatureModifier> modifiers = new HashSet<>();
 

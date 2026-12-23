@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -493,6 +494,72 @@ class LevelUpControllerIntegrationTest {
     }
 
     @Test
+    void levelUpThenUndo_CardsThatLeftTheLoadout_AreSwitchedOffAndKeepTheirUses() throws Exception {
+        List<DomainCard> owned = equipFiveCards();
+        DomainCard vaulted = owned.get(0);
+        DomainCard tradedOut = owned.get(1);
+        DomainCard untouched = owned.get(2);
+        for (DomainCard card : List.of(vaulted, tradedOut, untouched)) {
+            switchOnWithOneUse(card);
+        }
+        flushAndClear();
+        LevelUpRequest request = basicRequest();
+        request.setUnequipDomainCardId(vaulted.getId());
+        request.setTrades(List.of(DomainCardTradeRequest.builder()
+                .tradeOutCardIds(List.of(tradedOut.getId()))
+                .tradeInCardIds(List.of(saveDomainCard("Traded In").getId())).build()));
+
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        assertThat(actionStateOf(vaulted)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(tradedOut)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(untouched)).isEqualTo("1 used, on");
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        assertThat(equippedCardIds()).contains(vaulted.getId(), tradedOut.getId());
+        assertThat(actionStateOf(vaulted)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(tradedOut)).isEqualTo("1 used, off");
+        assertThat(actionStateOf(untouched)).isEqualTo("1 used, on");
+    }
+
+    @Test
+    void undoLevelUp_RemovesACardsOneTimeChoiceUntilTheCardIsTakenAgain() throws Exception {
+        equipFiveCards();
+        DomainCard gained = saveDomainCard("Gained");
+        LevelUpRequest request = basicRequest();
+        request.setNewDomainCardId(gained.getId());
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        saveOneTimeChoice(gained, "first");
+        expectChosenOptions("first");
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        expectChosenOptions();
+
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        expectChosenOptions("first");
+    }
+
+    @Test
+    void undoLevelUp_WhenThePlayerSwitchedOnACardItRemoves_SwitchesItOff() throws Exception {
+        equipFiveCards();
+        DomainCard gained = saveDomainCard("Gained");
+        LevelUpRequest request = basicRequest();
+        request.setNewDomainCardId(gained.getId());
+        postLevelUp(request).andExpect(status().isOk());
+        switchOnWithOneUse(gained);
+        flushAndClear();
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+
+        assertThat(actionStateOf(gained)).isEqualTo("1 used, off");
+    }
+
+    @Test
     void levelUp_NullExperienceId_Returns400() throws Exception {
         setLevelByHand(2);
         LevelUpRequest request = requestOf(AdvancementType.BOOST_EXPERIENCES, AdvancementType.GAIN_HP);
@@ -685,6 +752,55 @@ class LevelUpControllerIntegrationTest {
         entityManager.flush();
         entityManager.clear();
         return cards;
+    }
+
+    /** Gives the card a one-time choice with a single option, and saves that option for the sheet. */
+    private void saveOneTimeChoice(DomainCard card, String option) throws Exception {
+        Feature feature = Feature.builder()
+                .name(card.getName()).featureType(FeatureType.DOMAIN).isOfficial(true).build();
+        FeatureAction action = FeatureAction.builder()
+                .feature(feature).displayOrder(0).actionType(FeatureActionType.ONE_TIME_CHOICE).build();
+        action.getSteps().add(FeatureActionStep.builder().featureAction(action).displayOrder(0)
+                .stepType(FeatureStepType.NARRATIVE).rendersChip(false).choiceOption(option).choicePicks(1).build());
+        feature.getActions().add(action);
+        entityManager.persist(feature);
+        domainCardRepository.findById(card.getId()).orElseThrow().setFeatures(new HashSet<>(Set.of(feature)));
+        flushAndClear();
+
+        mockMvc.perform(put("/api/dh/character-sheets/{id}", testSheet.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"featureActionStates\": [{\"cardId\": %d, \"actionId\": %d, \"chosenOptions\": [\"%s\"]}]}"
+                        .formatted(card.getId(), action.getId(), option))
+                .cookie(new Cookie("AUTH_TOKEN", player1Token))).andExpect(status().isOk());
+        flushAndClear();
+    }
+
+    private void expectChosenOptions(String... options) throws Exception {
+        mockMvc.perform(get("/api/dh/character-sheets/{id}", testSheet.getId()).param("expand", "actions")
+                        .cookie(new Cookie("AUTH_TOKEN", player1Token)))
+                .andExpect(jsonPath("$.featureActionStates[*].chosenOptions[*]", equalTo(List.of(options))));
+        flushAndClear();
+    }
+
+    /** Records one use of a new action on the card, and switches the action on. */
+    private void switchOnWithOneUse(DomainCard card) {
+        Feature feature = Feature.builder()
+                .name(card.getName()).featureType(FeatureType.DOMAIN).isOfficial(true).build();
+        entityManager.persist(feature);
+        FeatureAction action = FeatureAction.builder()
+                .feature(feature).displayOrder(0).actionType(FeatureActionType.TOGGLE).usesMax(1).build();
+        entityManager.persist(action);
+        entityManager.persist(CharacterSheetActionState.builder()
+                .characterSheet(characterSheetRepository.getReferenceById(testSheet.getId()))
+                .card(domainCardRepository.getReferenceById(card.getId()))
+                .featureAction(action).used(1).active(true).build());
+    }
+
+    private String actionStateOf(DomainCard card) {
+        CharacterSheetActionState state = entityManager.createQuery(
+                        "SELECT s FROM CharacterSheetActionState s WHERE s.card.id = :cardId", CharacterSheetActionState.class)
+                .setParameter("cardId", card.getId()).getSingleResult();
+        return state.getUsed() + " used, " + (state.getActive() ? "on" : "off");
     }
 
     private List<Long> equippedCardIds() {

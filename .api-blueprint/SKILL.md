@@ -244,7 +244,7 @@ Includes 16 enums (Role, Trait, CardType, DomainCardType, SubclassLevel, Feature
 | `references/auth-api.md` | Register, login, logout — 3 endpoints |
 | `references/users-api.md` | User profile CRUD — 5 endpoints |
 | `references/admin-api.md` | Login history, ban/unban, role management — 6 endpoints |
-| `references/character-sheets-api.md` | Character sheet CRUD with 16 expand fields, level-up system (incl. `UPGRADE_COMBO_DIE`), Hope & Fear resources (Focus/Favor/Combo Die/transformations/martial stances), notes — 10 endpoints |
+| `references/character-sheets-api.md` | Character sheet CRUD with 16 expand fields, level-up system (incl. `UPGRADE_COMBO_DIE`), Hope & Fear resources (Focus/Favor/Combo Die/transformations/martial stances), card state (uses, switched-on actions, one-time choices, tokens), notes — 10 endpoints |
 | `references/campaigns-api.md` | Campaign management with player/GM operations — 14 endpoints |
 | `references/adversaries-api.md` | Adversary CRUD — 8 endpoints |
 | `references/encounters-api.md` | Encounter management — 9 endpoints |

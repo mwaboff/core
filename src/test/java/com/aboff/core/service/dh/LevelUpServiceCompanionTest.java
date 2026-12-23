@@ -89,6 +89,8 @@ class LevelUpServiceCompanionTest {
     @Mock
     private CharacterSheetService characterSheetService;
     @Mock
+    private CharacterSheetCardStateService cardStateService;
+    @Mock
     private AuditLogger auditLogger;
     @Mock
     private Authentication authentication;
@@ -109,7 +111,7 @@ class LevelUpServiceCompanionTest {
                 characterAdvancementLogRepository, experienceRepository,
                 domainCardRepository, subclassCardRepository, subclassPathRepository,
                 companionRepository, companionService,
-                userRepository, roleHierarchyService, characterSheetService, auditLogger, objectMapper
+                userRepository, roleHierarchyService, characterSheetService, cardStateService, auditLogger, objectMapper
         );
 
         testOwner = User.builder().id(1L).username("player1").email("player1@test.com").role(Role.USER).build();

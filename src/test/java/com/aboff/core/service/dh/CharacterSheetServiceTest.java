@@ -159,6 +159,9 @@ class CharacterSheetServiceTest {
     @Mock
     private CharacterAdvancementLogRepository characterAdvancementLogRepository;
 
+    @Mock
+    private CharacterSheetCardStateService cardStateService;
+
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -1554,7 +1557,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -1607,7 +1610,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -1648,7 +1651,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
@@ -1687,7 +1690,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -1741,7 +1744,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -1793,7 +1796,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -1857,7 +1860,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -1911,7 +1914,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -1994,7 +1997,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2014,7 +2017,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2033,7 +2036,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2054,7 +2057,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2077,7 +2080,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2101,7 +2104,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2122,7 +2125,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2146,7 +2149,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2165,7 +2168,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2184,7 +2187,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2204,7 +2207,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2225,7 +2228,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(transformationCardRepository.findByIdAndDeletedAtIsNull(5L)).thenReturn(Optional.of(card));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
@@ -2245,7 +2248,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(transformationCardRepository.findByIdAndDeletedAtIsNull(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
@@ -2268,7 +2271,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2289,7 +2292,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2309,7 +2312,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
                 .isInstanceOf(IllegalStateException.class)
@@ -2328,7 +2331,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
                 .isInstanceOf(IllegalStateException.class)
@@ -2347,7 +2350,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
                 .isInstanceOf(IllegalStateException.class);
@@ -2365,7 +2368,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
                 .isInstanceOf(IllegalStateException.class);
@@ -2383,7 +2386,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2404,7 +2407,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2427,7 +2430,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(transformationCardRepository.findByIdAndDeletedAtIsNull(5L)).thenReturn(Optional.of(card));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
@@ -2460,7 +2463,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2480,7 +2483,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2504,7 +2507,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(martialStanceRepository.findAllByIdInAndDeletedAtIsNull(List.of(1L))).thenReturn(List.of(knownStance));
         when(martialStanceRepository.findByIdAndDeletedAtIsNull(2L)).thenReturn(Optional.of(unknownStance));
 
@@ -2527,7 +2530,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(martialStanceRepository.findAllByIdInAndDeletedAtIsNull(List.of(1L))).thenReturn(List.of(stance));
         when(martialStanceRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(stance));
         stubSaveWithEmptyCollections(characterSheetRepository);
@@ -2552,7 +2555,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(martialStanceRepository.findAllByIdInAndDeletedAtIsNull(List.of(1L))).thenReturn(List.of(tier2Stance));
 
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
@@ -2575,7 +2578,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubSaveWithEmptyCollections(characterSheetRepository);
 
         CharacterSheetResponse result = characterSheetService.updateCharacterSheet(1L, request, authentication);
@@ -2681,7 +2684,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(weaponRepository.findById(1L)).thenReturn(Optional.of(weapon));
         when(armorRepository.findById(1L)).thenReturn(Optional.of(armor));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
@@ -2735,7 +2738,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(communityCardRepository.findById(1L)).thenReturn(Optional.of(communityCard));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
@@ -2786,7 +2789,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(weaponRepository.findById(1L)).thenReturn(Optional.of(weapon));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
@@ -2838,7 +2841,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -2890,7 +2893,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -3029,7 +3032,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(domainCardRepository.findById(1L)).thenReturn(Optional.of(domainCard));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
@@ -3070,7 +3073,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
@@ -3096,7 +3099,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
@@ -3121,7 +3124,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.updateCharacterSheet(1L, request, authentication))
