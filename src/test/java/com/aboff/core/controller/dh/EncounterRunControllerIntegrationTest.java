@@ -9,6 +9,7 @@ import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
+import com.aboff.core.model.entity.dh.EncounterRunAdversary;
 import com.aboff.core.model.entity.dh.Environment;
 import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.entity.dh.Experience;
@@ -32,7 +33,9 @@ import com.aboff.core.repository.dh.ExperienceRepository;
 import com.aboff.core.repository.dh.FeatureRepository;
 import com.aboff.core.security.JwtTokenProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,9 +49,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -116,6 +121,9 @@ class EncounterRunControllerIntegrationTest {
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private User creator;
     private User gm;
@@ -489,7 +497,246 @@ class EncounterRunControllerIntegrationTest {
                 .andExpect(jsonPath("$.environmentId").value(environment.getId()));
     }
 
+    // ==================== ONE ACTIVE RUN PER ENCOUNTER ====================
+
+    @Test
+    void startRun_Twice_ReturnsTheSameRunWithItsMarks() throws Exception {
+        Long runId = startStandaloneRun();
+        mockMvc.perform(patchAdversary(runId, findInstanceId(runId), 3, null, null, creatorToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(startRun(testEncounter.getId(), null, creatorToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(runId))
+                .andExpect(jsonPath("$.adversaries[0].hitPointsMarked").value(3));
+
+        assertThat(encounterRunRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void startRun_SecondGameMasterStartsASharedEncounter_JoinsTheSameRun() throws Exception {
+        testEncounter.setIsPublic(true);
+        Long runId = startCampaignRun();
+
+        mockMvc.perform(startRun(testEncounter.getId(), testCampaign.getId(), gmToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(runId))
+                .andExpect(jsonPath("$.startedById").value(creator.getId()));
+    }
+
+    @Test
+    void startRun_InCampaign_CallersStandaloneRunJoinsTheCampaign() throws Exception {
+        Long runId = startStandaloneRun();
+
+        assertThat(startCampaignRun()).isEqualTo(runId);
+
+        mockMvc.perform(get("/api/dh/encounter-runs/{runId}", runId).cookie(new Cookie("AUTH_TOKEN", gmToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaignId").value(testCampaign.getId()));
+    }
+
+    @Test
+    void startRun_InCampaign_LeavesAnotherUsersStandaloneRunAlone() throws Exception {
+        testEncounter.setIsPublic(true);
+        Long creatorsRun = startStandaloneRun();
+
+        String body = mockMvc.perform(startRun(testEncounter.getId(), testCampaign.getId(), gmToken))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(objectMapper.readTree(body).get("id").asLong()).isNotEqualTo(creatorsRun);
+        assertThat(encounterRunRepository.findById(creatorsRun).orElseThrow().getCampaign()).isNull();
+    }
+
+    @Test
+    void startRun_TwoEncounters_BothStayActiveInTheCampaign() throws Exception {
+        Encounter second = saveEncounterWithAdversary("Bandit Camp", creator, testAdversary, null);
+        startCampaignRun();
+
+        mockMvc.perform(startRun(second.getId(), testCampaign.getId(), creatorToken)).andExpect(status().isCreated());
+
+        assertThat(encounterRunRepository.findByCampaignIdAndOptionalStatus(
+                testCampaign.getId(), EncounterRunStatus.ACTIVE)).hasSize(2);
+    }
+
+    @Test
+    void startRun_SameEncounterInTwoCampaigns_KeepsTheRunsSeparate() throws Exception {
+        Campaign second = campaignRepository.save(Campaign.builder().name("Second Campaign").creator(creator).build());
+        Long firstRun = startCampaignRun();
+
+        mockMvc.perform(startRun(testEncounter.getId(), second.getId(), creatorToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(not(firstRun.intValue())))
+                .andExpect(jsonPath("$.campaignId").value(second.getId()));
+    }
+
+    @Test
+    void startRun_AfterTheRunIsCompleted_StartsANewOne() throws Exception {
+        Long firstRun = startStandaloneRun();
+        completeRun(firstRun);
+
+        assertThat(startStandaloneRun()).isNotEqualTo(firstRun);
+    }
+
+    @Test
+    void startRun_TwoActiveRunsFromOlderData_ReturnsTheNewestAndListsBoth() throws Exception {
+        saveActiveRun(testEncounter);
+        Long newest = saveActiveRun(testEncounter);
+
+        assertThat(startStandaloneRun()).isEqualTo(newest);
+
+        mockMvc.perform(get("/api/dh/encounter-runs").cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void startRun_InCampaign_AsPlayer_Returns403() throws Exception {
+        testEncounter.setIsPublic(true);
+
+        mockMvc.perform(startRun(testEncounter.getId(), testCampaign.getId(), playerToken))
+                .andExpect(status().isForbidden());
+    }
+
+    // ==================== REOPEN ====================
+
+    @Test
+    void reopenRun_AsCampaignGameMaster_MakesItActiveWithItsMarks() throws Exception {
+        Long runId = startCampaignRun();
+        mockMvc.perform(patchAdversary(runId, findInstanceId(runId), 3, null, null, creatorToken))
+                .andExpect(status().isOk());
+        completeRun(runId);
+
+        mockMvc.perform(reopen(runId, gmToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.endedAt").doesNotExist())
+                .andExpect(jsonPath("$.adversaries[0].hitPointsMarked").value(3));
+    }
+
+    @Test
+    void reopenRun_AnotherRunOfTheEncounterIsActiveThere_Returns400() throws Exception {
+        Long finished = startCampaignRun();
+        completeRun(finished);
+        startCampaignRun();
+
+        mockMvc.perform(reopen(finished, creatorToken)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reopenRun_AnotherRunOfTheEncounterIsActiveElsewhere_Returns200() throws Exception {
+        Long finished = startStandaloneRun();
+        completeRun(finished);
+        startCampaignRun();
+
+        mockMvc.perform(reopen(finished, creatorToken)).andExpect(status().isOk());
+    }
+
+    @Test
+    void reopenRun_EncounterDeleted_Returns400() throws Exception {
+        Long runId = startStandaloneRun();
+        completeRun(runId);
+        testEncounter.softDelete();
+
+        mockMvc.perform(reopen(runId, creatorToken)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reopenRun_AsUnrelatedUser_Returns403() throws Exception {
+        Long runId = startStandaloneRun();
+        completeRun(runId);
+
+        mockMvc.perform(reopen(runId, outsiderToken)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void reopenRun_UnknownRun_Returns404() throws Exception {
+        mockMvc.perform(reopen(999999L, creatorToken)).andExpect(status().isNotFound());
+    }
+
+    // ==================== RESET ====================
+
+    @Test
+    void resetRun_SecondGameMasterOnAPrivateEncounter_KeepsTheRunAndClearsItsMarks() throws Exception {
+        Long runId = startCampaignRun();
+        Long oldInstanceId = findInstanceId(runId);
+        mockMvc.perform(patchAdversary(runId, oldInstanceId, 3, 2, true, creatorToken)).andExpect(status().isOk());
+
+        mockMvc.perform(reset(runId, gmToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(runId))
+                .andExpect(jsonPath("$.startedById").value(creator.getId()))
+                .andExpect(jsonPath("$.campaignId").value(testCampaign.getId()))
+                .andExpect(jsonPath("$.adversaries.length()").value(1))
+                .andExpect(jsonPath("$.adversaries[0].id").isNumber())
+                .andExpect(jsonPath("$.adversaries[0].label").value("Archer A"))
+                .andExpect(jsonPath("$.adversaries[0].hitPointsMarked").value(0))
+                .andExpect(jsonPath("$.adversaries[0].stressMarked").value(0))
+                .andExpect(jsonPath("$.adversaries[0].isDefeated").value(false));
+
+        assertThat(encounterRunAdversaryRepository.findById(oldInstanceId)).isEmpty();
+    }
+
+    @Test
+    void resetRun_CompletedRun_Returns400() throws Exception {
+        Long runId = startStandaloneRun();
+        completeRun(runId);
+
+        mockMvc.perform(reset(runId, creatorToken)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resetRun_AsUnrelatedUser_Returns403() throws Exception {
+        Long runId = startStandaloneRun();
+
+        mockMvc.perform(reset(runId, outsiderToken)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void resetRun_UnknownRun_Returns404() throws Exception {
+        mockMvc.perform(reset(999999L, creatorToken)).andExpect(status().isNotFound());
+    }
+
     // ==================== LIST ====================
+
+    @Test
+    void listRuns_NamesAnotherGameMastersPrivateEncounter() throws Exception {
+        startCampaignRun();
+
+        mockMvc.perform(get("/api/dh/encounter-runs")
+                        .param("campaignId", testCampaign.getId().toString())
+                        .cookie(new Cookie("AUTH_TOKEN", gmToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].encounterName").value("Goblin Ambush"));
+    }
+
+    @Test
+    void listRuns_LeavesOutRunsOfDeletedEncounters() throws Exception {
+        completeRun(startCampaignRun());
+        testEncounter.softDelete();
+
+        mockMvc.perform(get("/api/dh/encounter-runs").cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/dh/encounter-runs")
+                        .param("campaignId", testCampaign.getId().toString())
+                        .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void listRuns_LoadsEveryRunsAdversariesTogether() {
+        saveActiveRun(testEncounter);
+        saveActiveRun(saveEncounterWithAdversary("Bandit Camp", creator, testAdversary, null));
+        entityManager.flush();
+        entityManager.clear();
+
+        List<EncounterRun> runs = encounterRunRepository.findByStartedByIdAndOptionalStatus(creator.getId(), null);
+
+        assertThat(runs).hasSize(2).allSatisfy(run -> {
+            assertThat(Hibernate.isInitialized(run.getEncounterRunAdversaries())).isTrue();
+            assertThat(run.getEncounterRunAdversaries())
+                    .allMatch(instance -> Hibernate.isInitialized(instance.getAdversary()));
+        });
+    }
 
     @Test
     void listRuns_NoCampaignId_ReturnsCallersOwnRuns() throws Exception {
@@ -820,6 +1067,33 @@ class EncounterRunControllerIntegrationTest {
         String body = mockMvc.perform(startRun(testEncounter.getId(), testCampaign.getId(), creatorToken))
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).get("id").asLong();
+    }
+
+    /** Saves an active standalone run directly, past the service's one-active-run rule. */
+    private Long saveActiveRun(Encounter encounter) {
+        EncounterRun run = EncounterRun.builder()
+                .encounter(encounter)
+                .startedBy(creator)
+                .status(EncounterRunStatus.ACTIVE)
+                .startedAt(LocalDateTime.now())
+                .build();
+        run.getEncounterRunAdversaries().add(
+                EncounterRunAdversary.builder().encounterRun(run).adversary(testAdversary).build());
+        return encounterRunRepository.save(run).getId();
+    }
+
+    private void completeRun(Long runId) throws Exception {
+        mockMvc.perform(post("/api/dh/encounter-runs/{runId}/complete", runId)
+                        .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(status().isOk());
+    }
+
+    private MockHttpServletRequestBuilder reopen(Long runId, String token) {
+        return post("/api/dh/encounter-runs/{runId}/reopen", runId).cookie(new Cookie("AUTH_TOKEN", token));
+    }
+
+    private MockHttpServletRequestBuilder reset(Long runId, String token) {
+        return post("/api/dh/encounter-runs/{runId}/reset", runId).cookie(new Cookie("AUTH_TOKEN", token));
     }
 
     private Long findInstanceId(Long runId) {

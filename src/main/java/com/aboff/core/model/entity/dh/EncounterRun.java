@@ -45,8 +45,8 @@ import java.util.List;
 public class EncounterRun extends BaseEntity {
 
     /**
-     * The encounter this run was started from. The relationship is read-only after the run
-     * starts -- only used to trace a run back to its source, never to re-derive instances.
+     * The encounter this run was started from. Never changes. Instances are copied from it when
+     * the run starts and again when it is reset, and at no other time.
      */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "encounter_id", nullable = false)
@@ -76,7 +76,7 @@ public class EncounterRun extends BaseEntity {
     private EncounterRunStatus status;
 
     /**
-     * When the run was started.
+     * When the run was started, or last reset.
      */
     @Column(name = "started_at")
     private LocalDateTime startedAt;

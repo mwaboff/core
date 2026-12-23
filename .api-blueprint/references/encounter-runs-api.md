@@ -10,6 +10,8 @@ An encounter run is the server-side live state for *playing* a fight, distinct f
 
 **Runs are deliberately top-level** (`/api/dh/encounter-runs/...`), not nested under campaigns -- a nested path would imply a campaign is required. Only starting a run is nested under its source encounter (`POST /api/dh/encounters/{id}/runs`), since that is the one action that always has an encounter as its subject.
 
+**One active run per encounter.** An encounter has at most one active run in a campaign, and at most one per user outside campaigns. Starting it again returns that run, with its marks, instead of making a second one. Different encounters are never limited: a campaign can have several active at once. Data from before this rule may still hold two active runs for one encounter; a start then returns the newest, and both stay in the list.
+
 **Hard delete.** Unlike `Encounter`, a run has no `deletedAt` -- discarding a run permanently removes it, matching `Countdown`'s treatment of ephemeral GM/session state rather than durable content.
 
 **Authentication:** All endpoints require a valid JWT token in an `AUTH_TOKEN` HttpOnly cookie.
@@ -27,9 +29,16 @@ For a standalone run (`campaignId` null) this collapses to owner-or-moderator-on
 
 ### POST /api/dh/encounters/{encounterId}/runs
 
-Starts a run of an encounter, snapshotting its current adversary instances. **Omitting `campaignId` starts a standalone, campaign-free run.**
+Starts a run of an encounter, or returns the active run it already has. **Omitting `campaignId` starts a standalone, campaign-free run.** The first of these that applies is returned:
 
-**Authorization:** Any user who can view the source encounter (delegated to `EncounterService.validateViewPermission` -- official/public encounters are open to anyone, private ones require the creator or MODERATOR+).
+| Request | 1. | 2. | 3. |
+|---|---|---|---|
+| With `campaignId` | The encounter's active run in that campaign, whoever started it | The caller's own active standalone run of the encounter, which now joins the campaign | A new run tagged to the campaign |
+| Without `campaignId` | The caller's own active standalone run of the encounter | A new standalone run | |
+
+A new run is a snapshot of the encounter's current adversary instances. Two starts at the same moment return the same run.
+
+**Authorization:** Any user who can view the source encounter (delegated to `EncounterService.validateViewPermission` -- official/public encounters are open to anyone, private ones require the creator or MODERATOR+). With `campaignId`, also game master-level access to that campaign.
 
 **Path Parameters:**
 
@@ -47,14 +56,15 @@ Starts a run of an encounter, snapshotting its current adversary instances. **Om
 
 | Field      | Type | Required | Description                                          |
 |------------|------|----------|-------------------------------------------------------|
-| campaignId | Long | No       | Tags the run to a campaign; must reference an active, non-ended campaign |
+| campaignId | Long | No       | The campaign to run it in; must reference an active, non-ended campaign that the caller is a game master of |
 
-**Response:** `201 Created`
+**Response:** `201 Created`, also when an already active run is returned
 
 ```json
 {
   "id": 1,
   "encounterId": 5,
+  "encounterName": "Goblin Ambush",
   "environmentId": 9,
   "campaignId": null,
   "startedById": 12,
@@ -107,6 +117,7 @@ Starts a run of an encounter, snapshotting its current adversary instances. **Om
 **Error Responses:**
 - `400 Bad Request` -- `campaignId` references an ended campaign
 - `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- `campaignId` given but caller lacks game master access to it
 - `404 Not Found` -- Encounter does not exist or user cannot view it; or `campaignId` does not reference an active campaign
 
 ---
@@ -134,7 +145,7 @@ Retrieves a single run. **Every instance's full adversary stat block is always e
 
 ### GET /api/dh/encounter-runs
 
-Lists the runs visible to the caller. Adversary stat blocks are **not** expanded here, to keep a multi-run listing lightweight.
+Lists the runs visible to the caller, newest first. Runs of deleted encounters are left out. Adversary stat blocks are **not** expanded here, to keep a multi-run listing lightweight.
 
 **Authorization:**
 - No `campaignId` -- any authenticated user (returns only their own runs)
@@ -154,6 +165,7 @@ Lists the runs visible to the caller. Adversary stat blocks are **not** expanded
   {
     "id": 1,
     "encounterId": 5,
+    "encounterName": "Goblin Ambush",
     "environmentId": 9,
     "campaignId": null,
     "startedById": 12,
@@ -169,7 +181,7 @@ Lists the runs visible to the caller. Adversary stat blocks are **not** expanded
 ]
 ```
 
-`environmentId` is a cheap scalar (the repository eagerly joins it, no per-run query) so, unlike the adversary stat block, it is **not** gated behind the single-run endpoint -- it appears on the list response too.
+`encounterName` and `environmentId` are cheap scalars (the repository eagerly joins them, no per-run query) so, unlike the adversary stat block, they are **not** gated behind the single-run endpoint -- they appear on the list response too. The adversaries of every listed run are loaded in the same query.
 
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
@@ -180,7 +192,7 @@ Lists the runs visible to the caller. Adversary stat blocks are **not** expanded
 
 ### PATCH /api/dh/encounter-runs/{runId}/adversaries/{instanceId}
 
-Updates a single adversary instance's live state within a run: marked HP/Stress, defeated, and/or note. **Partial update** -- a null/omitted field is left unchanged. Every provided field is an **absolute value, never a delta** (there is no optimistic locking anywhere in this codebase; absolute values are how concurrent GM clicks or two open tabs resolve to last-write-wins instead of compounding).
+Updates a single adversary instance's live state within a run: marked HP/Stress, defeated, and/or note. **Partial update** -- a null/omitted field is left unchanged. Every provided field is an **absolute value, never a delta** (there is no optimistic locking anywhere in this codebase; absolute values are how concurrent GM clicks or two open tabs resolve to last-write-wins instead of compounding). The instance's row is locked during the update, so two requests that change **different** fields of one instance at the same moment both keep their change.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 
@@ -219,7 +231,7 @@ Updates a single adversary instance's live state within a run: marked HP/Stress,
 - `400 Bad Request` -- Negative `hitPointsMarked`/`stressMarked`; note over 2000 characters; the run is already `COMPLETED`; or the run's tagged campaign has ended
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller lacks access to the run
-- `404 Not Found` -- Run or instance does not exist, or the instance does not belong to the run
+- `404 Not Found` -- Run or instance does not exist, or the instance does not belong to the run. Also the answer for an instance ID from before a reset
 
 ---
 
@@ -233,6 +245,40 @@ Marks a run complete: sets `status` to `COMPLETED` and stamps `endedAt`.
 
 **Error Responses:**
 - `400 Bad Request` -- The run is already completed, or its tagged campaign has ended
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller lacks access to the run
+- `404 Not Found` -- Run does not exist
+
+---
+
+### POST /api/dh/encounter-runs/{runId}/reopen
+
+Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedAt`. Marks, notes and tokens stay as they were.
+
+**Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
+
+**Response:** `200 OK` -- the reopened run
+
+**Error Responses:**
+- `400 Bad Request` -- The run is already active; its encounter already has another active run in the same place (the same campaign, or the same user's standalone runs); its encounter was deleted; or its tagged campaign has ended
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller lacks access to the run
+- `404 Not Found` -- Run does not exist
+
+---
+
+### POST /api/dh/encounter-runs/{runId}/reset
+
+Starts an active run over **in place**. The run keeps its `id`, `startedById`, `campaignId` and `createdAt`. Its instances are replaced by a new copy of the encounter's current adversary instances, with new IDs and nothing marked, and `startedAt` is set to now. It all happens in one transaction, so a failed reset leaves the fight as it was. This cannot be undone.
+
+Access to the encounter is not needed, so a campaign's game masters can reset a fight that came from another game master's private encounter.
+
+**Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
+
+**Response:** `200 OK` -- the reset run
+
+**Error Responses:**
+- `400 Bad Request` -- The run is completed; its encounter was deleted; or its tagged campaign has ended
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller lacks access to the run
 - `404 Not Found` -- Run does not exist
@@ -264,6 +310,7 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 |-----------------|------------------------------------|----------------------------------------------------------------------|
 | id              | Long                               | Run ID                                                              |
 | encounterId     | Long                               | The source encounter this run was started from                     |
+| encounterName   | String                             | The source encounter's name. The only way to name a fight from another GM's private encounter. Null if the encounter is licensed content the caller may not view |
 | environmentId   | Long                               | The source encounter's environment ID, null if none set. Only the ID -- fetch the full stat block via `GET /api/dh/environments/{id}?expand=features` |
 | campaignId      | Long                               | Null for a standalone run                                          |
 | startedById     | Long                               | The user who started the run                                       |
@@ -282,7 +329,7 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 |--------------------|------------------------------|--------------------------------------------------------------------------------|
 | id                 | Long                        | Run adversary instance ID                                                    |
 | adversaryId        | Long                        | The catalog adversary ID (always included)                                  |
-| adversary          | AdversaryResponse           | Full stat block -- present on every endpoint that returns a single run (start, get, patch, complete), omitted only on the list endpoint (`GET /api/dh/encounter-runs`) |
+| adversary          | AdversaryResponse           | Full stat block -- present on every endpoint that returns a single run (start, get, patch, complete, reopen, reset), omitted only on the list endpoint (`GET /api/dh/encounter-runs`) |
 | label              | String                      | GM nickname copied from the source instance at run start                    |
 | tierOverride       | Integer                     | Retier target copied from the source instance, null if not retiered         |
 | retieredStatistics | RetieredStatisticsResponse  | Derived stats for the effective tier (see `encounters-api.md`); only present when `tierOverride` is set. Retiering does not change `hitPointMax`/`stressMax` |
@@ -312,7 +359,7 @@ The `adversary` stat block on this DTO is the full catalog `AdversaryResponse` -
 | campaign_id       | BIGINT       | Yes      | FK to campaigns (SET NULL on delete) -- null for a standalone run |
 | started_by_id     | BIGINT       | No       | FK to users (CASCADE)                                       |
 | status            | VARCHAR(20)  | No       | `ACTIVE` \| `COMPLETED`                                     |
-| started_at        | TIMESTAMP    | Yes      | -                                                             |
+| started_at        | TIMESTAMP    | Yes      | Set again by a reset                                          |
 | ended_at          | TIMESTAMP    | Yes      | Null while `ACTIVE`                                          |
 | created_at        | TIMESTAMP    | No       | Auto-set                                                     |
 | last_modified_at  | TIMESTAMP    | No       | Auto-set                                                     |
@@ -321,6 +368,7 @@ The `adversary` stat block on this DTO is the full catalog `AdversaryResponse` -
 
 **Indexes:**
 - `idx_encounter_runs_started_by_status` on `(started_by_id, status)` -- "my active runs"
+- `idx_encounter_runs_encounter_status` on `(encounter_id, status)` -- an encounter's active runs
 - `idx_encounter_runs_campaign` on `(campaign_id) WHERE campaign_id IS NOT NULL` -- the GM screen panel's campaign-scoped list (partial: most runs are standalone)
 
 No `deleted_at` -- runs hard-delete.
@@ -408,6 +456,18 @@ curl -X PATCH http://localhost:8080/api/dh/encounter-runs/1/adversaries/1 \
 ### Complete a Run
 ```bash
 curl -X POST http://localhost:8080/api/dh/encounter-runs/1/complete \
+  --cookie "AUTH_TOKEN=<jwt>"
+```
+
+### Reopen a Run
+```bash
+curl -X POST http://localhost:8080/api/dh/encounter-runs/1/reopen \
+  --cookie "AUTH_TOKEN=<jwt>"
+```
+
+### Reset a Run
+```bash
+curl -X POST http://localhost:8080/api/dh/encounter-runs/1/reset \
   --cookie "AUTH_TOKEN=<jwt>"
 ```
 

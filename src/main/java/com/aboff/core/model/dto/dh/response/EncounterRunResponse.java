@@ -31,6 +31,13 @@ public class EncounterRunResponse {
     private Long encounterId;
 
     /**
+     * Name of the encounter this run was started from. A game master cannot read another game
+     * master's private encounter, so this is the only way to name that fight. Null when the
+     * encounter is licensed content the caller may not view.
+     */
+    private String encounterName;
+
+    /**
      * ID of the source encounter's environment (scene stat block), or null if the encounter has
      * none set. Only the ID is included -- fetch the full stat block via
      * {@code GET /api/dh/environments/{id}?expand=features} when needed.
