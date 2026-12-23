@@ -151,6 +151,7 @@ class EncounterRunResponseMapper {
                         .isDefeated(instance.getIsDefeated())
                         .note(instance.getNote())
                         .tokens(instance.getTokens())
+                        .spotlightsTaken(instance.getSpotlightsTaken())
                         .conditions(conditions.stream().map(this::toRunConditionResponse).toList())
                         .displayOrder(instance.getDisplayOrder());
 

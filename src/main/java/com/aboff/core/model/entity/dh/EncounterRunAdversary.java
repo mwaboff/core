@@ -106,6 +106,15 @@ public class EncounterRunAdversary extends BaseEntity {
     private Integer tokens = 0;
 
     /**
+     * How many times this instance was spotlighted in the current GM turn. Set back to zero when the
+     * GM turn ends. The service does not enforce a limit: most adversaries have one spotlight per
+     * GM turn, but some have more, and other features can add one.
+     */
+    @Column(name = "spotlights_taken", nullable = false)
+    @Builder.Default
+    private Integer spotlightsTaken = 0;
+
+    /**
      * Display order of this instance within the run's adversary list, copied from the source
      * instance at run start.
      */

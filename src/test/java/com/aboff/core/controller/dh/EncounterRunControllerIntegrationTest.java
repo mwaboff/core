@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -1219,6 +1220,56 @@ class EncounterRunControllerIntegrationTest {
                 .andExpect(jsonPath("$.adversaries[0].adversaryId").value(testAdversary.getId()));
     }
 
+    // ==================== SPOTLIGHTS ====================
+
+    @Test
+    void spotlightsTaken_CanBeMarkedAndUnmarked_AndLeaveEverythingElseAlone() throws Exception {
+        Long runId = startStandaloneRun();
+        Long instanceId = findInstanceId(runId);
+        mockMvc.perform(patchAdversary(runId, instanceId, 2, 1, null, creatorToken))
+                .andExpect(jsonPath("$.adversaries[0].spotlightsTaken").value(0));
+
+        for (int taken : new int[] {1, 2, 1}) {
+            mockMvc.perform(patchAdversaryBody(runId, instanceId, "{\"spotlightsTaken\": " + taken + "}", creatorToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.adversaries[0].spotlightsTaken").value(taken))
+                    .andExpect(jsonPath("$.adversaries[0].hitPointsMarked").value(2));
+        }
+        mockMvc.perform(get("/api/dh/encounter-runs").cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$[0].adversaries[0].spotlightsTaken").value(1));
+        mockMvc.perform(patchAdversaryBody(runId, instanceId, "{\"spotlightsTaken\": -1}", creatorToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void endGmTurn_ClearsEverySpotlightAndNothingElse() throws Exception {
+        Long runId = startCampaignRun();
+        mockMvc.perform(addAdversary(runId, testAdversary.getId(), 1, creatorToken));
+        for (EncounterRunAdversary instance
+                : encounterRunRepository.findById(runId).orElseThrow().getEncounterRunAdversaries()) {
+            mockMvc.perform(patchAdversaryBody(runId, instance.getId(),
+                    "{\"spotlightsTaken\": 2, \"tokens\": 1, \"stressMarked\": 1}", creatorToken));
+        }
+
+        mockMvc.perform(endGmTurn(runId, gmToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adversaries[*].spotlightsTaken").value(contains(0, 0)))
+                .andExpect(jsonPath("$.adversaries[*].tokens").value(contains(1, 1)))
+                .andExpect(jsonPath("$.adversaries[*].stressMarked").value(contains(1, 1)))
+                .andExpect(jsonPath("$.adversaries[0].adversary.name").value("Goblin Scout"));
+        mockMvc.perform(endGmTurn(runId, gmToken)).andExpect(status().isOk());
+    }
+
+    @Test
+    void endGmTurn_WithoutAccessOrInAFinishedOrUnknownRun_IsRefused() throws Exception {
+        Long runId = startCampaignRun();
+
+        mockMvc.perform(endGmTurn(runId, playerToken)).andExpect(status().isForbidden());
+        mockMvc.perform(endGmTurn(999999L, creatorToken)).andExpect(status().isNotFound());
+        completeRun(runId);
+        mockMvc.perform(endGmTurn(runId, creatorToken)).andExpect(status().isBadRequest());
+    }
+
     // ==================== CONDITIONS ====================
 
     @Test
@@ -1415,6 +1466,17 @@ class EncounterRunControllerIntegrationTest {
                 .cookie(new Cookie("AUTH_TOKEN", token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request));
+    }
+
+    private MockHttpServletRequestBuilder patchAdversaryBody(Long runId, Long instanceId, String body, String token) {
+        return patch("/api/dh/encounter-runs/{runId}/adversaries/{instanceId}", runId, instanceId)
+                .cookie(new Cookie("AUTH_TOKEN", token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    private MockHttpServletRequestBuilder endGmTurn(Long runId, String token) {
+        return post("/api/dh/encounter-runs/{runId}/end-gm-turn", runId).cookie(new Cookie("AUTH_TOKEN", token));
     }
 
     private Long startStandaloneRun() throws Exception {

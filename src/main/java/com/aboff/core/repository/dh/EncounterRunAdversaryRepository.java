@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -36,4 +37,15 @@ public interface EncounterRunAdversaryRepository extends JpaRepository<Encounter
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM EncounterRunAdversary a WHERE a.id = :id")
     Optional<EncounterRunAdversary> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * Finds every adversary of a run and locks their rows until the transaction ends. As with
+     * {@link #findByIdForUpdate}, this must be the first time the request loads them.
+     *
+     * @param runId The run ID
+     * @return The run's adversaries
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM EncounterRunAdversary a WHERE a.encounterRun.id = :runId ORDER BY a.id")
+    List<EncounterRunAdversary> findByRunIdForUpdate(@Param("runId") Long runId);
 }

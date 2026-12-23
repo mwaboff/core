@@ -71,8 +71,8 @@ import java.util.List;
  * and {@code CampaignService#updateFear}: absolute values, not deltas, so two GMs (or two open
  * tabs) resolve to last-write-wins instead of compounding a lost update. It locks the adversary's
  * row, and so do its conditions, so that different changes to one adversary all stay. Everything that starts, ends or
- * restarts a run, or adds or removes its adversaries, takes turns on the encounter's row instead: see
- * {@link #loadRunForLifecycleChange}.
+ * restarts a run, adds or removes its adversaries, or ends the GM turn takes turns on the encounter's
+ * row instead: see {@link #loadRunForLifecycleChange}.
  * </p>
  */
 @Service
@@ -302,7 +302,7 @@ public class EncounterRunService {
 
     /**
      * Updates a single adversary instance's live state within a run: marked HP/Stress, tokens,
-     * defeated, and/or note. Every provided field is an absolute value, not a delta -- see the
+     * spotlights taken, defeated, and/or note. Every provided field is an absolute value, not a delta -- see the
      * class javadoc on concurrency.
      * <p>
      * {@code hitPointsMarked} and {@code stressMarked} are clamped to the adversary's
@@ -341,6 +341,9 @@ public class EncounterRunService {
             // any future caller that bypasses bean validation.
             instance.setTokens(Math.max(0, request.getTokens()));
         }
+        if (request.getSpotlightsTaken() != null) {
+            instance.setSpotlightsTaken(Math.max(0, request.getSpotlightsTaken()));
+        }
         if (request.getIsDefeated() != null) {
             instance.setIsDefeated(request.getIsDefeated());
         }
@@ -352,10 +355,33 @@ public class EncounterRunService {
 
         auditLogger.log(AuditAction.ENCOUNTER_RUN_ADVERSARY_UPDATED,
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
-                String.format("run_id: %d instance_id: %d (hp: %d/%d, stress: %d/%d, tokens: %d, defeated: %b)",
+                String.format("run_id: %d instance_id: %d (hp: %d/%d, stress: %d/%d, tokens: %d, spotlights: %d, defeated: %b)",
                         runId, instanceId, instance.getHitPointsMarked(), adversary.getHitPointMax(),
                         instance.getStressMarked(), adversary.getStressMax(), instance.getTokens(),
-                        instance.getIsDefeated()));
+                        instance.getSpotlightsTaken(), instance.getIsDefeated()));
+
+        return responseMapper.toResponse(run);
+    }
+
+    /**
+     * Ends the GM turn: no adversary in the fight counts as spotlighted any more.
+     *
+     * @param runId The run ID
+     * @param auth The authentication object containing the current user
+     * @return The updated run, with stat blocks expanded
+     * @throws EntityNotFoundException if the run is not found
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, or its campaign has ended
+     */
+    @Transactional
+    public EncounterRunResponse endGameMasterTurn(Long runId, Authentication auth) {
+        EncounterRun run = loadRunInPlay(runId, auth, "end the GM turn of");
+        encounterRunAdversaryRepository.findByRunIdForUpdate(runId)
+                .forEach(instance -> instance.setSpotlightsTaken(0));
+
+        auditLogger.log(AuditAction.ENCOUNTER_RUN_GM_TURN_ENDED,
+                AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
+                "run_id: " + runId);
 
         return responseMapper.toResponse(run);
     }
@@ -454,7 +480,7 @@ public class EncounterRunService {
     public EncounterRunResponse addRunAdversary(
             Long runId, AddEncounterRunAdversaryRequest request, Authentication auth) {
 
-        EncounterRun run = loadRunToChangeAdversaries(runId, auth, "add adversaries to");
+        EncounterRun run = loadRunInPlay(runId, auth, "add adversaries to");
         Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(request.getAdversaryId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Adversary not found with id: " + request.getAdversaryId()));
@@ -493,7 +519,7 @@ public class EncounterRunService {
      */
     @Transactional
     public EncounterRunResponse removeRunAdversary(Long runId, Long instanceId, Authentication auth) {
-        EncounterRun run = loadRunToChangeAdversaries(runId, auth, "remove adversaries from");
+        EncounterRun run = loadRunInPlay(runId, auth, "remove adversaries from");
         if (!run.getEncounterRunAdversaries().removeIf(instance -> instance.getId().equals(instanceId))) {
             throw new EntityNotFoundException(
                     "Encounter run adversary not found with id: " + instanceId + " in run: " + runId);
@@ -692,8 +718,8 @@ public class EncounterRunService {
     }
 
     /**
-     * Loads a run in order to end, reopen, reset or discard it, or to add or remove adversaries, once
-     * no other request is starting or changing a run of the same encounter.
+     * Loads a run in order to end, reopen, reset or discard it, to add or remove adversaries, or to
+     * end the GM turn, once no other request is starting or changing a run of the same encounter.
      * <p>
      * It locks the encounter before it loads the run. In the other order, the run could already be
      * out of date by the time the lock is granted.
@@ -709,8 +735,8 @@ public class EncounterRunService {
     }
 
     /**
-     * Loads a run in order to change which adversaries are in it, which only a fight still in play
-     * allows.
+     * Loads a run in order to change several of its adversaries, or which ones are in it. Only a
+     * fight still in play allows that.
      *
      * @param runId The run ID
      * @param auth The authentication object containing the current user
@@ -720,7 +746,7 @@ public class EncounterRunService {
      * @throws InsufficientPermissionsException if the caller lacks access to the run
      * @throws IllegalStateException if the run is completed, or its campaign has ended
      */
-    private EncounterRun loadRunToChangeAdversaries(Long runId, Authentication auth, String operation) {
+    private EncounterRun loadRunInPlay(Long runId, Authentication auth, String operation) {
         EncounterRun run = loadRunForLifecycleChange(runId);
         validateRunAccess(run, auth, operation);
 

@@ -121,6 +121,9 @@ public class EncounterRunResponse {
          */
         private Integer tokens;
 
+        /** How many times this instance was spotlighted in the current GM turn. */
+        private Integer spotlightsTaken;
+
         /** The conditions on this instance, oldest first; empty if there are none. */
         private List<EncounterRunConditionResponse> conditions;
 

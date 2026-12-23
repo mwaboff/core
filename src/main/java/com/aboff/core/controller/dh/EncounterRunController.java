@@ -116,8 +116,8 @@ public class EncounterRunController {
     }
 
     /**
-     * Updates a single adversary instance's live state within a run: marked HP/Stress, defeated,
-     * and/or note. Every provided field is an absolute value, not a delta.
+     * Updates a single adversary instance's live state within a run: marked HP/Stress, tokens,
+     * spotlights taken, defeated, and/or note. Every provided field is an absolute value, not a delta.
      *
      * @param runId The run ID
      * @param instanceId The run adversary instance ID to update
@@ -255,6 +255,31 @@ public class EncounterRunController {
         EncounterRunResponse response = encounterRunService.removeRunAdversary(runId, instanceId, authentication);
 
         auditLogger.requestCompleted(ctx, "DELETE", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Ends the GM turn: no adversary in the fight counts as spotlighted any more.
+     *
+     * @param runId The run ID
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The updated run
+     */
+    @PostMapping(RUNS_PATH + "/{runId}/end-gm-turn")
+    public ResponseEntity<EncounterRunResponse> endGameMasterTurn(
+            @PathVariable Long runId,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/end-gm-turn";
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "POST", path);
+
+        EncounterRunResponse response = encounterRunService.endGameMasterTurn(runId, authentication);
+
+        auditLogger.requestCompleted(ctx, "POST", path, startTime);
         return ResponseEntity.ok(response);
     }
 

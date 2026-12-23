@@ -155,6 +155,36 @@ class EncounterRunConcurrencyIntegrationTest {
     }
 
     @Test
+    void endGameMasterTurn_WhileAnAdversaryIsBeingMarked_ClearsItsSpotlightAndKeepsTheMarks() {
+        Long runId = startRun();
+        Long instanceId = instanceIdOf(runId);
+
+        duringUnfinishedRequest(
+                () -> update(runId, instanceId,
+                        UpdateEncounterRunAdversaryRequest.builder().spotlightsTaken(1).hitPointsMarked(2).build()),
+                () -> encounterRunService.endGameMasterTurn(runId, auth).getId());
+
+        EncounterRunAdversary saved = encounterRunAdversaryRepository.findById(instanceId).orElseThrow();
+        assertThat(saved.getSpotlightsTaken()).isZero();
+        assertThat(saved.getHitPointsMarked()).isEqualTo(2);
+    }
+
+    @Test
+    void updateRunAdversary_WhileTheGameMasterTurnEnds_DoesNotBringTheSpotlightBack() {
+        Long runId = startRun();
+        Long instanceId = instanceIdOf(runId);
+        update(runId, instanceId, UpdateEncounterRunAdversaryRequest.builder().spotlightsTaken(1).build());
+
+        duringUnfinishedRequest(
+                () -> encounterRunService.endGameMasterTurn(runId, auth).getId(),
+                () -> update(runId, instanceId, UpdateEncounterRunAdversaryRequest.builder().hitPointsMarked(2).build()));
+
+        EncounterRunAdversary saved = encounterRunAdversaryRepository.findById(instanceId).orElseThrow();
+        assertThat(saved.getSpotlightsTaken()).isZero();
+        assertThat(saved.getHitPointsMarked()).isEqualTo(2);
+    }
+
+    @Test
     void startRun_WhileAnotherStartIsUnfinished_ReturnsTheSameRun() {
         List<Long> runIds = duringUnfinishedRequest(this::startRun, this::startRun);
 

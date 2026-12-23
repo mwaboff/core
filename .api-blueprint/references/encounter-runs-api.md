@@ -117,6 +117,7 @@ A new run is a snapshot of the encounter's current adversary instances, its envi
       "isDefeated": false,
       "note": null,
       "tokens": 0,
+      "spotlightsTaken": 0,
       "conditions": [],
       "displayOrder": 0
     }
@@ -186,7 +187,7 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
     "startedAt": "2026-08-02T21:00:00",
     "adversaries": [
       {"id": 1, "adversaryId": 7, "label": "Archer A", "hitPointsMarked": 0, "hitPointMax": 6,
-       "stressMarked": 0, "stressMax": 3, "isDefeated": false, "tokens": 0,
+       "stressMarked": 0, "stressMax": 3, "isDefeated": false, "tokens": 0, "spotlightsTaken": 1,
        "conditions": [{"id": 4, "name": "Vulnerable"}], "displayOrder": 0}
     ],
     "createdAt": "2026-08-02T21:00:00",
@@ -206,7 +207,7 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
 
 ### PATCH /api/dh/encounter-runs/{runId}/adversaries/{instanceId}
 
-Updates a single adversary instance's live state within a run: marked HP/Stress, defeated, and/or note. **Partial update** -- a null/omitted field is left unchanged. Every provided field is an **absolute value, never a delta** (a run has no version to check, unlike a campaign's GM notes; absolute values are how concurrent GM clicks or two open tabs resolve to last-write-wins instead of compounding). The instance's row is locked during the update, so two requests that change **different** fields of one instance at the same moment both keep their change.
+Updates a single adversary instance's live state within a run: marked HP/Stress, tokens, spotlights taken, defeated, and/or note. **Partial update** -- a null/omitted field is left unchanged. Every provided field is an **absolute value, never a delta** (a run has no version to check, unlike a campaign's GM notes; absolute values are how concurrent GM clicks or two open tabs resolve to last-write-wins instead of compounding). The instance's row is locked during the update, so two requests that change **different** fields of one instance at the same moment both keep their change.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 
@@ -225,7 +226,8 @@ Updates a single adversary instance's live state within a run: marked HP/Stress,
   "stressMarked": 2,
   "isDefeated": false,
   "note": "Flanking the party's rogue",
-  "tokens": 1
+  "tokens": 1,
+  "spotlightsTaken": 1
 }
 ```
 
@@ -238,6 +240,7 @@ Updates a single adversary instance's live state within a run: marked HP/Stress,
 | isDefeated      | Boolean | -                                                                     |
 | note            | String  | Max 2000 characters; stored as typed                                 |
 | tokens          | Integer | >= 0 (400 if negative). **No maximum** -- unlike `hitPointsMarked`/`stressMarked` there is no ceiling to clamp against (Daggerheart Core ch. 4, "Adversary Tokens"; Hope & Fear's `Pool` can hold any number) |
+| spotlightsTaken | Integer | >= 0 (400 if negative). How many times the instance was spotlighted in the current GM turn: send one more to mark, one less to unmark. **No maximum**: the server does not enforce how many spotlights an adversary may take |
 
 **Response:** `200 OK` -- the full updated run (same shape as `GET /api/dh/encounter-runs/{runId}`)
 
@@ -342,6 +345,22 @@ Takes one instance out of an active run, along with its marks, note and conditio
 
 ---
 
+### POST /api/dh/encounter-runs/{runId}/end-gm-turn
+
+Ends the GM turn: sets `spotlightsTaken` to 0 on every instance of an active run. Nothing else changes. Sending it twice does no harm.
+
+**Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
+
+**Response:** `200 OK` -- the full updated run
+
+**Error Responses:**
+- `400 Bad Request` -- The run is completed, or its tagged campaign has ended
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller lacks access to the run
+- `404 Not Found` -- Run does not exist
+
+---
+
 ### POST /api/dh/encounter-runs/{runId}/complete
 
 Marks a run complete: sets `status` to `COMPLETED` and stamps `endedAt`.
@@ -360,7 +379,7 @@ Marks a run complete: sets `status` to `COMPLETED` and stamps `endedAt`.
 
 ### POST /api/dh/encounter-runs/{runId}/reopen
 
-Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedAt`. Marks, notes, tokens and conditions stay as they were.
+Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedAt`. Marks, notes, tokens, spotlights and conditions stay as they were.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 
@@ -451,6 +470,7 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 | isDefeated         | Boolean                     | -                                                                            |
 | note               | String                      | Free-text GM note for this instance during the run                          |
 | tokens             | Integer                     | Adversary Tokens placed on this instance's stat block (Daggerheart Core ch. 4). **Not clamped to any maximum.** Always included on both the single-run and list endpoints |
+| spotlightsTaken    | Integer                     | How many times this instance was spotlighted in the current GM turn. Always included on both the single-run and list endpoints |
 | conditions         | List\<EncounterRunConditionResponse\> | The conditions on this instance, oldest first; empty if none. Always included on both the single-run and list endpoints |
 | displayOrder       | Integer                     | Copied from the source instance at run start. An added instance gets one more than the highest in the run |
 
@@ -510,6 +530,7 @@ No `deleted_at` -- runs hard-delete.
 | is_defeated        | BOOLEAN       | No       | Default false                                                  |
 | note               | TEXT          | Yes      | Free-text GM note                                              |
 | tokens             | INTEGER       | No       | Default 0; floor-only (no ceiling -- a Pool can hold any number of tokens) |
+| spotlights_taken   | INTEGER       | No       | Default 0; floor-only |
 | display_order      | INTEGER       | No       | Default 0; copied from the source instance                     |
 | created_at         | TIMESTAMP     | No       | Auto-set                                                        |
 | last_modified_at   | TIMESTAMP     | No       | Auto-set                                                        |
@@ -519,6 +540,7 @@ No `deleted_at` -- runs hard-delete.
 - `check_encounter_run_adversary_hit_points_marked` -- `hit_points_marked >= 0`
 - `check_encounter_run_adversary_stress_marked` -- `stress_marked >= 0`
 - `check_encounter_run_adversary_tokens` -- `tokens >= 0`
+- `check_encounter_run_adversary_spotlights_taken` -- `spotlights_taken >= 0`
 
 No `deleted_at` -- deleting the parent run cascades.
 

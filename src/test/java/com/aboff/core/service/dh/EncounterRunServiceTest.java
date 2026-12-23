@@ -1440,6 +1440,25 @@ class EncounterRunServiceTest {
                 .extracting("id").containsExactly(200L, 201L, 202L);
     }
 
+    // ==================== SPOTLIGHTS ====================
+
+    @Test
+    void endGameMasterTurn_LocksTheEncounterThenTheRunsAdversaries() {
+        authAs(ownerDetails);
+        EncounterRunAdversary instance = runInstance(200L, testAdversary(50L), 0, 0, 0);
+        instance.setSpotlightsTaken(3);
+        loadable(activeRun(owner, null, instance));
+        when(encounterRunAdversaryRepository.findByRunIdForUpdate(100L)).thenReturn(List.of(instance));
+
+        encounterRunService.endGameMasterTurn(100L, authentication);
+
+        assertThat(instance.getSpotlightsTaken()).isZero();
+        InOrder order = inOrder(encounterRepository, encounterRunRepository, encounterRunAdversaryRepository);
+        order.verify(encounterRepository).findActiveByIdForUpdate(10L);
+        order.verify(encounterRunRepository).findById(100L);
+        order.verify(encounterRunAdversaryRepository).findByRunIdForUpdate(100L);
+    }
+
     // ==================== CONDITIONS ====================
 
     @Test
