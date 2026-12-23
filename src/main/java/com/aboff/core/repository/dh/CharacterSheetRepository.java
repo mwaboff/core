@@ -59,8 +59,9 @@ public interface CharacterSheetRepository extends JpaRepository<CharacterSheet, 
     Optional<CharacterSheet> findActiveById(Long id);
 
     /**
-     * Finds an active character sheet and locks its row until the transaction ends, so that
-     * concurrent saves of one sheet wait for each other.
+     * Finds an active character sheet and locks its row until the transaction ends, so that other
+     * callers of this method wait for it. Level-up, undo and notes saves don't call it, so they
+     * don't wait.
      *
      * @param id the ID of the character sheet
      * @return the character sheet if found and not deleted
