@@ -45,9 +45,9 @@ import java.util.List;
 public class EncounterRun extends BaseEntity {
 
     /**
-     * The encounter this run was started from. Never changes. Instances, the environment and the
-     * extra-damage flag are copied from it when the run starts and again when it is reset, and at no
-     * other time.
+     * The encounter this run was started from. Never changes. Instances, the environment, the
+     * party size and the extra-damage flag are copied from it when the run starts and again when it
+     * is reset, and at no other time.
      */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "encounter_id", nullable = false)
@@ -98,6 +98,13 @@ public class EncounterRun extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "environment_id")
     private Environment environment;
+
+    /**
+     * The number of PCs in this fight, copied from {@link Encounter#getPartySize()} when the run
+     * starts and again when it is reset. Null if the GM never set it.
+     */
+    @Column(name = "party_size")
+    private Integer partySize;
 
     /**
      * Whether this fight adds extra damage to every adversary's damage roll, copied from

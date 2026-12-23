@@ -58,6 +58,12 @@ public class EncounterRunResponse {
 
     private LocalDateTime endedAt;
 
+    /**
+     * The number of PCs in this fight, copied from the encounter when the run started or was last
+     * reset. Null if the GM never set it.
+     */
+    private Integer partySize;
+
     /** Whether this fight adds extra damage to every adversary's damage roll. */
     private Boolean adjustmentBonusDamage;
 

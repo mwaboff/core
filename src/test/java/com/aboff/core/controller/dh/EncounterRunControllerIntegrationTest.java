@@ -1412,6 +1412,33 @@ class EncounterRunControllerIntegrationTest {
         assertThat(queriesToListRuns()).isEqualTo(forOne);
     }
 
+    // ==================== PARTY SIZE ====================
+
+    @Test
+    void partySize_IsKeptFromTheStartUntilAReset() throws Exception {
+        testEncounter.setPartySize(4);
+        encounterRepository.save(testEncounter);
+        Long runId = startStandaloneRun();
+
+        testEncounter.setPartySize(5);
+        encounterRepository.save(testEncounter);
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/dh/encounter-runs/{runId}", runId).cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$.partySize").value(4));
+        mockMvc.perform(get("/api/dh/encounter-runs").cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$[0].partySize").value(4));
+        mockMvc.perform(reset(runId, creatorToken)).andExpect(jsonPath("$.partySize").value(5));
+    }
+
+    @Test
+    void partySize_NeverSet_IsLeftOut() throws Exception {
+        mockMvc.perform(startRun(testEncounter.getId(), testCampaign.getId(), creatorToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.partySize").doesNotExist());
+    }
+
     // ==================== EXTRA DAMAGE ====================
 
     @Test

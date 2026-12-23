@@ -96,6 +96,7 @@ class EncounterRunResponseMapper {
                 .campaignId(run.getCampaign() != null ? run.getCampaign().getId() : null)
                 .startedById(run.getStartedBy().getId())
                 .status(run.getStatus())
+                .partySize(run.getPartySize())
                 .adjustmentBonusDamage(run.getAdjustmentBonusDamage())
                 .startedAt(run.getStartedAt())
                 .endedAt(run.getEndedAt())

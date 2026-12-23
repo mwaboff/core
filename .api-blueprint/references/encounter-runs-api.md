@@ -36,7 +36,7 @@ Starts a run of an encounter, or returns the active run it already has. **Omitti
 | With `campaignId` | The encounter's active run in that campaign, whoever started it | The caller's own active standalone run of the encounter, which now joins the campaign | A new run tagged to the campaign |
 | Without `campaignId` | The caller's own active standalone run of the encounter | A new standalone run | |
 
-A new run is a snapshot of the encounter's current adversary instances, its environment and its extra-damage adjustment (`adjustmentBonusDamage`). Editing the encounter afterwards changes none of them. Two starts at the same moment return the same run.
+A new run is a snapshot of the encounter's current adversary instances, its environment, its party size and its extra-damage adjustment (`adjustmentBonusDamage`). Editing the encounter afterwards changes none of them. Two starts at the same moment return the same run.
 
 **Authorization:** Any user who can view the source encounter (delegated to `EncounterService.validateViewPermission` -- official/public encounters are open to anyone, private ones require the creator or MODERATOR+). With `campaignId`, also game master-level access to that campaign.
 
@@ -79,6 +79,7 @@ A new run is a snapshot of the encounter's current adversary instances, its envi
   "campaignId": null,
   "startedById": 12,
   "status": "ACTIVE",
+  "partySize": 4,
   "adjustmentBonusDamage": false,
   "startedAt": "2026-08-02T21:00:00",
   "adversaries": [
@@ -183,6 +184,7 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
     "campaignId": null,
     "startedById": 12,
     "status": "ACTIVE",
+    "partySize": 4,
     "adjustmentBonusDamage": false,
     "startedAt": "2026-08-02T21:00:00",
     "adversaries": [
@@ -315,7 +317,7 @@ Adds reinforcements to an active run. The new instances go at the end of the lis
 | Field        | Type    | Required | Description |
 |--------------|---------|----------|-------------|
 | adversaryId  | Long    | Yes      | The catalog adversary to add |
-| count        | Integer | No       | How many instances to add, 1 to 12. Default 1. Use the party size to add a whole group of Minions at once |
+| count        | Integer | No       | How many instances to add, 1 to 12. Default 1. Use the run's `partySize` to add a whole group of Minions at once |
 | label        | String  | No       | Max 100 characters; given to every instance added by this request |
 | tierOverride | Integer | No       | Retier target, 1 to 4 |
 
@@ -395,7 +397,7 @@ Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedA
 
 ### POST /api/dh/encounter-runs/{runId}/reset
 
-Starts an active run over **in place**. The run keeps its `id`, `startedById`, `campaignId` and `createdAt`. Its instances are replaced by a new copy of the encounter's current adversary instances, with new IDs and nothing marked, so reinforcements added during the fight are gone and instances removed from it are back. The environment and `adjustmentBonusDamage` are copied again too, and `startedAt` is set to now. It all happens in one transaction, so a failed reset leaves the fight as it was. This cannot be undone.
+Starts an active run over **in place**. The run keeps its `id`, `startedById`, `campaignId` and `createdAt`. Its instances are replaced by a new copy of the encounter's current adversary instances, with new IDs and nothing marked, so reinforcements added during the fight are gone and instances removed from it are back. The environment, `partySize` and `adjustmentBonusDamage` are copied again too, and `startedAt` is set to now. It all happens in one transaction, so a failed reset leaves the fight as it was. This cannot be undone.
 
 Access to the encounter is not needed, so a campaign's game masters can reset a fight that came from another game master's private encounter.
 
@@ -442,6 +444,7 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 | campaignId      | Long                               | Null for a standalone run                                          |
 | startedById     | Long                               | The user who started the run                                       |
 | status          | ACTIVE \| COMPLETED                | -                                                                    |
+| partySize       | Integer                            | The number of PCs in the fight. Copied from the encounter when the run starts and again on reset. Null if the GM never set it; it is not worked out from the campaign's characters |
 | adjustmentBonusDamage | Boolean                   | Whether this fight adds extra damage to every adversary's damage roll. Copied from the encounter when the run starts and again on reset |
 | startedAt       | LocalDateTime                      | -                                                                    |
 | endedAt         | LocalDateTime                      | Null while `ACTIVE`                                                |
@@ -500,6 +503,7 @@ The `adversary` stat block on EncounterRunAdversaryResponse is the full catalog 
 | started_by_id     | BIGINT       | No       | FK to users (CASCADE)                                       |
 | status            | VARCHAR(20)  | No       | `ACTIVE` \| `COMPLETED`                                     |
 | environment_id    | BIGINT       | Yes      | FK to environments (SET NULL on delete); copied from the encounter at start and reset |
+| party_size        | INTEGER      | Yes      | Copied from the encounter at start and reset |
 | adjustment_bonus_damage | BOOLEAN | No     | Default false; copied from the encounter at start and reset |
 | started_at        | TIMESTAMP    | Yes      | Set again by a reset                                          |
 | ended_at          | TIMESTAMP    | Yes      | Null while `ACTIVE`                                          |

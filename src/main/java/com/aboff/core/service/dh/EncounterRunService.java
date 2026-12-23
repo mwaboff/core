@@ -214,15 +214,16 @@ public class EncounterRunService {
     }
 
     /**
-     * Copies into a run what it takes from its source encounter: the environment, the extra-damage
-     * flag and the adversary instances, with nothing marked. Start and reset share this, and a run
-     * reads none of them from its encounter at any other time.
+     * Copies into a run what it takes from its source encounter: the environment, the party size,
+     * the extra-damage flag and the adversary instances, with nothing marked. Start and reset share
+     * this, and a run reads none of them from its encounter at any other time.
      *
      * @param run The run to copy into
      */
     private void copyFromEncounter(EncounterRun run) {
         Encounter encounter = run.getEncounter();
         run.setEnvironment(encounter.getEnvironment());
+        run.setPartySize(encounter.getPartySize());
         run.setAdjustmentBonusDamage(encounter.getAdjustmentBonusDamage());
         encounter.getEncounterAdversaries().stream()
                 .sorted(Comparator.comparing(EncounterAdversary::getDisplayOrder))
