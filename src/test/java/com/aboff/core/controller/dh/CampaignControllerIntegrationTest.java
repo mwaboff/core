@@ -29,6 +29,7 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 
+import static org.hamcrest.Matchers.contains;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -460,6 +461,33 @@ class CampaignControllerIntegrationTest {
     }
 
     // ==================== CHARACTER SHEET MANAGEMENT TESTS ====================
+
+    @Test
+    void getCampaignById_ListsCharactersByNameEverywhere() throws Exception {
+        CharacterSheet zed = createCharacterSheet("Zed", player1);
+        CharacterSheet bram = createCharacterSheet("bram", player1);
+        CharacterSheet anna = createCharacterSheet("Anna", player1);
+        CharacterSheet wolf = createCharacterSheet("Wolf", creator);
+        CharacterSheet innkeeper = createCharacterSheet("innkeeper", creator);
+        for (CharacterSheet sheet : List.of(zed, bram, anna)) {
+            addPlayerCharacter(testCampaign, sheet);
+        }
+        testCampaign.getNonPlayerCharacters().addAll(List.of(wolf, innkeeper));
+        campaignRepository.save(testCampaign);
+
+        mockMvc.perform(get("/api/dh/campaigns/{id}", testCampaign.getId())
+                        .param("expand", "playerCharacters,nonPlayerCharacters,characterSummaries")
+                        .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.playerCharacterIds",
+                        contains(anna.getId().intValue(), bram.getId().intValue(), zed.getId().intValue())))
+                .andExpect(jsonPath("$.playerCharacters[*].name", contains("Anna", "bram", "Zed")))
+                .andExpect(jsonPath("$.nonPlayerCharacterIds",
+                        contains(innkeeper.getId().intValue(), wolf.getId().intValue())))
+                .andExpect(jsonPath("$.nonPlayerCharacters[*].name", contains("innkeeper", "Wolf")))
+                .andExpect(jsonPath("$.characterSummaries[*].name",
+                        contains("Anna", "bram", "Zed", "innkeeper", "Wolf")));
+    }
 
     @Test
     void submitCharacterSheet_AsOwnerAndPlayer_Returns200() throws Exception {

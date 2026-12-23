@@ -28,4 +28,10 @@ public class UpdateCampaignGmNotesRequest {
     @NotNull(message = "GM notes are required")
     @Size(max = 50000, message = "GM notes must not exceed 50000 characters")
     private String gmNotes;
+
+    /**
+     * The {@code gmNotesVersion} the author started from. If the notes have changed since, the
+     * save is refused. Leave it out to overwrite whatever is stored.
+     */
+    private Integer gmNotesVersion;
 }
