@@ -1,21 +1,29 @@
 package com.aboff.core.controller.dh;
 
 import com.aboff.core.model.dto.dh.request.CreateDomainCardRequest;
+import com.aboff.core.model.dto.dh.request.FeatureInput;
 import com.aboff.core.model.dto.dh.request.UpdateDomainCardRequest;
 import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.DomainCard;
 import com.aboff.core.model.entity.dh.Expansion;
+import com.aboff.core.model.entity.dh.Feature;
+import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.enums.DomainCardType;
+import com.aboff.core.model.enums.FeatureActionType;
+import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.repository.ActiveTokenRepository;
 import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.DomainCardRepository;
 import com.aboff.core.repository.dh.DomainRepository;
 import com.aboff.core.repository.dh.ExpansionRepository;
+import com.aboff.core.repository.dh.FeatureRepository;
 import com.aboff.core.security.JwtTokenProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,11 +32,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -65,9 +77,14 @@ class DomainCardControllerIntegrationTest {
     @Autowired
     private DomainRepository domainRepository;
 
+    @Autowired
+    private FeatureRepository featureRepository;
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private User adminUser;
     private User regularUser;
@@ -394,6 +411,63 @@ class DomainCardControllerIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    // ==================== FEATURES WITH ACTIONS TESTS ====================
+
+    @Test
+    void updateDomainCard_InlineFeatureReplacesOneWithActions_Returns400AndKeepsIt() throws Exception {
+        Feature withActions = createFeature("Old text.", true);
+        Long cardId = createCardWithFeatures(withActions);
+
+        updateFeatures(cardId, null, "New text.")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("This update would take features ["
+                        + withActions.getId() + "] off the card, and they have actions. To change a feature's "
+                        + "text, use PUT /api/dh/features/{id}. To remove a feature, send the featureIds to "
+                        + "keep without any inline features."));
+
+        assertThat(featuresOf(cardId)).containsExactly(withActions);
+    }
+
+    @Test
+    void updateDomainCard_InlineFeatureReplacesOneWithoutActions_Returns200() throws Exception {
+        Feature withActions = createFeature("Kept text.", true);
+        Feature plain = createFeature("Old text.", false);
+        Long cardId = createCardWithFeatures(withActions, plain);
+
+        updateFeatures(cardId, List.of(withActions.getId()), "New text.").andExpect(status().isOk());
+
+        assertThat(featuresOf(cardId)).extracting(Feature::getDescription)
+                .containsExactlyInAnyOrder("Kept text.", "New text.");
+    }
+
+    /**
+     * What the admin card editor sends to add a feature: every feature ID the card lists, which
+     * includes those of deleted features, and the new feature inline.
+     */
+    @Test
+    void updateDomainCard_AddsFeatureWhileADeletedOneHasActions_Returns200() throws Exception {
+        Feature withActions = createFeature("Kept text.", true);
+        Feature deleted = createFeature("Deleted text.", true);
+        deleted.softDelete();
+        Long cardId = createCardWithFeatures(withActions, deleted);
+
+        updateFeatures(cardId, List.of(withActions.getId(), deleted.getId()), "New text.")
+                .andExpect(status().isOk());
+
+        assertThat(featuresOf(cardId)).extracting(Feature::getDescription)
+                .containsExactlyInAnyOrder("Kept text.", "New text.");
+    }
+
+    @Test
+    void updateDomainCard_RemovesFeatureWithActionsByIdOnly_Returns200() throws Exception {
+        Feature kept = createFeature("Kept text.", true);
+        Long cardId = createCardWithFeatures(kept, createFeature("Removed text.", true));
+
+        updateFeatures(cardId, List.of(kept.getId())).andExpect(status().isOk());
+
+        assertThat(featuresOf(cardId)).containsExactly(kept);
+    }
+
     // ==================== DELETE DOMAIN CARD TESTS ====================
 
     @Test
@@ -526,5 +600,51 @@ class DomainCardControllerIntegrationTest {
                 .type(type)
                 .build();
         return domainCardRepository.save(card);
+    }
+
+    private Feature createFeature(String description, boolean withAction) {
+        Feature feature = Feature.builder()
+                .description(description)
+                .featureType(FeatureType.DOMAIN)
+                .expansion(testExpansion)
+                .isOfficial(true)
+                .build();
+        if (withAction) {
+            feature.getActions().add(FeatureAction.builder()
+                    .feature(feature).displayOrder(0).actionType(FeatureActionType.ACTIVE)
+                    .requiresGm(false).vaultOnUse(false).build());
+        }
+        return featureRepository.save(feature);
+    }
+
+    private Long createCardWithFeatures(Feature... features) {
+        DomainCard card = createDomainCard("Lantern Of Glass", "Example", testExpansion, true, testDomain,
+                1, 1, DomainCardType.SPELL);
+        card.setFeatures(new HashSet<>(Set.of(features)));
+        return card.getId();
+    }
+
+    private ResultActions updateFeatures(Long cardId, List<Long> featureIds, String... inlineTexts)
+            throws Exception {
+        entityManager.flush();
+        entityManager.clear();
+        List<FeatureInput> inline = Arrays.stream(inlineTexts)
+                .map(text -> FeatureInput.builder()
+                        .name("").description(text).featureType(FeatureType.DOMAIN)
+                        .expansionId(testExpansion.getId()).build())
+                .toList();
+        return mockMvc.perform(put("/api/dh/cards/domain/{id}", cardId)
+                .cookie(new Cookie("AUTH_TOKEN", adminToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(UpdateDomainCardRequest.builder()
+                        .featureIds(featureIds)
+                        .features(inline.isEmpty() ? null : inline)
+                        .build())));
+    }
+
+    private Set<Feature> featuresOf(Long cardId) {
+        entityManager.flush();
+        entityManager.clear();
+        return domainCardRepository.findById(cardId).orElseThrow().getFeatures();
     }
 }

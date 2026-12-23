@@ -114,6 +114,123 @@ An action keeps its `id` when it is edited. Step IDs change whenever the action 
 
 ## Endpoints
 
+### GET /api/dh/features/{featureId}/actions
+
+Retrieves a feature's actions for editing: the fields above, plus four that only admins see,
+`trigger`, `expiresOn` and `notes` on an action and `text` on a step.
+
+**Authorization:** ADMIN or OWNER role required
+
+**Response:** `200 OK`
+
+```json
+{
+  "actions": [
+    {
+      "id": 41,
+      "actionType": "TOGGLE",
+      "expiresOn": "The printed text of what ends it.",
+      "endsOn": "LONG_REST",
+      "requiresGm": false,
+      "vaultOnUse": false,
+      "notes": "Anything the fields cannot express.",
+      "steps": [
+        {
+          "id": 92,
+          "stepType": "MODIFY_STAT",
+          "rendersChip": false,
+          "repeatable": false,
+          "payer": "SELF",
+          "isTemporary": false,
+          "modifier": { "target": "EVASION", "operation": "ADD", "valueSource": "HALF_AGILITY" },
+          "choiceAllowRepeats": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Error Responses:**
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- User does not have ADMIN or OWNER role
+- `404 Not Found` -- Feature does not exist or is deleted
+
+---
+
+### PUT /api/dh/features/{featureId}/actions
+
+Replaces a feature's whole list of actions. The `GET` response can be edited and sent back.
+
+**Authorization:** ADMIN or OWNER role required
+
+**Request Body:**
+
+```json
+{
+  "actions": [
+    {
+      "id": 41,
+      "actionType": "TOGGLE",
+      "synergyGate": { "domain": "Example Domain", "minCount": 4 },
+      "steps": [
+        {
+          "stepType": "MODIFY_STAT",
+          "rendersChip": false,
+          "payer": "SELF",
+          "modifier": { "target": "EVASION", "operation": "ADD", "value": 1 }
+        }
+      ]
+    },
+    {
+      "actionType": "PASSIVE",
+      "steps": [{ "stepType": "NARRATIVE", "rendersChip": false, "text": "What it does." }]
+    }
+  ]
+}
+```
+
+- `actions` is required and is in display order.
+- An action sent with its `id` keeps it, along with what characters have saved for it. One without
+  an `id` is added. **One that is left out is deleted**, so an empty list deletes every action.
+- A field that is left out is cleared.
+- Steps are always replaced, so their IDs are ignored.
+- See [Required Step Fields](#required-step-fields) for what each step needs.
+
+**Response:** `200 OK` -- the saved list, as `GET` returns it
+
+**Error Responses:**
+- `400 Bad Request` with `fieldErrors` -- a field is missing, breaks a rule, holds a value it cannot
+  take, or names an unknown domain:
+
+```json
+{
+  "status": 400,
+  "error": "Validation Failed",
+  "fieldErrors": {
+    "actions[0].steps[1].resource": "resource is required on a SPEND_RESOURCE step",
+    "actions[0].steps[1].amountExclusive": "amount and amountExpression are mutually exclusive"
+  },
+  "path": "/api/dh/features/7/actions",
+  "timestamp": "2026-12-22T10:30:00"
+}
+```
+
+  Each name is the path of a field in the request. A rule about more than one field, or about which
+  values a field allows, adds `Exclusive`, `Capped` or `Allowed` to the field it belongs beside:
+  `resetCadenceCapped`, `consumesUseOnCapped`, `endsOnAllowed`, `amountExclusive`,
+  `choicePicksExclusive`, `rangeAllowed`, `damage.diceCountExclusive`, `damage.modifierExclusive`
+  and `modifier.valueExclusive`. Broken JSON is reported under the field where it breaks, or `body`.
+  That, a value of the wrong type and an unknown domain are each reported alone, so fixing one can
+  reveal other errors.
+- `400 Bad Request` with `message` -- an `id` is not on this feature or is listed twice, or the
+  feature's type is not `DOMAIN`
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- User does not have ADMIN or OWNER role
+- `404 Not Found` -- Feature does not exist or is deleted
+
+---
+
 ### POST /api/dh/feature-actions/import
 
 Replaces the actions of existing domain cards. Creates no cards or features.
@@ -166,7 +283,8 @@ Replaces the actions of existing domain cards. Creates no cards or features.
 - `actions` is the feature's complete list, in display order. An empty list removes every action.
 - Actions and steps take the fields above, plus four that only admins see: `trigger`, `expiresOn`
   and `notes` on an action and `text` on a step. `synergyGate` is sent as
-  `{ "domain": "Example Domain", "minCount": 4 }`, with the name in any case.
+  `{ "domain": "Example Domain", "minCount": 4 }`, with the name in any case. If two domains differ
+  only in case, the exact name is needed. This is the same for an admin edit.
 - Unknown fields are ignored, and so is an action's `id`.
 - **Importing overwrites admin edits** to the features it lists.
 

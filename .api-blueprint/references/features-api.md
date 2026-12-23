@@ -338,9 +338,14 @@ touched by an update — once derived at create time it is immutable via this en
 - If both `modifierIds` and `modifiers` are null: preserves existing modifiers
 - Same logic applies to `costTagIds` and `costTags`
 
+The feature keeps its ID and its actions. To edit the actions, use
+`PUT /api/dh/features/{featureId}/actions` (see `feature-actions-api.md`). A feature that has
+actions must stay `DOMAIN`; any other `featureType` is rejected until they are removed.
+
 **Response:** `200 OK` -- Updated `FeatureResponse`
 
 **Error Responses:**
+- `400 Bad Request` -- Validation failure, or `featureType` changes while the feature has actions
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- User does not have ADMIN or OWNER role
 - `404 Not Found` -- Feature with given ID does not exist

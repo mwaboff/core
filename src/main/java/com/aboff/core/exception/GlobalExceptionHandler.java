@@ -253,6 +253,21 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles InvalidFieldException.
+     * Returns 400 Bad Request with the one field error.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(InvalidFieldException.class)
+    public ResponseEntity<ValidationErrorResponse> handleInvalidField(
+            InvalidFieldException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of(ex.getField(), ex.getMessage()), request);
+    }
+
+    /**
      * Handles HandlerMethodValidationException (Spring 6+).
      * Thrown for @Valid on list/collection @RequestBody parameters.
      * Returns 400 Bad Request with field errors.

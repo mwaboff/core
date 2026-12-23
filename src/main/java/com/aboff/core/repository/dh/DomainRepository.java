@@ -90,10 +90,11 @@ public interface DomainRepository extends JpaRepository<Domain, Long> {
     List<Domain> findAllByIdInAndDeletedAtIsNull(@Param("ids") List<Long> ids);
 
     /**
-     * Finds a non-deleted domain by name, in any case.
+     * Finds the non-deleted domains with a name, in any case. There can be several, because names
+     * are only unique with their case.
      *
      * @param name The domain name
-     * @return Optional containing the domain if found and not deleted
+     * @return List of non-deleted domains with that name
      */
-    Optional<Domain> findByNameIgnoreCaseAndDeletedAtIsNull(String name);
+    List<Domain> findByNameIgnoreCaseAndDeletedAtIsNull(String name);
 }

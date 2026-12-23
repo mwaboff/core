@@ -1,6 +1,5 @@
 package com.aboff.core.controller.dh;
 
-import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.DomainCard;
@@ -11,18 +10,15 @@ import com.aboff.core.model.enums.DomainCardType;
 import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.Role;
-import com.aboff.core.repository.ActiveTokenRepository;
-import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.DomainCardRepository;
 import com.aboff.core.repository.dh.DomainRepository;
 import com.aboff.core.repository.dh.ExpansionRepository;
 import com.aboff.core.repository.dh.FeatureActionRepository;
 import com.aboff.core.repository.dh.FeatureRepository;
-import com.aboff.core.security.JwtTokenProvider;
+import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.dh.FeatureActionService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,14 +30,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -79,12 +76,6 @@ class FeatureActionImportControllerIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private ActiveTokenRepository activeTokenRepository;
-
-    @Autowired
     private ExpansionRepository expansionRepository;
 
     @Autowired
@@ -105,24 +96,15 @@ class FeatureActionImportControllerIntegrationTest {
     @Autowired
     private JsonMapper jsonMapper;
 
-    @Autowired
-    private JwtTokenProvider jwtTokenProvider;
-
     @PersistenceContext
     private EntityManager entityManager;
 
-    private String adminToken;
-    private String ownerToken;
-    private String moderatorToken;
+    private Expansion expansion;
     private Long featureId;
 
     @BeforeEach
     void setUp() {
-        adminToken = tokenFor("import-admin", Role.ADMIN);
-        ownerToken = tokenFor("import-owner", Role.OWNER);
-        moderatorToken = tokenFor("import-moderator", Role.MODERATOR);
-
-        Expansion expansion = expansionRepository.save(
+        expansion = expansionRepository.save(
                 Expansion.builder().name("Import Test Book").isPublished(true).build());
         Domain domain = domainRepository.save(
                 Domain.builder().name("Clockwork").expansion(expansion).isOfficial(true).build());
@@ -138,13 +120,13 @@ class FeatureActionImportControllerIntegrationTest {
 
     @Test
     void importActions_AsAdminOrOwner_IsPermitted() throws Exception {
-        importActions(adminToken, true, body("Lantern of Glass", STRIKE)).andExpect(status().isOk());
-        importActions(ownerToken, true, body("Lantern of Glass", STRIKE)).andExpect(status().isOk());
+        importActions(Role.ADMIN, true, body("Lantern of Glass", STRIKE)).andExpect(status().isOk());
+        importActions(Role.OWNER, true, body("Lantern of Glass", STRIKE)).andExpect(status().isOk());
     }
 
     @Test
     void importActions_AsModerator_IsForbidden() throws Exception {
-        importActions(moderatorToken, true, body("Lantern of Glass", STRIKE)).andExpect(status().isForbidden());
+        importActions(Role.MODERATOR, true, body("Lantern of Glass", STRIKE)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -160,7 +142,7 @@ class FeatureActionImportControllerIntegrationTest {
 
     @Test
     void importActions_DryRun_WritesNothing() throws Exception {
-        importActions(adminToken, true, body("Lantern of Glass", STRIKE, GUARD))
+        importActions(Role.ADMIN, true, body("Lantern of Glass", STRIKE, GUARD))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.batchId").value("TEST-01"))
                 .andExpect(jsonPath("$.dryRun").value(true))
@@ -175,7 +157,7 @@ class FeatureActionImportControllerIntegrationTest {
 
         mockMvc.perform(get("/api/dh/features/" + featureId)
                         .param("expand", "actions")
-                        .cookie(new Cookie("AUTH_TOKEN", moderatorToken)))
+                        .with(caller(Role.MODERATOR)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.actions.length()").value(2))
                 .andExpect(jsonPath("$.actions[0].label").value("Strike"))
@@ -225,18 +207,34 @@ class FeatureActionImportControllerIntegrationTest {
     void importActions_CardThatFails_WritesNothingAndDoesNotStopOthers() throws Exception {
         String cards = card("Lantern of Glass", STRIKE) + ","
                 + card("No Such Card", STRIKE.replace("CLOCKWORK", "NO_SUCH_DOMAIN"));
-        importActions(adminToken, false, batch(cards))
+        importActions(Role.ADMIN, false, batch(cards))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardsMatched").value(1))
                 .andExpect(jsonPath("$.failures[0].cardName").value("No Such Card"));
         assertThat(actions()).hasSize(1);
 
-        importActions(adminToken, false, body("Lantern of Glass", STRIKE.replace("CLOCKWORK", "NO_SUCH_DOMAIN")))
+        importActions(Role.ADMIN, false, body("Lantern of Glass", STRIKE.replace("CLOCKWORK", "NO_SUCH_DOMAIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardsMatched").value(0))
                 .andExpect(jsonPath("$.failures[0].reason").value(
                         "synergyGate.domain 'NO_SUCH_DOMAIN' is not a known domain"));
         assertThat(actions()).extracting(FeatureAction::getLabel).containsExactly("Strike");
+    }
+
+    @Test
+    void importActions_DomainNamesThatDifferOnlyInCase_NeedsTheExactName() throws Exception {
+        Domain upperCase = domainRepository.save(
+                Domain.builder().name("CLOCKWORK").expansion(expansion).isOfficial(false).build());
+
+        for (boolean dryRun : new boolean[] {true, false}) {
+            importActions(Role.ADMIN, dryRun, body("Lantern of Glass", STRIKE.replace("CLOCKWORK", "clockwork")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.failures[0].reason").value(
+                            "synergyGate.domain 'clockwork' matches more than one domain; use the exact name"));
+        }
+
+        importOnce(body("Lantern of Glass", STRIKE), 0, 1, 0);
+        assertThat(actions().get(0).getSynergyGateDomain()).isEqualTo(upperCase);
     }
 
     // ==================== validation ====================
@@ -252,7 +250,7 @@ class FeatureActionImportControllerIntegrationTest {
                 """;
         String action = "$.fieldErrors['cards[0].features[0].actions[0].";
 
-        importActions(adminToken, true, body("Lantern of Glass", invalid))
+        importActions(Role.ADMIN, true, body("Lantern of Glass", invalid))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
                 .andExpect(jsonPath(action + "resetCadenceCapped']").exists())
@@ -270,7 +268,7 @@ class FeatureActionImportControllerIntegrationTest {
             {"actionType": "ACTIVE", "steps": "not a list"}                              | steps
             """)
     void importActions_ValueOfTheWrongType_NamesTheField(String action, String path) throws Exception {
-        String response = importActions(adminToken, true, body("Lantern of Glass", action))
+        String response = importActions(Role.ADMIN, true, body("Lantern of Glass", action))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
                 .andExpect(jsonPath("$.fieldErrors['cards[0].features[0].actions[0]." + path + "']")
@@ -287,7 +285,7 @@ class FeatureActionImportControllerIntegrationTest {
             {"cards": [{"name": "Lantern  | cards[0].name
             """)
     void importActions_BrokenJson_NamesWhereItBreaks(String body, String path) throws Exception {
-        importActions(adminToken, true, body)
+        importActions(Role.ADMIN, true, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors['" + path + "']").value("missing or not a valid value"));
     }
@@ -297,7 +295,7 @@ class FeatureActionImportControllerIntegrationTest {
         mockMvc.perform(post("/api/dh/feature-actions/import")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("Lantern of Glass", STRIKE))
-                        .cookie(new Cookie("AUTH_TOKEN", adminToken)))
+                        .with(caller(Role.ADMIN)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.dryRun").value("query parameter is required"));
         assertThat(featureActionRepository.count()).isZero();
@@ -311,7 +309,7 @@ class FeatureActionImportControllerIntegrationTest {
             {"cards": [{"name": "Example", "features": [{"description": "Example.", "actions": [{"actionType": "ACTIVE", "steps": [null]}]}]}]} | cards[0].features[0].actions[0].steps[0]
             """)
     void importActions_NullEntry_NamesIt(String body, String path) throws Exception {
-        importActions(adminToken, true, body)
+        importActions(Role.ADMIN, true, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors['" + path + "']").value("must not be null"));
     }
@@ -341,27 +339,31 @@ class FeatureActionImportControllerIntegrationTest {
                 {"actionType": "ACTIVE", "steps": [
                    {"stepType": "SPEND_RESOURCE", "rendersChip": true, "payer": "SELF", "resource": " ", "amount": 1}]}
                 """;
-        importActions(adminToken, true, body("Lantern of Glass", blankResource))
+        importActions(Role.ADMIN, true, body("Lantern of Glass", blankResource))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors['cards[0].features[0].actions[0].steps[0].resource']").exists());
     }
 
     // ==================== helpers ====================
 
-    private ResultActions importActions(String token, boolean dryRun, String body) throws Exception {
+    private ResultActions importActions(Role role, boolean dryRun, String body) throws Exception {
         ResultActions result = mockMvc.perform(post("/api/dh/feature-actions/import")
                 .param("dryRun", String.valueOf(dryRun))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
-                .cookie(new Cookie("AUTH_TOKEN", token)));
+                .with(caller(role)));
         // The test's session outlives the request; without this the next read would come from it.
         entityManager.flush();
         entityManager.clear();
         return result;
     }
 
+    private static RequestPostProcessor caller(Role role) {
+        return user(new CustomUserDetails(User.builder().id(1L).username("example").role(role).build()));
+    }
+
     private void importOnce(String body, int kept, int added, int removed) throws Exception {
-        importActions(adminToken, false, body)
+        importActions(Role.ADMIN, false, body)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardsMatched").value(1))
                 .andExpect(jsonPath("$.featuresWritten").value(1))
@@ -393,23 +395,5 @@ class FeatureActionImportControllerIntegrationTest {
         return """
                 {"batchId": "TEST-01", "cards": [%s]}
                 """.formatted(cards);
-    }
-
-    private String tokenFor(String username, Role role) {
-        User user = userRepository.save(User.builder()
-                .username(username)
-                .email(username + "@example.com")
-                .role(role)
-                .build());
-        String token = jwtTokenProvider.generateToken(user);
-        activeTokenRepository.save(ActiveToken.builder()
-                .userId(user.getId())
-                .tokenHash(jwtTokenProvider.hashToken(token))
-                .deviceInfo("Test Device")
-                .ipAddress("127.0.0.1")
-                .issuedAt(LocalDateTime.now())
-                .expiresAt(LocalDateTime.now().plusDays(30))
-                .build());
-        return token;
     }
 }

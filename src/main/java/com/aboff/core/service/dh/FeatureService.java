@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.model.dto.dh.request.CreateFeatureRequest;
 import com.aboff.core.model.dto.dh.request.UpdateFeatureRequest;
 import com.aboff.core.model.dto.dh.response.ExpansionResponse;
@@ -174,6 +175,7 @@ public class FeatureService {
      * @param request The update request containing new feature details
      * @param authentication The authentication context of the requesting user
      * @return FeatureResponse containing the updated feature
+     * @throws InvalidFieldException if the type would change while the feature has actions
      */
     @Transactional
     public FeatureResponse updateFeature(Long id, UpdateFeatureRequest request, Authentication authentication) {
@@ -188,6 +190,11 @@ public class FeatureService {
             feature.setDescription(request.getDescription());
         }
         if (request.getFeatureType() != null) {
+            // Only DOMAIN features can have actions, so any other type would make them uneditable.
+            if (request.getFeatureType() != FeatureType.DOMAIN && !feature.getActions().isEmpty()) {
+                throw new InvalidFieldException("featureType",
+                        "featureType must stay DOMAIN while the feature has actions; remove its actions first");
+            }
             feature.setFeatureType(request.getFeatureType());
         }
         if (request.getTiming() != null) {

@@ -387,8 +387,14 @@ PUT /api/dh/cards/domain/{id}
 }
 ```
 
+**Features that have actions:** an inline feature with new text is a new feature, so using one to
+reword an existing feature would leave that feature's actions behind. An update that sends inline
+`features` is therefore rejected if it would take a feature that has actions off the card (deleted
+features don't count). To change a feature's text, use `PUT /api/dh/features/{id}`. To remove a
+feature, send the `featureIds` to keep without any inline `features`.
+
 **Error Responses:**
-- `400 Bad Request` -- Validation failure
+- `400 Bad Request` -- Validation failure, or inline features would replace one that has actions
 - `401 Unauthorized` -- Missing or invalid JWT
 - `403 Forbidden` -- User does not have ADMIN/OWNER role
 - `404 Not Found` -- Domain card, expansion, or domain not found

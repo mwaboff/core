@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.model.dto.dh.request.FeatureActionInput;
 import com.aboff.core.model.dto.dh.request.FeatureActionStepInput;
 import com.aboff.core.model.embeddable.DamageRoll;
@@ -76,7 +77,8 @@ public class FeatureActionWriter {
      *
      * @param feature the feature the actions are for
      * @param inputs  the feature's complete list of actions
-     * @throws IllegalStateException if any check fails, which the API reports as a 400
+     * @throws InvalidFieldException if a synergy gate does not name exactly one domain
+     * @throws IllegalStateException if any other check fails; the API reports both as a 400
      */
     public void requireWritable(Feature feature, List<FeatureActionInput> inputs) {
         if (feature.getFeatureType() != FeatureType.DOMAIN) {
@@ -87,26 +89,37 @@ public class FeatureActionWriter {
         Set<Long> unusedIds = feature.getActions().stream()
                 .map(FeatureAction::getId)
                 .collect(Collectors.toCollection(HashSet::new));
-        for (FeatureActionInput input : inputs) {
+        for (int i = 0; i < inputs.size(); i++) {
+            FeatureActionInput input = inputs.get(i);
             if (input.getId() != null && !unusedIds.remove(input.getId())) {
                 throw new IllegalStateException("Action " + input.getId()
                         + " is not on feature " + feature.getId() + ", or is listed twice");
             }
             if (input.getSynergyGate() != null) {
-                findDomain(input.getSynergyGate());
+                findDomain(input.getSynergyGate(), i);
             }
         }
     }
 
-    private Domain findDomain(FeatureActionInput.SynergyGate gate) {
-        return domainRepository.findByNameIgnoreCaseAndDeletedAtIsNull(gate.getDomain())
-                .orElseThrow(() -> new IllegalStateException(
-                        "synergyGate.domain '" + gate.getDomain() + "' is not a known domain"));
+    private Domain findDomain(FeatureActionInput.SynergyGate gate, int actionIndex) {
+        List<Domain> matches = domainRepository.findByNameIgnoreCaseAndDeletedAtIsNull(gate.getDomain());
+        if (matches.size() == 1) {
+            return matches.get(0);
+        }
+        for (Domain domain : matches) {
+            if (domain.getName().equals(gate.getDomain())) {
+                return domain;
+            }
+        }
+        String problem = matches.isEmpty()
+                ? "is not a known domain" : "matches more than one domain; use the exact name";
+        throw new InvalidFieldException("actions[" + actionIndex + "].synergyGate.domain",
+                "synergyGate.domain '" + gate.getDomain() + "' " + problem);
     }
 
     private void apply(FeatureActionInput input, FeatureAction action, int displayOrder) {
         FeatureActionInput.SynergyGate gate = input.getSynergyGate();
-        Domain gateDomain = gate == null ? null : findDomain(gate);
+        Domain gateDomain = gate == null ? null : findDomain(gate, displayOrder);
 
         action.setDisplayOrder(displayOrder);
         action.setLabel(input.getLabel());

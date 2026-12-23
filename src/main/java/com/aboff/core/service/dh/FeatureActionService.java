@@ -1,20 +1,73 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.model.AuditContext;
+import com.aboff.core.model.dto.dh.request.UpdateFeatureActionsRequest;
 import com.aboff.core.model.dto.dh.response.FeatureActionResponse;
 import com.aboff.core.model.dto.dh.response.FeatureActionStepResponse;
+import com.aboff.core.model.dto.dh.response.FeatureActionsResponse;
 import com.aboff.core.model.embeddable.DamageRoll;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
+import com.aboff.core.model.enums.AuditAction;
+import com.aboff.core.repository.dh.FeatureRepository;
+import com.aboff.core.service.AuditLogger;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /**
- * Converts a feature's actions to responses. Writing them is {@link FeatureActionWriter}'s job.
+ * Reads and edits a feature's actions and converts them to responses. Storing them is
+ * {@link FeatureActionWriter}'s job.
  */
 @Service
+@RequiredArgsConstructor
 public class FeatureActionService {
+
+    private final FeatureRepository featureRepository;
+    private final FeatureActionWriter featureActionWriter;
+    private final AuditLogger auditLogger;
+
+    /**
+     * Retrieves a feature's actions for an admin.
+     *
+     * @param featureId the feature ID
+     * @return its actions, in display order, with every field
+     * @throws EntityNotFoundException if the feature is not found or is deleted
+     */
+    @Transactional(readOnly = true)
+    public FeatureActionsResponse getActions(Long featureId) {
+        return new FeatureActionsResponse(toAdminResponses(findFeature(featureId)));
+    }
+
+    /**
+     * Replaces a feature's actions; see {@link FeatureActionWriter#replaceActions}.
+     *
+     * @param featureId      the feature ID
+     * @param request        the feature's complete list of actions
+     * @param authentication the authentication of the requesting user
+     * @return the actions as saved, with every field
+     * @throws EntityNotFoundException if the feature is not found or is deleted
+     * @throws IllegalStateException   if the writer rejects the actions
+     */
+    @Transactional
+    public FeatureActionsResponse updateActions(
+            Long featureId, UpdateFeatureActionsRequest request, Authentication authentication) {
+        Feature feature = findFeature(featureId);
+        featureActionWriter.replaceActions(feature, request.getActions());
+        auditLogger.log(AuditAction.CONTENT_UPDATED, AuditContext.forUser(authentication).withEntityType("feature").build(),
+                "actions of feature_id: " + featureId);
+        return new FeatureActionsResponse(toAdminResponses(feature));
+    }
+
+    private Feature findFeature(Long featureId) {
+        return featureRepository.findByIdAndDeletedAtIsNull(featureId)
+                .orElseThrow(() -> new EntityNotFoundException("Feature not found with id: " + featureId));
+    }
 
     /**
      * Converts a feature's actions for any signed-in user, leaving out the fields that are for
