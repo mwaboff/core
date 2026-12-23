@@ -11,7 +11,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -73,7 +72,6 @@ public @interface RequiredStepFields {
                     required.put("payer", step.getPayer());
                     required.put("modifier", step.getModifier());
                 }
-                case CRAFT -> required.put("materials", step.getMaterials());
                 // Nothing else says what these do.
                 default -> required.put("text", step.getText());
             }
@@ -81,7 +79,7 @@ public @interface RequiredStepFields {
             context.disableDefaultConstraintViolation();
             boolean valid = true;
             for (Map.Entry<String, Object> field : required.entrySet()) {
-                if (isMissing(field.getValue())) {
+                if (field.getValue() == null) {
                     context.buildConstraintViolationWithTemplate(
                                     field.getKey() + " is required on a " + step.getStepType() + " step")
                             .addPropertyNode(field.getKey())
@@ -90,11 +88,6 @@ public @interface RequiredStepFields {
                 }
             }
             return valid;
-        }
-
-        private static boolean isMissing(Object value) {
-            return value == null
-                    || value instanceof List<?> list && list.isEmpty();
         }
     }
 }

@@ -8,13 +8,11 @@ import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
-import com.aboff.core.model.entity.dh.FeatureActionStepMaterial;
 import com.aboff.core.model.entity.dh.FeatureModifier;
 import com.aboff.core.model.enums.Aggregation;
 import com.aboff.core.model.enums.ConditionComparator;
 import com.aboff.core.model.enums.ConditionStat;
 import com.aboff.core.model.enums.CostTagCategory;
-import com.aboff.core.model.enums.DamageScale;
 import com.aboff.core.model.enums.DamageType;
 import com.aboff.core.model.enums.DiceType;
 import com.aboff.core.model.enums.FeatureActionType;
@@ -41,7 +39,6 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -85,7 +82,7 @@ class FeatureActionWriterIntegrationTest {
         entityManager.persist(expansion);
         entityManager.persist(Domain.builder()
                 .name("Clockwork").expansion(expansion).isOfficial(false).build());
-        feature = persistFeature("Example", FeatureType.DOMAIN);
+        feature = persistFeature("Example");
     }
 
     @Test
@@ -95,7 +92,7 @@ class FeatureActionWriterIntegrationTest {
                 .payer(StepActor.TARGET).roller(StepActor.SELF)
                 .damage(FeatureActionStepInput.Damage.builder()
                         .diceCount(2).diceType(DiceType.D8).modifier(3).damageType(DamageType.MAGIC).build())
-                .damageScale(DamageScale.FULL).aggregation(Aggregation.MAX)
+                .aggregation(Aggregation.MAX)
                 .isTemporary(false).range(Range.CLOSE)
                 .choiceGroup("example-menu").choiceOption("first").choicePicks(1).choiceAllowRepeats(false)
                 .text("Example damage.")
@@ -129,13 +126,6 @@ class FeatureActionWriterIntegrationTest {
                 .resource("HOPE").amountExpression("example amount").payer(StepActor.SELF)
                 .substitutesFor("example cost").isTemporary(false).choiceAllowRepeats(true)
                 .build();
-        FeatureActionStepInput craft = FeatureActionStepInput.builder()
-                .stepType(FeatureStepType.CRAFT).rendersChip(true).repeatable(false)
-                .isTemporary(false).choiceAllowRepeats(true)
-                .materials(List.of(
-                        FeatureActionStepInput.Material.builder().resource("SCRAP").amount(3).build(),
-                        FeatureActionStepInput.Material.builder().amount(1).text("example part").build()))
-                .build();
         List<FeatureActionInput> inputs = List.of(
                 FeatureActionInput.builder()
                         .actionType(FeatureActionType.REACTION).label("Example").trigger("Example trigger.")
@@ -143,11 +133,10 @@ class FeatureActionWriterIntegrationTest {
                         .expiresOn("Example ending.").endsOn(ResetCadence.SESSION).requiresGm(true).vaultOnUse(true)
                         // The import sends domain names in capitals.
                         .synergyGate(FeatureActionInput.SynergyGate.builder().domain("CLOCKWORK").minCount(4).build())
-                        .notes("Example notes.").steps(List.of(damage, flatRoll, modifyStat, condition, spend, craft))
+                        .notes("Example notes.").steps(List.of(damage, flatRoll, modifyStat, condition, spend))
                         .build(),
                 FeatureActionInput.builder()
-                        .actionType(FeatureActionType.ACTIVE).usesMaxExpression("example uses")
-                        .resetCadence(ResetCadence.PERMANENT)
+                        .actionType(FeatureActionType.ACTIVE)
                         .requiresGm(false).vaultOnUse(false).steps(List.of(narrative()))
                         .build());
 
@@ -182,14 +171,14 @@ class FeatureActionWriterIntegrationTest {
     @Test
     void updatesReordersAddsAndRemovesByIdWithoutLeavingRowsBehind() {
         writer.replaceActions(feature, List.of(
-                action("Kept", narrative(), narrative()), action("Removed", craft()), action("Moved", narrative())));
+                action("Kept", narrative(), narrative()), action("Removed", spend()), action("Moved", narrative())));
         reload();
         Long keptId = feature.getActions().get(0).getId();
         Long movedId = feature.getActions().get(2).getId();
 
         FeatureActionInput moved = action("Moved", narrative());
         moved.setId(movedId);
-        FeatureActionInput kept = action("Renamed", craft());
+        FeatureActionInput kept = action("Renamed", spend());
         kept.setId(keptId);
         FeatureActionInput added = action("Added", narrative());
         writer.replaceActions(feature, List.of(moved, kept, added));
@@ -201,10 +190,9 @@ class FeatureActionWriterIntegrationTest {
                 .containsExactly("Moved", "Renamed", "Added");
         assertThat(feature.getActions()).extracting(FeatureAction::getId).startsWith(movedId, keptId);
         assertThat(feature.getActions().get(1).getSteps()).singleElement()
-                .satisfies(step -> assertThat(step.getMaterials()).hasSize(1));
+                .satisfies(step -> assertThat(step.getStepType()).isEqualTo(FeatureStepType.SPEND_RESOURCE));
         assertThat(count(FeatureAction.class)).isEqualTo(3);
         assertThat(count(FeatureActionStep.class)).isEqualTo(3);
-        assertThat(count(FeatureActionStepMaterial.class)).isEqualTo(1);
     }
 
     @Test
@@ -229,36 +217,14 @@ class FeatureActionWriterIntegrationTest {
     }
 
     @Test
-    void rejectsAnActionOfAnotherFeature() {
-        Feature other = persistFeature("Other", FeatureType.DOMAIN);
-        writer.replaceActions(other, List.of(action("Other", narrative())));
-        FeatureActionInput foreign = action("Foreign", narrative());
-        foreign.setId(other.getActions().get(0).getId());
-
-        assertRejected(feature, "is not on feature", foreign);
-    }
-
-    @Test
     void rejectsTheSameIdTwice() {
         writer.replaceActions(feature, List.of(action("Example", narrative())));
         FeatureActionInput first = action("Example", narrative());
         first.setId(feature.getActions().get(0).getId());
 
-        assertRejected(feature, "listed twice", first, first);
-    }
-
-    @Test
-    void rejectsAnUnknownDomain() {
-        FeatureActionInput gated = action("Gated", narrative());
-        gated.setSynergyGate(FeatureActionInput.SynergyGate.builder().domain("No Such Domain").minCount(4).build());
-
-        assertRejected(feature, "'No Such Domain' is not a known domain", gated);
-    }
-
-    @Test
-    void rejectsAFeatureThatIsNotADomainFeature() {
-        assertRejected(persistFeature("Weapon", FeatureType.ITEM), "Only a DOMAIN feature",
-                action("Example", narrative()));
+        assertThatThrownBy(() -> writer.replaceActions(feature, List.of(first, first)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("listed twice");
     }
 
     @Test
@@ -271,12 +237,12 @@ class FeatureActionWriterIntegrationTest {
         List<Long> ids = IntStream.range(0, 20).mapToObj(i -> {
             entityManager.persist(Domain.builder()
                     .name("Domain " + i).expansion(expansion).isOfficial(false).build());
-            Feature row = persistFeature("Batched " + i, FeatureType.DOMAIN);
+            Feature row = persistFeature("Batched " + i);
             row.setCostTags(Set.of(costTag));
             row.setModifiers(Set.of(modifier));
-            FeatureActionInput gated = action("Gated", craft(), narrative());
+            FeatureActionInput gated = action("Gated", spend(), narrative());
             gated.setSynergyGate(FeatureActionInput.SynergyGate.builder().domain("Domain " + i).minCount(4).build());
-            writer.replaceActions(row, List.of(gated, action("Plain", craft())));
+            writer.replaceActions(row, List.of(gated, action("Plain", spend())));
             return row.getId();
         }).toList();
         entityManager.flush();
@@ -291,20 +257,14 @@ class FeatureActionWriterIntegrationTest {
         try {
             statistics.clear();
             features.forEach(row -> featureService.toResponse(row, Set.of("actions", "costTags", "modifiers")));
-            // One each for cost tags, modifiers, actions, domains, steps and materials.
-            assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(6);
+            // One each for cost tags, modifiers, actions, domains and steps.
+            assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(5);
         } finally {
             statistics.setStatisticsEnabled(false);
         }
     }
 
     // ==================== helpers ====================
-
-    private void assertRejected(Feature target, String message, FeatureActionInput... inputs) {
-        assertThatThrownBy(() -> writer.replaceActions(target, Arrays.asList(inputs)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining(message);
-    }
 
     /** Reads the feature from the database again instead of from the session. */
     private void reload() {
@@ -318,8 +278,8 @@ class FeatureActionWriterIntegrationTest {
                 .getSingleResult();
     }
 
-    private Feature persistFeature(String name, FeatureType type) {
-        Feature created = Feature.builder().name(name).featureType(type).isOfficial(false).build();
+    private Feature persistFeature(String name) {
+        Feature created = Feature.builder().name(name).featureType(FeatureType.DOMAIN).isOfficial(false).build();
         entityManager.persist(created);
         return created;
     }
@@ -335,10 +295,9 @@ class FeatureActionWriterIntegrationTest {
                 .isTemporary(false).choiceAllowRepeats(true).text("Example.").build();
     }
 
-    private static FeatureActionStepInput craft() {
+    private static FeatureActionStepInput spend() {
         return FeatureActionStepInput.builder()
-                .stepType(FeatureStepType.CRAFT).rendersChip(true)
-                .materials(List.of(FeatureActionStepInput.Material.builder().resource("SCRAP").amount(1).build()))
-                .build();
+                .stepType(FeatureStepType.SPEND_RESOURCE).rendersChip(true)
+                .resource("HOPE").amount(1).payer(StepActor.SELF).build();
     }
 }

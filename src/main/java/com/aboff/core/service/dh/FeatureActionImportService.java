@@ -261,17 +261,17 @@ public class FeatureActionImportService {
      */
     private record Shape(
             FeatureActionType actionType, String label, ResetCadence resetCadence,
-            Integer usesMax, String usesMaxExpression, List<FeatureStepType> stepTypes) {
+            Integer usesMax, List<FeatureStepType> stepTypes) {
 
         static Shape of(FeatureAction action) {
             return new Shape(action.getActionType(), action.getLabel(), action.getResetCadence(),
-                    action.getUsesMax(), action.getUsesMaxExpression(),
+                    action.getUsesMax(),
                     action.getSteps().stream().map(FeatureActionStep::getStepType).toList());
         }
 
         static Shape of(FeatureActionInput input) {
             return new Shape(input.getActionType(), input.getLabel(), input.getResetCadence(),
-                    input.getUsesMax(), input.getUsesMaxExpression(),
+                    input.getUsesMax(),
                     input.getSteps().stream().map(FeatureActionStepInput::getStepType).toList());
         }
     }

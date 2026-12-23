@@ -261,11 +261,11 @@ class FeatureActionControllerIntegrationTest {
                   {"stepType": "MODIFY_STAT", "rendersChip": false, "payer": "SELF",
                    "modifier": {"target": "EVASION", "operation": "ADD"}}]}
                 """;
-        String brokenLimit = GUARD.replace("\"TOGGLE\"",
-                "\"TOGGLE\", \"usesMax\": 1, \"usesMaxExpression\": \"example\"");
+        String limitWithoutCadence = GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"usesMax\": 1");
         String cadenceWithoutLimit = GUARD.replace("\"TOGGLE\"", "\"TOGGLE\", \"resetCadence\": \"SCENE\"");
 
-        ResultActions result = putActions(Role.ADMIN, featureId, body(broken, brokenLimit, cadenceWithoutLimit, "null"))
+        ResultActions result = putActions(Role.ADMIN, featureId,
+                body(broken, limitWithoutCadence, cadenceWithoutLimit, "null"))
                 .andExpect(status().isBadRequest());
 
         for (String name : List.of(
@@ -274,12 +274,10 @@ class FeatureActionControllerIntegrationTest {
                 "actions[0].steps[0].rangeAllowed",
                 "actions[0].steps[1].damage.diceCountExclusive", "actions[0].steps[1].damage.modifierExclusive",
                 "actions[0].steps[2].modifier.valueExclusive",
-                "actions[1].usesMaxExclusive", "actions[1].resetCadenceCapped",
-                "actions[2].resetCadenceCapped",
-                "actions[3]")) {
+                "actions[1].resetCadenceCapped", "actions[2].resetCadenceCapped", "actions[3]")) {
             result.andExpect(jsonPath("$.fieldErrors['" + name + "']").isString());
         }
-        result.andExpect(jsonPath("$.fieldErrors", aMapWithSize(12)));
+        result.andExpect(jsonPath("$.fieldErrors", aMapWithSize(11)));
     }
 
     // ==================== helpers ====================

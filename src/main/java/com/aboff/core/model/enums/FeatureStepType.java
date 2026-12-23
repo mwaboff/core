@@ -39,9 +39,6 @@ public enum FeatureStepType {
     /** A build-time configuration pick, distinct from an in-play toggle. */
     PLAYER_CHOICE,
 
-    /** A multi-resource material bill. Uses the repeating materials collection. */
-    CRAFT,
-
     /** An effect that would otherwise happen does not. */
     NEGATE_EFFECT,
 

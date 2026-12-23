@@ -63,7 +63,6 @@ class EnumCheckConstraintTest {
                 constraint("chk_feature_action_steps_roll_type", RollType.values()),
                 constraint("chk_feature_action_steps_trait", Trait.values()),
                 constraint("chk_feature_action_steps_damage_type", DamageType.values()),
-                constraint("chk_feature_action_steps_damage_scale", DamageScale.values()),
                 constraint("chk_feature_action_steps_aggregation", Aggregation.values()),
                 constraint("chk_feature_action_steps_modifier_target", ModifierTarget.values()),
                 constraint("chk_feature_action_steps_modifier_operation", ModifierOperation.values()),

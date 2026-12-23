@@ -64,8 +64,7 @@ An action keeps its `id` when it is edited. Step IDs change whenever the action 
 | actionType | enum | `ACTIVE`, `PASSIVE`, `TOGGLE`, `REACTION`, `ONE_TIME_CHOICE` |
 | label | string | Button text, when the first step's own is not enough (max 100) |
 | resetCadence | enum | When uses come back: `ANY_REST`, `LONG_REST`, `SHORT_REST`, `SESSION`, `SCENE`, `GM_TURN`, `PERMANENT` |
-| usesMax | int | Uses per cadence. With neither this nor `usesMaxExpression`, use is unlimited |
-| usesMaxExpression | string | A use limit that is not a fixed number |
+| usesMax | int | Uses per cadence. Without it, use is unlimited |
 | consumesUseOn | enum | `SUCCESS` or `FAILURE` if only that outcome spends a use |
 | endsOn | enum | `ANY_REST`, `LONG_REST` or `SESSION`: the rest or new session that switches the effect off and clears the tokens the action placed. Absent if none of them does |
 | requiresGm | boolean | The GM resolves the action at the table |
@@ -90,7 +89,6 @@ An action keeps its `id` when it is edited. Step IDs change whenever the action 
 | trait | enum | The trait rolled |
 | difficulty | int | The roll's printed difficulty |
 | damage | object | `diceCount` or `diceCountExpression`, `diceType`, `modifier` or `modifierExpression`, `damageType`. With no dice count of either kind, the count is the character's Proficiency |
-| damageScale | enum | `FULL` or `HALF` |
 | aggregation | enum | `SUM` or `MAX`; how the dice combine |
 | conditionApplied | string | The condition applied (max 50) |
 | isTemporary | boolean | The condition or change is temporary |
@@ -102,7 +100,6 @@ An action keeps its `id` when it is edited. Step IDs change whenever the action 
 | choicePicks | int | How many options to pick |
 | choicePicksExpression | string | A pick count the player works out and enters |
 | choiceAllowRepeats | boolean | An option can be picked more than once |
-| materials | object[] | `resource`, `amount` and `text` of each material of a `CRAFT` step |
 
 `modifier.valueSource` names a number the client reads from the sheet:
 
@@ -221,11 +218,11 @@ Replaces a feature's whole list of actions. The `GET` response can be edited and
 
   Each name is the path of a field in the request. A rule about more than one field, or about which
   values a field allows, adds `Exclusive`, `Capped` or `Allowed` to the field it belongs beside:
-  `usesMaxExclusive`, `resetCadenceCapped`, `consumesUseOnCapped`, `endsOnAllowed`,
-  `amountExclusive`, `choicePicksExclusive`, `rangeAllowed`, `damage.diceCountExclusive`,
-  `damage.modifierExclusive` and `modifier.valueExclusive`. Broken JSON is reported under the field
-  where it breaks, or `body`. That, a value of the wrong type and an unknown domain are each
-  reported alone, so fixing one can reveal other errors.
+  `resetCadenceCapped`, `consumesUseOnCapped`, `endsOnAllowed`, `amountExclusive`,
+  `choicePicksExclusive`, `rangeAllowed`, `damage.diceCountExclusive`, `damage.modifierExclusive`
+  and `modifier.valueExclusive`. Broken JSON is reported under the field where it breaks, or `body`.
+  That, a value of the wrong type and an unknown domain are each reported alone, so fixing one can
+  reveal other errors.
 - `400 Bad Request` with `message` -- an `id` is not on this feature or is listed twice, or the
   feature's type is not `DOMAIN`
 - `401 Unauthorized` -- Missing or invalid JWT token
@@ -329,23 +326,22 @@ Every step needs `stepType` and `rendersChip`. Beyond those:
 | `DAMAGE` | `payer`, `roller`, `damage` |
 | `APPLY_CONDITION` | `payer`, `conditionApplied` |
 | `MODIFY_STAT` | `payer`, `modifier` |
-| `CRAFT` | `materials` |
 | `NARRATIVE`, `SUMMON`, `GRANT_SPOTLIGHT`, `PLAYER_CHOICE`, `NEGATE_EFFECT`, `RECLASSIFY_OUTCOME` | `text` |
 
 Also:
 
 - Every action needs at least one step.
-- Each of these pairs allows only one of the two: `usesMax` and `usesMaxExpression`, `amount` and
-  `amountExpression`, `damage.diceCount` and `damage.diceCountExpression`, `damage.modifier` and
+- Each of these pairs allows only one of the two: `amount` and `amountExpression`,
+  `damage.diceCount` and `damage.diceCountExpression`, `damage.modifier` and
   `damage.modifierExpression`, `choicePicks` and `choicePicksExpression`.
 - `modifier` needs exactly one of `value` and `valueSource`.
-- `resetCadence` and a use limit (`usesMax` or `usesMaxExpression`) go together: send both or
-  neither. A use that never comes back is `PERMANENT`.
-- `consumesUseOn` needs a use limit.
+- `usesMax` and `resetCadence` go together: send both or neither. A use that never comes back is
+  `PERMANENT`.
+- `consumesUseOn` needs `usesMax`.
 - Blank text counts as missing, and lists cannot contain null.
 - `endsOn` accepts only the three values above, not every `resetCadence`.
-- `usesMax`, `amount`, `damage.diceCount`, `choicePicks`, `synergyGate.minCount` and a material's
-  `amount` must be at least 1.
+- `usesMax`, `amount`, `damage.diceCount`, `choicePicks` and `synergyGate.minCount` must be at
+  least 1.
 
 **Error Responses:**
 - `400 Bad Request` -- Missing `dryRun`, unreadable JSON or an invalid body. Nothing is written for

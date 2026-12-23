@@ -92,23 +92,14 @@ public class FeatureAction extends BaseEntity {
     private ResetCadence resetCadence;
 
     /**
-     * How many uses per cadence period. Null means unlimited. Mutually exclusive with
-     * {@link #usesMaxExpression}.
+     * How many uses per cadence period. Null means unlimited.
      */
     @Column(name = "uses_max")
     private Integer usesMax;
 
     /**
-     * A use cap that is not a static integer. Set instead of {@link #usesMax}, never alongside
-     * it. Free text; nothing evaluates it.
-     */
-    @Column(name = "uses_max_expression", columnDefinition = "TEXT")
-    private String usesMaxExpression;
-
-    /**
-     * What ends the ongoing effect this action turns on, distinct from {@link #resetCadence},
-     * which refreshes a use counter rather than ending an effect. Free text; nothing evaluates
-     * it. For admins only.
+     * What ends the ongoing effect this action turns on, in words. For admins only: the part
+     * the app acts on is {@link #endsOn}.
      */
     @Column(name = "expires_on", columnDefinition = "TEXT")
     private String expiresOn;
@@ -123,7 +114,7 @@ public class FeatureAction extends BaseEntity {
     private ResetCadence endsOn;
 
     /**
-     * Which roll outcome burns a use of {@link #usesMax}/{@link #usesMaxExpression}. Null means
+     * Which roll outcome burns a use of {@link #usesMax}. Null means
      * the use is always consumed. Bookkeeping only -- never disables or hides the chip.
      */
     @Enumerated(EnumType.STRING)
