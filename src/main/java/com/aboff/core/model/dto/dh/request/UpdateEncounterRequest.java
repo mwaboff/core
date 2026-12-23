@@ -50,6 +50,17 @@ public class UpdateEncounterRequest {
     private Long environmentId;
 
     /**
+     * Removes the campaign. Wins over {@link #campaignId}. A null ID leaves the campaign
+     * unchanged, so clearing it needs its own flag.
+     */
+    private Boolean clearCampaign;
+
+    /**
+     * Removes the environment. Wins over {@link #environmentId}.
+     */
+    private Boolean clearEnvironment;
+
+    /**
      * Whether this encounter is publicly visible to other users.
      */
     private Boolean isPublic;

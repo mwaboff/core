@@ -82,6 +82,9 @@ class EncounterServiceTest {
     private CampaignRepository campaignRepository;
 
     @Mock
+    private CampaignService campaignService;
+
+    @Mock
     private EnvironmentRepository environmentRepository;
 
     @Mock

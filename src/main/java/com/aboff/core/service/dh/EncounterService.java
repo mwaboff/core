@@ -63,6 +63,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>Official encounters: Only OWNER role can modify</li>
  *   <li>Non-official encounters: Creator OR MODERATOR+ can modify</li>
+ *   <li>Attaching a campaign: only its game masters, see {@link CampaignService#hasGameMasterAccess}</li>
  * </ul>
  */
 @Service
@@ -74,6 +75,7 @@ public class EncounterService {
     private final EncounterAdversaryRepository encounterAdversaryRepository;
     private final AdversaryRepository adversaryRepository;
     private final CampaignRepository campaignRepository;
+    private final CampaignService campaignService;
     private final EnvironmentRepository environmentRepository;
     private final EncounterRunRepository encounterRunRepository;
     private final RoleHierarchyService roleHierarchyService;
@@ -171,6 +173,7 @@ public class EncounterService {
      * @param auth Authentication context
      * @return EncounterResponse containing the created encounter
      * @throws EntityNotFoundException if referenced entities are not found
+     * @throws InsufficientPermissionsException if the user is not a game master of the campaign
      */
     @Transactional
     public EncounterResponse createEncounter(CreateEncounterRequest request, Authentication auth) {
@@ -197,10 +200,7 @@ public class EncounterService {
 
         // Set optional campaign
         if (request.getCampaignId() != null) {
-            Campaign campaign = campaignRepository.findActiveById(request.getCampaignId())
-                    .orElseThrow(() -> new EntityNotFoundException(
-                            "Campaign not found with id: " + request.getCampaignId()));
-            encounter.setCampaign(campaign);
+            encounter.setCampaign(findCampaignToAttach(request.getCampaignId(), auth));
         }
 
         // Set optional environment
@@ -295,16 +295,15 @@ public class EncounterService {
             encounter.setAdjustmentHarder(request.getAdjustmentHarder());
         }
 
-        // Update campaign if provided
-        if (request.getCampaignId() != null) {
-            Campaign campaign = campaignRepository.findActiveById(request.getCampaignId())
-                    .orElseThrow(() -> new EntityNotFoundException(
-                            "Campaign not found with id: " + request.getCampaignId()));
-            encounter.setCampaign(campaign);
+        // Clear flags win over IDs: a null ID only means "leave unchanged"
+        if (Boolean.TRUE.equals(request.getClearCampaign())) {
+            encounter.setCampaign(null);
+        } else if (request.getCampaignId() != null) {
+            encounter.setCampaign(findCampaignToAttach(request.getCampaignId(), auth));
         }
-
-        // Update environment if provided
-        if (request.getEnvironmentId() != null) {
+        if (Boolean.TRUE.equals(request.getClearEnvironment())) {
+            encounter.setEnvironment(null);
+        } else if (request.getEnvironmentId() != null) {
             encounter.setEnvironment(findActiveEnvironment(request.getEnvironmentId()));
         }
 
@@ -836,6 +835,19 @@ public class EncounterService {
                     .collect(Collectors.toList());
         }
         return List.of();
+    }
+
+    /**
+     * Looks up an active campaign that the user may put an encounter in.
+     *
+     * @throws EntityNotFoundException if no active campaign exists with that ID
+     * @throws InsufficientPermissionsException if the user is not a game master of it
+     */
+    private Campaign findCampaignToAttach(Long campaignId, Authentication auth) {
+        Campaign campaign = campaignRepository.findActiveById(campaignId)
+                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        campaignService.validateGameMasterAccess(campaign, auth, "add encounters to");
+        return campaign;
     }
 
     /**

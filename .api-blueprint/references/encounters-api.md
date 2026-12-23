@@ -262,7 +262,7 @@ Creates a new encounter. The authenticated user becomes the creator.
 | name                     | String                  | Yes      | -       | Not blank, max 200 characters                    |
 | description              | String                  | No       | -       | -                                                 |
 | tier                     | Integer                 | No       | -       | 1-4 (null if multi-tier)                         |
-| campaignId               | Long                    | No       | -       | Must reference existing campaign                 |
+| campaignId               | Long                    | No       | -       | Must reference existing campaign. The caller must be a GM of it (or MODERATOR+) |
 | environmentId            | Long                    | No       | -       | Must reference existing environment              |
 | isPublic                 | Boolean                 | No       | false   | -                                                 |
 | srd                      | Boolean                 | No       | -       | SRD-licensed content flag; silently coerced to false for non-ADMIN callers. Currently inert -- see [Content Gating](#content-gating) |
@@ -317,6 +317,7 @@ Creates a new encounter. The authenticated user becomes the creator.
 **Error Responses:**
 - `400 Bad Request` -- Missing name, invalid tier, or partySize outside 1-12
 - `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller is not a GM of the campaign
 - `404 Not Found` -- Referenced campaign, environment, or adversary does not exist
 
 ---
@@ -398,8 +399,10 @@ Updates an existing encounter. Supports partial updates.
 | name                     | String                  | Max 200 characters                                |
 | description              | String                  | -                                                  |
 | tier                     | Integer                 | 1-4                                                |
-| campaignId               | Long                    | Valid campaign ID or null                          |
-| environmentId            | Long                    | Valid environment ID or null                        |
+| campaignId               | Long                    | Valid campaign ID or null. The caller must be a GM of it (or MODERATOR+). Null or omitted leaves it unchanged |
+| environmentId            | Long                    | Valid environment ID or null. Null or omitted leaves it unchanged |
+| clearCampaign            | Boolean                 | `true` removes the campaign; wins over `campaignId` |
+| clearEnvironment         | Boolean                 | `true` removes the environment; wins over `environmentId` |
 | isPublic                 | Boolean                 | -                                                  |
 | partySize                | Integer                 | 1-12                                               |
 | adjustmentEasier         | Boolean                 | -1 Battle Point when true                          |
@@ -415,7 +418,7 @@ Updates an existing encounter. Supports partial updates.
 
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
-- `403 Forbidden` -- Insufficient permissions
+- `403 Forbidden` -- Insufficient permissions, or not a GM of the campaign being set
 - `404 Not Found` -- Encounter with given ID does not exist
 
 ---
