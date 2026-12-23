@@ -216,6 +216,22 @@ class CharacterSheetConditionControllerIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void updateCharacterSheetCondition_OfDeletedSheet_Returns404() throws Exception {
+        CharacterSheetCondition instance = createCharacterSheetCondition(testSheet, ignited, 1);
+        testSheet.softDelete();
+        characterSheetRepository.save(testSheet);
+        UpdateCharacterSheetConditionRequest request = UpdateCharacterSheetConditionRequest.builder()
+                .magnitude(5)
+                .build();
+
+        mockMvc.perform(put("/api/dh/character-sheet-conditions/" + instance.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", player1Token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
     // ==================== DELETE TESTS ====================
 
     @Test

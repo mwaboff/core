@@ -196,7 +196,7 @@ Updates an existing companion's base stats. Supports partial updates -- only non
 - `400 Bad Request` -- Out-of-bounds values, resulting `stressMarked` exceeds the derived stress max, or `damageType: "PHYSICAL_AND_MAGIC"`
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller is not the sheet owner and does not have MODERATOR+ role
-- `404 Not Found` -- Companion does not exist or is soft-deleted
+- `404 Not Found` -- Companion does not exist or is soft-deleted, or its character sheet is deleted
 
 ---
 
@@ -211,7 +211,7 @@ Soft-deletes a companion (sets `deletedAt`). The companion and its Training/Expe
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller is not the sheet owner and does not have MODERATOR+ role
-- `404 Not Found` -- Companion does not exist or is already soft-deleted
+- `404 Not Found` -- Companion does not exist or is already soft-deleted, or its character sheet is deleted
 
 ---
 
@@ -253,7 +253,7 @@ Adds a single Training selection to a companion, via the manual/GM path (indepen
 - `400 Bad Request` -- Missing `option`, cap exceeded, missing/invalid `viciousAxis` or `targetExperienceId`, or axis already at cap
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller is not the sheet owner and does not have MODERATOR+ role
-- `404 Not Found` -- Companion does not exist/is soft-deleted, or `targetExperienceId` does not belong to the companion
+- `404 Not Found` -- Companion does not exist/is soft-deleted, its character sheet is deleted, or `targetExperienceId` does not belong to the companion
 
 ---
 
@@ -275,7 +275,7 @@ Removes a single Training selection from a companion via the manual/GM path.
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller is not the sheet owner and does not have MODERATOR+ role
-- `404 Not Found` -- Companion or Training selection does not exist
+- `404 Not Found` -- Companion or Training selection does not exist, or its character sheet is deleted
 
 ---
 

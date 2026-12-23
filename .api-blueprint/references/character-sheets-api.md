@@ -1237,7 +1237,7 @@ Returned by `GET /api/dh/character-sheets/{id}/notes`.
 | `companions`             | CompanionResponse[]       | No             | Only with `?expand=companions`. Active (non-soft-deleted) companions only. See `references/companions-api.md`. |
 | `notes`                  | string                    | No             | Free-text notes about the character, stored as typed: escape them when showing them. **Private field**: omitted for a viewer who is neither the owner nor MODERATOR+, in addition to being omitted whenever the stored value is null. Max 10,000 chars. |
 | `createdAt`              | datetime                  | Yes            | ISO 8601 format                            |
-| `lastModifiedAt`         | datetime                  | Yes            | ISO 8601 format                            |
+| `lastModifiedAt`         | datetime                  | Yes            | ISO 8601 format. Moves on any change to the sheet or to what belongs to it: its equipment, inventory, cards, Experiences, conditions and companions. Editing a custom item or card itself does not move it. |
 | `deletedAt`              | datetime                  | No             | Omitted if null (not soft-deleted)         |
 
 #### InventoryWeaponResponse
