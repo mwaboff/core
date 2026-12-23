@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -250,7 +251,7 @@ class EncounterServiceTest {
 
         // Assert
         assertThat(response.getSpentBattlePoints()).isEqualTo(2);
-        assertThat(response.getSuggestedBattlePoints()).isEqualTo(14);
+        assertThat(response.getSuggestedBattlePoints()).isEqualTo(15); // Minions only: +1 for no Bruisers, Hordes, Leaders or Solos
     }
 
     @Test
@@ -286,6 +287,28 @@ class EncounterServiceTest {
 
         // Assert
         assertThat(response.getSpentBattlePoints()).isEqualTo(13);
+    }
+
+    @Test
+    void getEncounterById_RestrictedAdversary_IsLeftOutOfTierRangeAndTypeCounts() {
+        // Arrange - one of the two adversaries is licensed content the caller may not see
+        setupAuthenticationWith(regularUserDetails);
+        Encounter encounter = baseEncounterBuilder().partySize(4).build();
+        EncounterAdversary visible = instanceOf(encounter, AdversaryType.STANDARD, 0);
+        EncounterAdversary restricted = instanceOf(encounter, AdversaryType.LEADER, 1);
+        restricted.getAdversary().setTier(4);
+        restricted.getAdversary().setSrd(true);
+        encounter.setEncounterAdversaries(List.of(visible, restricted));
+        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(contentAccessService.mayView(true, true)).thenReturn(false);
+
+        // Act
+        EncounterResponse response = encounterService.getEncounterById(1L, null, authentication);
+
+        // Assert
+        assertThat(response.getAdversaryTypeCounts()).containsExactly(entry(AdversaryType.STANDARD, 1));
+        assertThat(response.getHighestTier()).isEqualTo(1);
+        assertThat(response.getSpentBattlePoints()).isEqualTo(5);
     }
 
     // ==================== RETIER (tierOverride) ====================
@@ -442,18 +465,16 @@ class EncounterServiceTest {
                 .name("Boss Fight")
                 .partySize(4)
                 .adjustmentHarder(true)
-                .adjustmentTwoPlusSolos(true)
                 .build();
         when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // Act
         EncounterResponse response = encounterService.createEncounter(request, authentication);
 
-        // Assert - +2 harder, -2 two-plus-solos nets back to the base budget of 14
+        // Assert - +2 harder on top of the base budget of 14
         assertThat(response.getPartySize()).isEqualTo(4);
         assertThat(response.getAdjustmentHarder()).isTrue();
-        assertThat(response.getAdjustmentTwoPlusSolos()).isTrue();
-        assertThat(response.getSuggestedBattlePoints()).isEqualTo(14);
+        assertThat(response.getSuggestedBattlePoints()).isEqualTo(16);
     }
 
     @Test

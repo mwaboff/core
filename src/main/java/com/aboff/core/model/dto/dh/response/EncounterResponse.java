@@ -1,6 +1,7 @@
 package com.aboff.core.model.dto.dh.response;
 
 import com.aboff.core.model.dto.response.UserResponse;
+import com.aboff.core.model.enums.AdversaryType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -9,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Response DTO for Encounter entities.
@@ -173,6 +175,24 @@ public class EncounterResponse implements Restrictable {
      * server-side.
      */
     private Integer spentBattlePoints;
+
+    /**
+     * Lowest tier among the adversaries the caller may see, counting a changed tier.
+     * Null when there are none.
+     */
+    private Integer lowestTier;
+
+    /**
+     * Highest tier among the adversaries the caller may see, counting a changed tier.
+     * Null when there are none.
+     */
+    private Integer highestTier;
+
+    /**
+     * Number of adversary instances of each type, leaving out those the caller may not see.
+     * Empty when there are none.
+     */
+    private Map<AdversaryType, Integer> adversaryTypeCounts;
 
     /**
      * Timestamp when the encounter was created.

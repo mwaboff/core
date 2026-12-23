@@ -86,11 +86,6 @@ public class UpdateEncounterRequest {
     private Boolean adjustmentEasier;
 
     /**
-     * Battle Point adjustment: -2, using 2 or more Solo adversaries.
-     */
-    private Boolean adjustmentTwoPlusSolos;
-
-    /**
      * Battle Point adjustment: -2, adding +1d4 (or a static +2) to all adversaries' damage rolls.
      */
     private Boolean adjustmentBonusDamage;
@@ -99,11 +94,6 @@ public class UpdateEncounterRequest {
      * Battle Point adjustment: +1, choosing an adversary from a lower tier.
      */
     private Boolean adjustmentLowerTier;
-
-    /**
-     * Battle Point adjustment: +1, including no Bruisers, Hordes, Leaders, or Solos.
-     */
-    private Boolean adjustmentNoElites;
 
     /**
      * Battle Point adjustment: +2, the fight should be more dangerous or last longer.
