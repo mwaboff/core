@@ -9,6 +9,7 @@ import com.aboff.core.model.entity.dh.CharacterSheetDomainCard;
 import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.DomainCard;
 import com.aboff.core.model.entity.dh.Expansion;
+import com.aboff.core.model.entity.dh.Experience;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
@@ -45,6 +46,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -90,6 +92,10 @@ class CharacterSheetCardStateIntegrationTest {
     private long cardId;
     private long toggleId;
     private long unlimitedId;
+
+    /** Set by {@link #vaultCardWithChoice}. */
+    private long choiceCardId;
+    private long choiceId;
 
     @BeforeEach
     void setUp() {
@@ -286,6 +292,82 @@ class CharacterSheetCardStateIntegrationTest {
         expectSaved(1, false, 3);
     }
 
+    // ==================== one-time choices ====================
+
+    @Test
+    void aChoiceIsSavedCorrectedAndClearedOnAVaultedCard() throws Exception {
+        vaultCardWithChoice(2, false, "first", "second", "third");
+        long sailor = persistExperience(sheet, "Sailor");
+        long baker = persistExperience(sheet, "Baker");
+        read().andExpect(jsonPath("$.featureActionStates").isEmpty());
+
+        saveChoice("\"chosenOptions\": [\"third\", \"first\"], \"experienceIds\": [%d, %d]".formatted(baker, sailor))
+                .andExpect(status().isOk());
+        expectChoice(List.of("third", "first"), List.of(baker, sailor));
+
+        saveChoice("\"chosenOptions\": [\"first\", \"second\"]").andExpect(status().isOk());
+        saveChoice("\"used\": 1").andExpect(status().isOk());
+        expectChoice(List.of("first", "second"), List.of(baker, sailor));
+
+        saveChoice("\"chosenOptions\": [], \"experienceIds\": []").andExpect(status().isOk());
+        expectChoice(List.of(), List.of());
+    }
+
+    @Test
+    void anOptionCanBePickedTwiceOnlyIfItsStepsAllowIt() throws Exception {
+        String twice = "\"chosenOptions\": [\"first\", \"first\"]";
+
+        vaultCardWithChoice(2, false, "first", "second");
+        saveChoice(twice).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("more than once")));
+
+        vaultCardWithChoice(2, true, "first", "second");
+        saveChoice(twice).andExpect(status().isOk());
+    }
+
+    @Test
+    void rejectsAChoiceTheActionDoesNotOffer() throws Exception {
+        vaultCardWithChoice(2, false, "first", "second", "third");
+
+        saveChoice("\"chosenOptions\": [\"first\", \"fourth\"]").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("has no option 'fourth'")));
+        for (String wrongCount : List.of("\"first\"", "\"first\", \"second\", \"third\"")) {
+            saveChoice("\"chosenOptions\": [%s]".formatted(wrongCount)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message", containsString("needs 2 option(s)")));
+        }
+        expectRejected("\"actionId\": %d, \"chosenOptions\": []".formatted(toggleId), "is not a one-time choice");
+        expectRejected("\"actionId\": %d, \"experienceIds\": []".formatted(toggleId), "is not a one-time choice");
+        saveChoice("\"chosenOptions\": [null], \"experienceIds\": [null]").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['featureActionStates[0].chosenOptions[0]']").exists())
+                .andExpect(jsonPath("$.fieldErrors['featureActionStates[0].experienceIds[0]']").exists());
+        read().andExpect(jsonPath("$.featureActionStates").isEmpty());
+    }
+
+    @Test
+    void aChoiceTakesOnlyDifferentExperiencesOnTheSheet() throws Exception {
+        vaultCardWithChoice(1, true, "first");
+        long own = persistExperience(sheet, "Sailor");
+        long ofAnotherSheet = persistExperience(persistSheet(), "Elsewhere");
+
+        saveChoice("\"experienceIds\": [%d, %d]".formatted(own, ofAnotherSheet)).andExpect(status().isNotFound());
+        saveChoice("\"experienceIds\": [%d, %d]".formatted(own, own)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['featureActionStates[0].experienceIds']").exists());
+    }
+
+    @Test
+    void aDeletedExperienceDropsOutOfTheChoice() throws Exception {
+        vaultCardWithChoice(1, true, "first");
+        long sailor = persistExperience(sheet, "Sailor");
+        long baker = persistExperience(sheet, "Baker");
+        saveChoice("\"chosenOptions\": [\"first\"], \"experienceIds\": [%d, %d]".formatted(sailor, baker))
+                .andExpect(status().isOk());
+        detachAll();
+
+        entityManager.remove(entityManager.find(Experience.class, sailor));
+
+        expectChoice(List.of("first"), List.of(baker));
+    }
+
     // ==================== changing the card's actions ====================
 
     @Test
@@ -414,6 +496,44 @@ class CharacterSheetCardStateIntegrationTest {
         save("{\"featureActionStates\": [{\"cardId\": %d, %s}]}".formatted(cardId, entry))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString(message)));
+    }
+
+    /** Puts a card in the vault whose only action is a one-time choice, and makes it the current one. */
+    private void vaultCardWithChoice(int picks, boolean allowRepeats, String... options) {
+        Feature feature = feature("Choice");
+        FeatureAction choice = FeatureAction.builder().feature(feature).displayOrder(0)
+                .actionType(FeatureActionType.ONE_TIME_CHOICE).resetCadence(ResetCadence.PERMANENT).usesMax(1).build();
+        for (String option : options) {
+            choice.getSteps().add(FeatureActionStep.builder().featureAction(choice)
+                    .displayOrder(choice.getSteps().size()).stepType(FeatureStepType.NARRATIVE).rendersChip(false)
+                    .choiceGroup("menu").choiceOption(option).choicePicks(picks).choiceAllowRepeats(allowRepeats)
+                    .text("Example.").build());
+        }
+        feature.getActions().add(choice);
+        entityManager.persist(choice);
+        DomainCard choiceCard = persistCard("Choice Card " + choice.getId(), feature);
+        hold(sheet, choiceCard, false);
+        choiceId = choice.getId();
+        choiceCardId = choiceCard.getId();
+    }
+
+    private ResultActions saveChoice(String fields) throws Exception {
+        return save("{\"featureActionStates\": [{\"cardId\": %d, \"actionId\": %d, %s}]}"
+                .formatted(choiceCardId, choiceId, fields));
+    }
+
+    private void expectChoice(List<String> options, List<Long> experienceIds) throws Exception {
+        read().andExpect(jsonPath("$.featureActionStates.length()").value(1))
+                .andExpect(jsonPath("$.featureActionStates[0].chosenOptions", equalTo(options)))
+                .andExpect(jsonPath("$.featureActionStates[0].experienceIds",
+                        equalTo(experienceIds.stream().map(Long::intValue).toList())));
+    }
+
+    private long persistExperience(CharacterSheet owner, String description) {
+        Experience created = Experience.builder()
+                .characterSheet(owner).createdBy(player).description(description).modifier(2).build();
+        entityManager.persist(created);
+        return created.getId();
     }
 
     private static String loadout(Object equipped, Object vault) {

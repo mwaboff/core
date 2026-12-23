@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -523,6 +524,26 @@ class LevelUpControllerIntegrationTest {
     }
 
     @Test
+    void undoLevelUp_RemovesACardsOneTimeChoiceUntilTheCardIsTakenAgain() throws Exception {
+        equipFiveCards();
+        DomainCard gained = saveDomainCard("Gained");
+        LevelUpRequest request = basicRequest();
+        request.setNewDomainCardId(gained.getId());
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        saveOneTimeChoice(gained, "first");
+        expectChosenOptions("first");
+
+        undoLastLevelUp().andExpect(status().isOk());
+        flushAndClear();
+        expectChosenOptions();
+
+        postLevelUp(request).andExpect(status().isOk());
+        flushAndClear();
+        expectChosenOptions("first");
+    }
+
+    @Test
     void undoLevelUp_WhenThePlayerSwitchedOnACardItRemoves_SwitchesItOff() throws Exception {
         equipFiveCards();
         DomainCard gained = saveDomainCard("Gained");
@@ -731,6 +752,34 @@ class LevelUpControllerIntegrationTest {
         entityManager.flush();
         entityManager.clear();
         return cards;
+    }
+
+    /** Gives the card a one-time choice with a single option, and saves that option for the sheet. */
+    private void saveOneTimeChoice(DomainCard card, String option) throws Exception {
+        Feature feature = Feature.builder()
+                .name(card.getName()).featureType(FeatureType.DOMAIN).isOfficial(true).build();
+        FeatureAction action = FeatureAction.builder()
+                .feature(feature).displayOrder(0).actionType(FeatureActionType.ONE_TIME_CHOICE).build();
+        action.getSteps().add(FeatureActionStep.builder().featureAction(action).displayOrder(0)
+                .stepType(FeatureStepType.NARRATIVE).rendersChip(false).choiceOption(option).choicePicks(1).build());
+        feature.getActions().add(action);
+        entityManager.persist(feature);
+        domainCardRepository.findById(card.getId()).orElseThrow().setFeatures(new HashSet<>(Set.of(feature)));
+        flushAndClear();
+
+        mockMvc.perform(put("/api/dh/character-sheets/{id}", testSheet.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"featureActionStates\": [{\"cardId\": %d, \"actionId\": %d, \"chosenOptions\": [\"%s\"]}]}"
+                        .formatted(card.getId(), action.getId(), option))
+                .cookie(new Cookie("AUTH_TOKEN", player1Token))).andExpect(status().isOk());
+        flushAndClear();
+    }
+
+    private void expectChosenOptions(String... options) throws Exception {
+        mockMvc.perform(get("/api/dh/character-sheets/{id}", testSheet.getId()).param("expand", "actions")
+                        .cookie(new Cookie("AUTH_TOKEN", player1Token)))
+                .andExpect(jsonPath("$.featureActionStates[*].chosenOptions[*]", equalTo(List.of(options))));
+        flushAndClear();
     }
 
     /** Records one use of a new action on the card, and switches the action on. */

@@ -1300,7 +1300,7 @@ public class CharacterSheetService {
 
         // What the character has recorded on the cards they hold goes with the actions it is for
         if (ExpandUtil.shouldExpand(expand, "actions")) {
-            builder.featureActionStates(cardStateService.getActionStates(sheet.getId(), allDomainCardIds));
+            builder.featureActionStates(cardStateService.getActionStates(sheet, allDomainCardIds));
             builder.cardTokens(cardStateService.getCardTokens(sheet.getId(), allDomainCardIds));
         }
 

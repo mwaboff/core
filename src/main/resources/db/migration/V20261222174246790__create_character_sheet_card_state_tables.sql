@@ -12,6 +12,9 @@ CREATE TABLE character_sheet_action_states (
     feature_action_id BIGINT NOT NULL,
     used INTEGER NOT NULL DEFAULT 0,
     active BOOLEAN NOT NULL DEFAULT FALSE,
+    -- What was picked in a ONE_TIME_CHOICE action. An ID here can be of an Experience since deleted
+    chosen_options VARCHAR(100)[] NOT NULL DEFAULT '{}',
+    experience_ids BIGINT[] NOT NULL DEFAULT '{}',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_modified_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

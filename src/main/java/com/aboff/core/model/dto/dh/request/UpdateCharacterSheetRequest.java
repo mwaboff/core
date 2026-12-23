@@ -299,8 +299,8 @@ public class UpdateCharacterSheetRequest {
     // ========== Card State ==========
 
     /**
-     * Uses spent and actions switched on or off, for domain cards the character holds once this
-     * request's loadout is applied. Actions not listed are left unchanged.
+     * Uses spent, actions switched on or off and one-time choices, for domain cards the character
+     * holds once this request's loadout is applied. Actions not listed are left unchanged.
      */
     @Valid
     private List<@NotNull(message = "an entry must not be null") FeatureActionStateDto> featureActionStates;

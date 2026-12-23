@@ -16,9 +16,12 @@ import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+import java.util.List;
+
 /**
  * What a character has recorded for one {@link FeatureAction} on one of their cards: how many uses
- * are spent and whether it is switched on. No row means none spent and switched off.
+ * are spent, whether it is switched on and what was chosen. No row means none spent, switched off
+ * and nothing chosen.
  * <p>
  * The card is part of the key because two cards can share a feature. Rows outlive the card leaving
  * the sheet, so undoing a level-up brings them back.
@@ -63,4 +66,20 @@ public class CharacterSheetActionState extends BaseEntity {
     @Column(nullable = false)
     @Builder.Default
     private Boolean active = false;
+
+    /**
+     * The options picked in a {@code ONE_TIME_CHOICE} action, each a {@code choiceOption} of its
+     * steps. Empty while nothing is chosen.
+     */
+    @Column(name = "chosen_options", nullable = false, length = 100)
+    @Builder.Default
+    private List<String> chosenOptions = List.of();
+
+    /**
+     * IDs of the Experiences the chosen options apply to, in the order picked. An Experience deleted
+     * since is still listed.
+     */
+    @Column(name = "experience_ids", nullable = false)
+    @Builder.Default
+    private List<Long> experienceIds = List.of();
 }

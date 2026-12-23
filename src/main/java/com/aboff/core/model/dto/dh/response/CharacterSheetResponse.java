@@ -424,7 +424,8 @@ public class CharacterSheetResponse {
 
     /**
      * What is recorded for actions on the domain cards held, vaulted ones included (only if
-     * {@code actions} is expanded). An action with no entry has no uses spent and is off.
+     * {@code actions} is expanded). An action with no entry has no uses spent, is off and has
+     * nothing chosen.
      */
     private List<FeatureActionStateDto> featureActionStates;
 
