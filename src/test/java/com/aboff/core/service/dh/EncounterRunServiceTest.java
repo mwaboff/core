@@ -116,6 +116,8 @@ class EncounterRunServiceTest {
     private Authentication authentication;
 
     @InjectMocks
+    private EncounterRunResponseMapper responseMapper;
+
     private EncounterRunService encounterRunService;
 
     private User owner;
@@ -129,6 +131,10 @@ class EncounterRunServiceTest {
 
     @BeforeEach
     void setUp() {
+        encounterRunService = new EncounterRunService(encounterRunRepository, encounterRunAdversaryRepository,
+                encounterRepository, campaignRepository, adversaryRepository, encounterService, campaignService,
+                adversaryService, roleHierarchyService, responseMapper, auditLogger);
+
         owner = User.builder().id(1L).username("owner").role(Role.USER).build();
         outsider = User.builder().id(2L).username("outsider").role(Role.USER).build();
         moderator = User.builder().id(3L).username("moderator").role(Role.MODERATOR).build();

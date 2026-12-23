@@ -2,12 +2,9 @@ package com.aboff.core.service.dh;
 
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
-import com.aboff.core.model.dh.ImprovisedTierStatistics;
 import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
-import com.aboff.core.model.dto.dh.response.AdversaryResponse;
-import com.aboff.core.model.dto.dh.response.EncounterResponse;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
@@ -16,9 +13,6 @@ import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.EncounterRunAdversary;
-import com.aboff.core.model.entity.dh.Environment;
-import com.aboff.core.model.entity.dh.Experience;
-import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.model.enums.EncounterRunStatus;
 import com.aboff.core.repository.dh.AdversaryRepository;
@@ -29,7 +23,6 @@ import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.RoleHierarchyService;
-import com.aboff.core.util.ContentRedaction;
 import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -42,9 +35,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Service for running a fight: starting a run from a saved {@link Encounter}, tracking
@@ -79,17 +69,6 @@ import java.util.stream.Collectors;
  * restarts a run, or adds or removes its adversaries, takes turns on the encounter's row instead: see
  * {@link #loadRunForLifecycleChange}.
  * </p>
- * <p>
- * <strong>SRD gating.</strong> {@link #toAdversaryStatBlock} applies
- * {@link ContentAccessService#mayView(Boolean, Boolean)} and {@link ContentRedaction#stub} itself
- * rather than delegating to {@code AdversaryService}'s own (private) {@code toResponse} -- that
- * method reads {@code adversary.getFeatures()}/{@code getExperiences()} directly, while this
- * class deliberately batch-loads both across every instance in a run first (see
- * {@link #toAdversaryStatBlock}'s javadoc) to avoid one lazy-collection query per instance.
- * Delegating would mean either reintroducing that N+1 or threading the batched sets through a
- * shape {@code AdversaryService} does not expose, so the same gate/stub primitives every other
- * {@code toResponse} funnel uses are applied here directly instead.
- * </p>
  */
 @Service
 @RequiredArgsConstructor
@@ -105,7 +84,7 @@ public class EncounterRunService {
     private final CampaignService campaignService;
     private final AdversaryService adversaryService;
     private final RoleHierarchyService roleHierarchyService;
-    private final ContentAccessService contentAccessService;
+    private final EncounterRunResponseMapper responseMapper;
     private final AuditLogger auditLogger;
 
     /**
@@ -149,17 +128,17 @@ public class EncounterRunService {
         User caller = ((CustomUserDetails) auth.getPrincipal()).getUser();
         List<EncounterRun> activeRuns = findActiveRuns(encounterId, campaign, caller);
         if (!activeRuns.isEmpty()) {
-            return toResponse(activeRuns.getFirst(), true);
+            return responseMapper.toResponse(activeRuns.getFirst(), true);
         }
 
         if (campaign != null) {
             List<EncounterRun> standaloneRuns = findActiveRuns(encounterId, null, caller);
             if (!standaloneRuns.isEmpty()) {
-                return toResponse(moveIntoCampaign(standaloneRuns.getFirst(), campaign, auth), true);
+                return responseMapper.toResponse(moveIntoCampaign(standaloneRuns.getFirst(), campaign, auth), true);
             }
         }
 
-        return toResponse(createRun(encounter, campaign, caller, auth), true);
+        return responseMapper.toResponse(createRun(encounter, campaign, caller, auth), true);
     }
 
     /**
@@ -277,7 +256,7 @@ public class EncounterRunService {
         EncounterRun run = loadRun(runId);
         validateRunAccess(run, auth, "view");
 
-        return toResponse(run, true);
+        return responseMapper.toResponse(run, true);
     }
 
     /**
@@ -310,7 +289,7 @@ public class EncounterRunService {
             runs = encounterRunRepository.findByStartedByIdAndOptionalStatus(userDetails.getUserId(), status);
         }
 
-        return runs.stream().map(run -> toResponse(run, false)).toList();
+        return runs.stream().map(run -> responseMapper.toResponse(run, false)).toList();
     }
 
     /**
@@ -386,7 +365,7 @@ public class EncounterRunService {
                         instance.getStressMarked(), adversary.getStressMax(), instance.getTokens(),
                         instance.getIsDefeated()));
 
-        return toResponse(run, true);
+        return responseMapper.toResponse(run, true);
     }
 
     /**
@@ -426,7 +405,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 String.format("run_id: %d adversary_id: %d count: %d", runId, adversary.getId(), count));
 
-        return toResponse(run, true);
+        return responseMapper.toResponse(run, true);
     }
 
     /**
@@ -456,7 +435,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 String.format("run_id: %d instance_id: %d", runId, instanceId));
 
-        return toResponse(run, true);
+        return responseMapper.toResponse(run, true);
     }
 
     /**
@@ -489,7 +468,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 "run_id: " + runId);
 
-        return toResponse(updated, true);
+        return responseMapper.toResponse(updated, true);
     }
 
     /**
@@ -528,7 +507,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 "run_id: " + runId);
 
-        return toResponse(updated, true);
+        return responseMapper.toResponse(updated, true);
     }
 
     /**
@@ -569,7 +548,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 String.format("run_id: %d (%d adversaries)", runId, run.getEncounterRunAdversaries().size()));
 
-        return toResponse(run, true);
+        return responseMapper.toResponse(run, true);
     }
 
     /**
@@ -744,235 +723,5 @@ public class EncounterRunService {
      */
     private Long campaignIdOf(EncounterRun run) {
         return run.getCampaign() != null ? run.getCampaign().getId() : null;
-    }
-
-    /**
-     * Converts an EncounterRun entity to its response DTO.
-     *
-     * @param run The run entity
-     * @param expandAdversary Whether to include each instance's full adversary stat block
-     * @return The response DTO
-     */
-    private EncounterRunResponse toResponse(EncounterRun run, boolean expandAdversary) {
-        // Only expanding requests batch-load features/experiences -- the unexpanded list
-        // endpoint never touches these repositories at all.
-        List<Long> adversaryIds = expandAdversary ? distinctAdversaryIds(run) : List.of();
-        Map<Long, Set<Feature>> featuresByAdversaryId = loadFeaturesByAdversaryId(adversaryIds);
-        Map<Long, Set<Experience>> experiencesByAdversaryId = loadExperiencesByAdversaryId(adversaryIds);
-
-        EncounterRunResponse.EncounterRunResponseBuilder builder = EncounterRunResponse.builder()
-                .id(run.getId())
-                .encounterId(run.getEncounter().getId())
-                .encounterName(encounterNameOf(run))
-                .environmentId(environmentIdOf(run))
-                .campaignId(campaignIdOf(run))
-                .startedById(run.getStartedBy().getId())
-                .status(run.getStatus())
-                .adjustmentBonusDamage(run.getAdjustmentBonusDamage())
-                .startedAt(run.getStartedAt())
-                .endedAt(run.getEndedAt())
-                .createdAt(run.getCreatedAt())
-                .lastModifiedAt(run.getLastModifiedAt());
-
-        List<EncounterRunResponse.EncounterRunAdversaryResponse> adversaries =
-                run.getEncounterRunAdversaries().stream()
-                        .sorted(Comparator.comparing(EncounterRunAdversary::getDisplayOrder)
-                                .thenComparing(EncounterRunAdversary::getId))
-                        .map(instance -> toRunAdversaryResponse(
-                                instance, expandAdversary, featuresByAdversaryId, experiencesByAdversaryId))
-                        .toList();
-        builder.adversaries(adversaries);
-
-        return builder.build();
-    }
-
-    /**
-     * Converts an EncounterRunAdversary entity to its nested response DTO.
-     *
-     * @param instance The run adversary instance
-     * @param expandAdversary Whether to include the full adversary stat block
-     * @param featuresByAdversaryId Each referenced adversary's features, keyed by adversary ID,
-     *                              batch-loaded by the caller
-     * @param experiencesByAdversaryId Each referenced adversary's experiences, keyed by
-     *                                 adversary ID, batch-loaded by the caller
-     * @return The nested response DTO
-     */
-    private EncounterRunResponse.EncounterRunAdversaryResponse toRunAdversaryResponse(
-            EncounterRunAdversary instance, boolean expandAdversary,
-            Map<Long, Set<Feature>> featuresByAdversaryId, Map<Long, Set<Experience>> experiencesByAdversaryId) {
-
-        Adversary adversary = instance.getAdversary();
-
-        EncounterRunResponse.EncounterRunAdversaryResponse.EncounterRunAdversaryResponseBuilder builder =
-                EncounterRunResponse.EncounterRunAdversaryResponse.builder()
-                        .id(instance.getId())
-                        .adversaryId(adversary.getId())
-                        .label(instance.getLabel())
-                        .tierOverride(instance.getTierOverride())
-                        .hitPointsMarked(instance.getHitPointsMarked())
-                        .hitPointMax(adversary.getHitPointMax())
-                        .stressMarked(instance.getStressMarked())
-                        .stressMax(adversary.getStressMax())
-                        .isDefeated(instance.getIsDefeated())
-                        .note(instance.getNote())
-                        .tokens(instance.getTokens())
-                        .displayOrder(instance.getDisplayOrder());
-
-        if (expandAdversary) {
-            builder.adversary(toAdversaryStatBlock(
-                    adversary,
-                    featuresByAdversaryId.getOrDefault(adversary.getId(), Set.of()),
-                    experiencesByAdversaryId.getOrDefault(adversary.getId(), Set.of())));
-        }
-
-        ImprovisedTierStatistics.forTier(instance.getTierOverride()).ifPresent(stats ->
-                builder.retieredStatistics(EncounterResponse.RetieredStatisticsResponse.builder()
-                        .tier(stats.tier())
-                        .attackModifier(stats.attackModifier())
-                        .difficulty(stats.difficulty())
-                        .majorThreshold(stats.majorThreshold())
-                        .severeThreshold(stats.severeThreshold())
-                        .damageDiceRange(stats.damageDiceRange())
-                        .build()));
-
-        return builder.build();
-    }
-
-    /**
-     * Builds an adversary's full stat block for the run view: enough for a GM to actually run
-     * the fight, including its Features (passives/actions/reactions) and Experiences -- without
-     * them, the GM has thresholds and a weapon line but none of the abilities that make the
-     * adversary play differently from any other.
-     * <p>
-     * {@code features} and {@code experiences} are batch-loaded by the caller ({@link #toResponse})
-     * rather than read off {@code adversary} directly, since {@link Adversary#getFeatures()} and
-     * {@link Adversary#getExperiences()} are lazy {@code @ManyToMany} collections that a run with
-     * many instances would otherwise trigger once per instance.
-     * </p>
-     * <p>
-     * Gated the same way {@code AdversaryService#toResponse} gates its own adversaries -- a run
-     * is visible to any GM tagged to its campaign or any MODERATOR (see the class javadoc on
-     * authorization), neither of which implies ADMIN/OWNER or an SRD grant, so a licensing-gated
-     * adversary must still redact to a stub here rather than leaking its full stat block to
-     * whoever can merely see the run.
-     * </p>
-     *
-     * @param adversary The catalog adversary
-     * @param features The adversary's features, already loaded
-     * @param experiences The adversary's experiences, already loaded
-     * @return The adversary's stat block, or a redacted stub if the caller may not view it
-     */
-    private AdversaryResponse toAdversaryStatBlock(Adversary adversary, Set<Feature> features, Set<Experience> experiences) {
-        if (!contentAccessService.mayView(adversary.getIsOfficial(), adversary.getSrd())) {
-            return ContentRedaction.stub(AdversaryResponse::new, adversary.getId(),
-                    adversary.getExpansion() != null ? adversary.getExpansion().getName() : null);
-        }
-
-        AdversaryResponse.AdversaryResponseBuilder builder = AdversaryResponse.builder()
-                .id(adversary.getId())
-                .name(adversary.getName())
-                .tier(adversary.getTier())
-                .adversaryType(adversary.getAdversaryType())
-                .description(adversary.getDescription())
-                .motivesAndTactics(adversary.getMotivesAndTactics())
-                .difficulty(adversary.getDifficulty())
-                .majorThreshold(adversary.getMajorThreshold())
-                .severeThreshold(adversary.getSevereThreshold())
-                .hitPointMax(adversary.getHitPointMax())
-                .stressMax(adversary.getStressMax())
-                .attackModifier(adversary.getAttackModifier())
-                .weaponName(adversary.getWeaponName())
-                .attackRange(adversary.getAttackRange());
-
-        if (adversary.getDamage() != null) {
-            builder.damage(AdversaryResponse.DamageRollResponse.builder()
-                    .diceCount(adversary.getDamage().getDiceCount())
-                    .diceType(adversary.getDamage().getDiceType())
-                    .modifier(adversary.getDamage().getModifier())
-                    .damageType(adversary.getDamage().getDamageType())
-                    .notation(adversary.getDamage().toNotation())
-                    .build());
-        }
-
-        if (!experiences.isEmpty()) {
-            builder.experienceIds(experiences.stream().map(Experience::getId).collect(Collectors.toSet()));
-            builder.experiences(adversaryService.toExperienceResponses(experiences));
-        }
-
-        if (!features.isEmpty()) {
-            builder.featureIds(features.stream().map(Feature::getId).collect(Collectors.toSet()));
-            builder.features(adversaryService.toFeatureResponses(features, Set.of()));
-        }
-
-        return builder.build();
-    }
-
-    /**
-     * Collects the distinct catalog adversary IDs referenced by a run's instances.
-     * <p>
-     * A run can hold multiple instances of the same adversary (e.g. three copies of the same
-     * minion), so this dedupes before the batch-load queries in {@link #loadFeaturesByAdversaryId}
-     * and {@link #loadExperiencesByAdversaryId} -- each distinct adversary is loaded once,
-     * regardless of how many run instances reference it.
-     * </p>
-     *
-     * @param run The run whose instances to scan
-     * @return The distinct adversary IDs
-     */
-    private List<Long> distinctAdversaryIds(EncounterRun run) {
-        return run.getEncounterRunAdversaries().stream()
-                .map(instance -> instance.getAdversary().getId())
-                .distinct()
-                .toList();
-    }
-
-    /**
-     * Batch-loads the given adversaries' features, keyed by adversary ID.
-     *
-     * @param adversaryIds The adversary IDs to load; an empty list short-circuits to no query
-     * @return Each adversary's features, keyed by adversary ID
-     */
-    private Map<Long, Set<Feature>> loadFeaturesByAdversaryId(List<Long> adversaryIds) {
-        if (adversaryIds.isEmpty()) {
-            return Map.of();
-        }
-        return adversaryRepository.findAllByIdInWithFeatures(adversaryIds).stream()
-                .collect(Collectors.toMap(Adversary::getId, Adversary::getFeatures));
-    }
-
-    /**
-     * Batch-loads the given adversaries' experiences, keyed by adversary ID.
-     *
-     * @param adversaryIds The adversary IDs to load; an empty list short-circuits to no query
-     * @return Each adversary's experiences, keyed by adversary ID
-     */
-    private Map<Long, Set<Experience>> loadExperiencesByAdversaryId(List<Long> adversaryIds) {
-        if (adversaryIds.isEmpty()) {
-            return Map.of();
-        }
-        return adversaryRepository.findAllByIdInWithExperiences(adversaryIds).stream()
-                .collect(Collectors.toMap(Adversary::getId, Adversary::getExperiences));
-    }
-
-    /**
-     * Extracts a run's source encounter's name.
-     *
-     * @param run The run
-     * @return The name, or null if the encounter is licensed content the caller may not view
-     */
-    private String encounterNameOf(EncounterRun run) {
-        Encounter encounter = run.getEncounter();
-        return contentAccessService.mayView(encounter.getIsOfficial(), encounter.getSrd()) ? encounter.getName() : null;
-    }
-
-    /**
-     * Extracts a run's source encounter's environment ID.
-     *
-     * @param run The run
-     * @return The environment ID, or null if the encounter has no environment set
-     */
-    private Long environmentIdOf(EncounterRun run) {
-        Environment environment = run.getEncounter().getEnvironment();
-        return environment != null ? environment.getId() : null;
     }
 }
