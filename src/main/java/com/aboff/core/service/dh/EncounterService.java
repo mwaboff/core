@@ -363,7 +363,8 @@ public class EncounterService {
      */
     @Transactional
     public void deleteEncounter(Long id, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(id)
+        // Locked, so that no run of this encounter is started or changed while its runs are discarded.
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + id));
 
         validateModifyPermission(encounter, auth);
