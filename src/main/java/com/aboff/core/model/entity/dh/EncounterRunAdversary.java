@@ -88,8 +88,8 @@ public class EncounterRunAdversary extends BaseEntity {
     private Boolean isDefeated = false;
 
     /**
-     * Free-text GM note for this instance during the run -- conditions, positioning, and the
-     * like. Distinct from anything on the source encounter.
+     * Free-text GM note for this instance during the run -- positioning and the like. Distinct from
+     * anything on the source encounter. Conditions are {@link EncounterRunAdversaryCondition}s.
      */
     @Column(columnDefinition = "TEXT")
     private String note;

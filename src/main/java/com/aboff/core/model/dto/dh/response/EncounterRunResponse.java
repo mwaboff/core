@@ -121,6 +121,29 @@ public class EncounterRunResponse {
          */
         private Integer tokens;
 
+        /** The conditions on this instance, oldest first; empty if there are none. */
+        private List<EncounterRunConditionResponse> conditions;
+
         private Integer displayOrder;
+    }
+
+    /**
+     * Nested DTO for a condition on an adversary instance.
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class EncounterRunConditionResponse {
+
+        /** Identifies the condition on this instance, to take it off again. */
+        private Long id;
+
+        /** ID in the conditions catalogue, or null for a name the GM typed. */
+        private Long conditionId;
+
+        /** The name to show. Null if it is licensed content the caller may not view. */
+        private String name;
     }
 }

@@ -117,6 +117,7 @@ A new run is a snapshot of the encounter's current adversary instances, its envi
       "isDefeated": false,
       "note": null,
       "tokens": 0,
+      "conditions": [],
       "displayOrder": 0
     }
   ],
@@ -185,7 +186,8 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
     "startedAt": "2026-08-02T21:00:00",
     "adversaries": [
       {"id": 1, "adversaryId": 7, "label": "Archer A", "hitPointsMarked": 0, "hitPointMax": 6,
-       "stressMarked": 0, "stressMax": 3, "isDefeated": false, "tokens": 0, "displayOrder": 0}
+       "stressMarked": 0, "stressMax": 3, "isDefeated": false, "tokens": 0,
+       "conditions": [{"id": 4, "name": "Vulnerable"}], "displayOrder": 0}
     ],
     "createdAt": "2026-08-02T21:00:00",
     "lastModifiedAt": "2026-08-02T21:00:00"
@@ -193,7 +195,7 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
 ]
 ```
 
-`encounterName` and `environmentId` are cheap scalars (no per-run query) so, unlike the stat blocks, they are **not** gated behind the single-run endpoint -- they appear on the list response too. The adversaries of every listed run are loaded in the same query.
+`encounterName` and `environmentId` are cheap scalars (no per-run query) so, unlike the stat blocks, they are **not** gated behind the single-run endpoint -- they appear on the list response too. The adversaries of every listed run are loaded in the same query, and their conditions in one more.
 
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
@@ -247,6 +249,49 @@ Updates a single adversary instance's live state within a run: marked HP/Stress,
 
 ---
 
+### POST /api/dh/encounter-runs/{runId}/adversaries/{instanceId}/conditions
+
+Puts a condition on one instance: one from the conditions catalogue, or a name of the GM's own. A condition does not stack, so one that is already on the instance under the same name, in any case, is not added again and the answer is still `200`.
+
+**Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
+
+**Request Body:** exactly one of the two
+
+```json
+{"name": "Vulnerable"}
+```
+
+| Field       | Type   | Description |
+|-------------|--------|-------------|
+| conditionId | Long   | ID of a condition in the catalogue (`GET /api/dh/conditions`) |
+| name        | String | Max 100 characters; surrounding spaces are removed |
+
+**Response:** `200 OK` -- the full updated run
+
+**Error Responses:**
+- `400 Bad Request` -- Neither or both fields sent; `name` blank or too long; the run is completed; or its tagged campaign has ended
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller lacks access to the run
+- `404 Not Found` -- Run does not exist; the instance is not in it; or the condition does not exist or was deleted
+
+---
+
+### DELETE /api/dh/encounter-runs/{runId}/adversaries/{instanceId}/conditions/{runConditionId}
+
+Takes a condition off one instance. `runConditionId` is the `id` from the instance's `conditions`, not the catalogue ID. If that condition is already gone, nothing changes and the answer is still `200`.
+
+**Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
+
+**Response:** `200 OK` -- the full updated run
+
+**Error Responses:**
+- `400 Bad Request` -- The run is completed, or its tagged campaign has ended
+- `401 Unauthorized` -- Missing or invalid JWT token
+- `403 Forbidden` -- Caller lacks access to the run
+- `404 Not Found` -- Run does not exist, or the instance is not in it
+
+---
+
 ### POST /api/dh/encounter-runs/{runId}/adversaries
 
 Adds reinforcements to an active run. The new instances go at the end of the list, with nothing marked, and the instances already there keep their places. The saved encounter is not changed, so a reset takes the added instances out again.
@@ -283,7 +328,7 @@ Adds reinforcements to an active run. The new instances go at the end of the lis
 
 ### DELETE /api/dh/encounter-runs/{runId}/adversaries/{instanceId}
 
-Takes one instance out of an active run, along with its marks and note. The other instances keep their places. Removing the last one leaves a run with an empty `adversaries` list. The saved encounter is not changed, so a reset brings back an instance that came from it.
+Takes one instance out of an active run, along with its marks, note and conditions. The other instances keep their places. Removing the last one leaves a run with an empty `adversaries` list. The saved encounter is not changed, so a reset brings back an instance that came from it.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 
@@ -315,7 +360,7 @@ Marks a run complete: sets `status` to `COMPLETED` and stamps `endedAt`.
 
 ### POST /api/dh/encounter-runs/{runId}/reopen
 
-Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedAt`. Marks, notes and tokens stay as they were.
+Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedAt`. Marks, notes, tokens and conditions stay as they were.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 
@@ -406,9 +451,18 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 | isDefeated         | Boolean                     | -                                                                            |
 | note               | String                      | Free-text GM note for this instance during the run                          |
 | tokens             | Integer                     | Adversary Tokens placed on this instance's stat block (Daggerheart Core ch. 4). **Not clamped to any maximum.** Always included on both the single-run and list endpoints |
+| conditions         | List\<EncounterRunConditionResponse\> | The conditions on this instance, oldest first; empty if none. Always included on both the single-run and list endpoints |
 | displayOrder       | Integer                     | Copied from the source instance at run start. An added instance gets one more than the highest in the run |
 
-The `adversary` stat block on this DTO is the full catalog `AdversaryResponse` -- id, name, tier, type, description, motives/tactics, difficulty, thresholds, HP/Stress max, attack modifier, weapon, range, damage, **and `features`/`experiences`** (both the ID sets and the full expanded objects, unconditionally -- there is no `?expand=` parameter on this endpoint to gate them behind). Features and experiences are batch-loaded once per distinct adversary referenced by the run, not once per instance, so a run holding several copies of the same adversary costs one query per collection, not one per copy. It never includes `hitPointMarked`/`stressMarked` from the catalog `Adversary` -- those columns exist on `Adversary` but are never written to by a run; a run's live state lives entirely in `encounter_run_adversaries`.
+### EncounterRunConditionResponse (nested)
+
+| Field       | Type   | Description |
+|-------------|--------|-------------|
+| id          | Long   | Identifies the condition on this instance, to take it off again |
+| conditionId | Long   | ID in the conditions catalogue, null for a name the GM typed |
+| name        | String | The name to show. Null if it is licensed content the caller may not view |
+
+The `adversary` stat block on EncounterRunAdversaryResponse is the full catalog `AdversaryResponse` -- id, name, tier, type, description, motives/tactics, difficulty, thresholds, HP/Stress max, attack modifier, weapon, range, damage, **and `features`/`experiences`** (both the ID sets and the full expanded objects, unconditionally -- there is no `?expand=` parameter on this endpoint to gate them behind). Features and experiences are batch-loaded once per distinct adversary referenced by the run, not once per instance, so a run holding several copies of the same adversary costs one query per collection, not one per copy. It never includes `hitPointMarked`/`stressMarked` from the catalog `Adversary` -- those columns exist on `Adversary` but are never written to by a run; a run's live state lives entirely in `encounter_run_adversaries`.
 
 **Known data issue (not specific to this endpoint):** `Feature.timing` is null on every row in the database, so it is always omitted from `features[].timing`. The Action/Reaction/Passive tag instead lives as a `" - Passive"` / `" - Action"` / `" - Reaction"` suffix on `features[].name`, as printed on the card and passed through as-is -- this endpoint does not parse or correct it.
 
@@ -467,6 +521,19 @@ No `deleted_at` -- runs hard-delete.
 - `check_encounter_run_adversary_tokens` -- `tokens >= 0`
 
 No `deleted_at` -- deleting the parent run cascades.
+
+**Table:** `encounter_run_adversary_conditions`
+
+| Column                     | Type         | Nullable | Notes |
+|----------------------------|--------------|----------|-------|
+| id                         | BIGSERIAL    | No       | Primary key |
+| encounter_run_adversary_id | BIGINT       | No       | FK to encounter_run_adversaries (CASCADE) |
+| condition_id               | BIGINT       | Yes      | FK to conditions (CASCADE) |
+| name                       | VARCHAR(100) | Yes      | A name the GM typed |
+| created_at                 | TIMESTAMP    | No       | Auto-set |
+| last_modified_at           | TIMESTAMP    | No       | Auto-set |
+
+**Check Constraint:** `check_encounter_run_adversary_condition_source` -- exactly one of `condition_id` and `name` is set
 
 ---
 

@@ -3,21 +3,26 @@ package com.aboff.core.service.dh;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
+import com.aboff.core.model.dto.dh.request.AddEncounterRunConditionRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.Condition;
 import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.EncounterRunAdversary;
+import com.aboff.core.model.entity.dh.EncounterRunAdversaryCondition;
 import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.model.enums.EncounterRunStatus;
 import com.aboff.core.repository.dh.AdversaryRepository;
 import com.aboff.core.repository.dh.CampaignRepository;
+import com.aboff.core.repository.dh.ConditionRepository;
 import com.aboff.core.repository.dh.EncounterRepository;
+import com.aboff.core.repository.dh.EncounterRunAdversaryConditionRepository;
 import com.aboff.core.repository.dh.EncounterRunAdversaryRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.security.CustomUserDetails;
@@ -65,7 +70,7 @@ import java.util.List;
  * {@link #updateRunAdversary} follows the same convention as {@code CountdownService#updateCountdownValue}
  * and {@code CampaignService#updateFear}: absolute values, not deltas, so two GMs (or two open
  * tabs) resolve to last-write-wins instead of compounding a lost update. It locks the adversary's
- * row, so that saves to different fields of one adversary all stay. Everything that starts, ends or
+ * row, and so do its conditions, so that different changes to one adversary all stay. Everything that starts, ends or
  * restarts a run, or adds or removes its adversaries, takes turns on the encounter's row instead: see
  * {@link #loadRunForLifecycleChange}.
  * </p>
@@ -80,6 +85,8 @@ public class EncounterRunService {
     private final EncounterRepository encounterRepository;
     private final CampaignRepository campaignRepository;
     private final AdversaryRepository adversaryRepository;
+    private final ConditionRepository conditionRepository;
+    private final EncounterRunAdversaryConditionRepository runConditionRepository;
     private final EncounterService encounterService;
     private final CampaignService campaignService;
     private final AdversaryService adversaryService;
@@ -128,17 +135,17 @@ public class EncounterRunService {
         User caller = ((CustomUserDetails) auth.getPrincipal()).getUser();
         List<EncounterRun> activeRuns = findActiveRuns(encounterId, campaign, caller);
         if (!activeRuns.isEmpty()) {
-            return responseMapper.toResponse(activeRuns.getFirst(), true);
+            return responseMapper.toResponse(activeRuns.getFirst());
         }
 
         if (campaign != null) {
             List<EncounterRun> standaloneRuns = findActiveRuns(encounterId, null, caller);
             if (!standaloneRuns.isEmpty()) {
-                return responseMapper.toResponse(moveIntoCampaign(standaloneRuns.getFirst(), campaign, auth), true);
+                return responseMapper.toResponse(moveIntoCampaign(standaloneRuns.getFirst(), campaign, auth));
             }
         }
 
-        return responseMapper.toResponse(createRun(encounter, campaign, caller, auth), true);
+        return responseMapper.toResponse(createRun(encounter, campaign, caller, auth));
     }
 
     /**
@@ -257,7 +264,7 @@ public class EncounterRunService {
         EncounterRun run = loadRun(runId);
         validateRunAccess(run, auth, "view");
 
-        return responseMapper.toResponse(run, true);
+        return responseMapper.toResponse(run);
     }
 
     /**
@@ -290,7 +297,7 @@ public class EncounterRunService {
             runs = encounterRunRepository.findByStartedByIdAndOptionalStatus(userDetails.getUserId(), status);
         }
 
-        return runs.stream().map(run -> responseMapper.toResponse(run, false)).toList();
+        return responseMapper.toListResponses(runs);
     }
 
     /**
@@ -319,24 +326,8 @@ public class EncounterRunService {
     public EncounterRunResponse updateRunAdversary(
             Long runId, Long instanceId, UpdateEncounterRunAdversaryRequest request, Authentication auth) {
 
-        EncounterRun run = loadRun(runId);
-        validateRunAccess(run, auth, "update");
-
-        if (run.getStatus() == EncounterRunStatus.COMPLETED) {
-            throw new IllegalStateException("Cannot update adversaries in a completed encounter run");
-        }
-        if (run.getCampaign() != null) {
-            campaignService.validateNotEnded(run.getCampaign(), "update encounter run adversaries for");
-        }
-
-        // Nothing above may load the run's adversaries: see findByIdForUpdate.
-        EncounterRunAdversary instance = encounterRunAdversaryRepository.findByIdForUpdate(instanceId)
-                .orElseThrow(() -> new EntityNotFoundException("Encounter run adversary not found with id: " + instanceId));
-        if (!instance.getEncounterRun().getId().equals(runId)) {
-            throw new EntityNotFoundException(
-                    "Encounter run adversary not found with id: " + instanceId + " in run: " + runId);
-        }
-
+        EncounterRunAdversary instance = lockRunAdversary(runId, instanceId, auth);
+        EncounterRun run = instance.getEncounterRun();
         Adversary adversary = instance.getAdversary();
         if (request.getHitPointsMarked() != null) {
             instance.setHitPointsMarked(clamp(request.getHitPointsMarked(), 0, adversary.getHitPointMax()));
@@ -366,7 +357,84 @@ public class EncounterRunService {
                         instance.getStressMarked(), adversary.getStressMax(), instance.getTokens(),
                         instance.getIsDefeated()));
 
-        return responseMapper.toResponse(run, true);
+        return responseMapper.toResponse(run);
+    }
+
+    /**
+     * Puts a condition on an adversary in a fight. One that is already on it, by name, is not added
+     * again, because a condition does not stack.
+     *
+     * @param runId The run ID
+     * @param instanceId The run adversary instance ID
+     * @param request The catalogue condition or the name
+     * @param auth The authentication object containing the current user
+     * @return The updated run, with stat blocks expanded
+     * @throws EntityNotFoundException if the run or condition is not found, or the instance is not
+     *                                 in the run
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, or its campaign has ended
+     */
+    @Transactional
+    public EncounterRunResponse addCondition(
+            Long runId, Long instanceId, AddEncounterRunConditionRequest request, Authentication auth) {
+
+        EncounterRunAdversary instance = lockRunAdversary(runId, instanceId, auth);
+        EncounterRunAdversaryCondition added =
+                EncounterRunAdversaryCondition.builder().encounterRunAdversary(instance).build();
+        if (request.getConditionId() != null) {
+            added.setCondition(findCondition(request.getConditionId()));
+        } else {
+            added.setName(PlainTextUtil.tidy(request.getName()).strip());
+        }
+
+        boolean alreadyThere = runConditionRepository.findByEncounterRunAdversaryId(instanceId).stream()
+                .anyMatch(existing -> existing.displayName().equalsIgnoreCase(added.displayName()));
+        if (!alreadyThere) {
+            runConditionRepository.save(added);
+            auditLogger.log(AuditAction.ENCOUNTER_RUN_ADVERSARY_UPDATED,
+                    AuditContext.forUser(auth).withCampaignId(campaignIdOf(instance.getEncounterRun())).build(),
+                    String.format("run_id: %d instance_id: %d condition added", runId, instanceId));
+        }
+
+        return responseMapper.toResponse(instance.getEncounterRun());
+    }
+
+    /**
+     * Takes a condition off an adversary in a fight. If it is already gone, nothing changes.
+     *
+     * @param runId The run ID
+     * @param instanceId The run adversary instance ID
+     * @param runConditionId The ID of the condition on that adversary, not its catalogue ID
+     * @param auth The authentication object containing the current user
+     * @return The updated run, with stat blocks expanded
+     * @throws EntityNotFoundException if the run is not found, or the instance is not in the run
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, or its campaign has ended
+     */
+    @Transactional
+    public EncounterRunResponse removeCondition(
+            Long runId, Long instanceId, Long runConditionId, Authentication auth) {
+
+        EncounterRunAdversary instance = lockRunAdversary(runId, instanceId, auth);
+        if (runConditionRepository.deleteByIdAndEncounterRunAdversaryId(runConditionId, instanceId) > 0) {
+            auditLogger.log(AuditAction.ENCOUNTER_RUN_ADVERSARY_UPDATED,
+                    AuditContext.forUser(auth).withCampaignId(campaignIdOf(instance.getEncounterRun())).build(),
+                    String.format("run_id: %d instance_id: %d condition removed", runId, instanceId));
+        }
+
+        return responseMapper.toResponse(instance.getEncounterRun());
+    }
+
+    /**
+     * Looks up a condition in the catalogue.
+     *
+     * @param conditionId The condition ID
+     * @return The condition
+     * @throws EntityNotFoundException if there is none with that ID, or it was deleted
+     */
+    private Condition findCondition(Long conditionId) {
+        return conditionRepository.findByIdAndDeletedAtIsNull(conditionId)
+                .orElseThrow(() -> new EntityNotFoundException("Condition not found with id: " + conditionId));
     }
 
     /**
@@ -406,7 +474,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 String.format("run_id: %d adversary_id: %d count: %d", runId, adversary.getId(), count));
 
-        return responseMapper.toResponse(run, true);
+        return responseMapper.toResponse(run);
     }
 
     /**
@@ -436,7 +504,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 String.format("run_id: %d instance_id: %d", runId, instanceId));
 
-        return responseMapper.toResponse(run, true);
+        return responseMapper.toResponse(run);
     }
 
     /**
@@ -469,7 +537,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 "run_id: " + runId);
 
-        return responseMapper.toResponse(updated, true);
+        return responseMapper.toResponse(updated);
     }
 
     /**
@@ -508,7 +576,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 "run_id: " + runId);
 
-        return responseMapper.toResponse(updated, true);
+        return responseMapper.toResponse(updated);
     }
 
     /**
@@ -549,7 +617,7 @@ public class EncounterRunService {
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
                 String.format("run_id: %d (%d adversaries)", runId, run.getEncounterRunAdversaries().size()));
 
-        return responseMapper.toResponse(run, true);
+        return responseMapper.toResponse(run);
     }
 
     /**
@@ -588,6 +656,39 @@ public class EncounterRunService {
     private EncounterRun loadRun(Long runId) {
         return encounterRunRepository.findById(runId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter run not found with id: " + runId));
+    }
+
+    /**
+     * Loads one adversary of a run in order to change its state, and locks it until the transaction
+     * ends, so that saves to one adversary take turns and none undoes another.
+     *
+     * @param runId The run ID
+     * @param instanceId The run adversary instance ID
+     * @param auth The authentication object containing the current user
+     * @return The adversary
+     * @throws EntityNotFoundException if the run is not found, or the instance is not in it
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, or its campaign has ended
+     */
+    private EncounterRunAdversary lockRunAdversary(Long runId, Long instanceId, Authentication auth) {
+        EncounterRun run = loadRun(runId);
+        validateRunAccess(run, auth, "update");
+
+        if (run.getStatus() == EncounterRunStatus.COMPLETED) {
+            throw new IllegalStateException("Cannot update adversaries in a completed encounter run");
+        }
+        if (run.getCampaign() != null) {
+            campaignService.validateNotEnded(run.getCampaign(), "update encounter run adversaries for");
+        }
+
+        // Nothing above may load the run's adversaries: see findByIdForUpdate.
+        EncounterRunAdversary instance = encounterRunAdversaryRepository.findByIdForUpdate(instanceId)
+                .orElseThrow(() -> new EntityNotFoundException("Encounter run adversary not found with id: " + instanceId));
+        if (!instance.getEncounterRun().getId().equals(runId)) {
+            throw new EntityNotFoundException(
+                    "Encounter run adversary not found with id: " + instanceId + " in run: " + runId);
+        }
+        return instance;
     }
 
     /**

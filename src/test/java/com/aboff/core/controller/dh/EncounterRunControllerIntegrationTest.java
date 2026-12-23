@@ -7,10 +7,12 @@ import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.Condition;
 import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.EncounterRunAdversary;
+import com.aboff.core.model.entity.dh.EncounterRunAdversaryCondition;
 import com.aboff.core.model.entity.dh.Environment;
 import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.entity.dh.Experience;
@@ -24,8 +26,10 @@ import com.aboff.core.repository.ActiveTokenRepository;
 import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.AdversaryRepository;
 import com.aboff.core.repository.dh.CampaignRepository;
+import com.aboff.core.repository.dh.ConditionRepository;
 import com.aboff.core.repository.dh.EncounterAdversaryRepository;
 import com.aboff.core.repository.dh.EncounterRepository;
+import com.aboff.core.repository.dh.EncounterRunAdversaryConditionRepository;
 import com.aboff.core.repository.dh.EncounterRunAdversaryRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.repository.dh.EnvironmentRepository;
@@ -37,6 +41,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import org.hibernate.Hibernate;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,6 +107,12 @@ class EncounterRunControllerIntegrationTest {
 
     @Autowired
     private EncounterRunAdversaryRepository encounterRunAdversaryRepository;
+
+    @Autowired
+    private EncounterRunAdversaryConditionRepository runConditionRepository;
+
+    @Autowired
+    private ConditionRepository conditionRepository;
 
     @Autowired
     private AdversaryRepository adversaryRepository;
@@ -1207,6 +1219,148 @@ class EncounterRunControllerIntegrationTest {
                 .andExpect(jsonPath("$.adversaries[0].adversaryId").value(testAdversary.getId()));
     }
 
+    // ==================== CONDITIONS ====================
+
+    @Test
+    void addCondition_ByNameAndFromTheCatalogue_ShowsBothOnEveryLoad() throws Exception {
+        Condition vulnerable = createCondition("Vulnerable");
+        Long runId = startCampaignRun();
+        Long instanceId = findInstanceId(runId);
+
+        mockMvc.perform(addCondition(runId, instanceId, "{\"name\": \"  Knee-deep in <mud>  \"}", gmToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adversaries[0].conditions.length()").value(1))
+                .andExpect(jsonPath("$.adversaries[0].conditions[0].name").value("Knee-deep in <mud>"))
+                .andExpect(jsonPath("$.adversaries[0].conditions[0].conditionId").doesNotExist())
+                .andExpect(jsonPath("$.adversaries[0].adversary.name").value("Goblin Scout"));
+        mockMvc.perform(addCondition(runId, instanceId, "{\"conditionId\": " + vulnerable.getId() + "}", gmToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/dh/encounter-runs/{runId}", runId).cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$.adversaries[0].conditions.length()").value(2))
+                .andExpect(jsonPath("$.adversaries[0].conditions[1].name").value("Vulnerable"))
+                .andExpect(jsonPath("$.adversaries[0].conditions[1].conditionId").value(vulnerable.getId()));
+        mockMvc.perform(get("/api/dh/encounter-runs").cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$[0].adversaries[0].conditions.length()").value(2));
+    }
+
+    @Test
+    void addCondition_Twice_KeepsOne() throws Exception {
+        Long runId = startStandaloneRun();
+        Long instanceId = findInstanceId(runId);
+
+        mockMvc.perform(addCondition(runId, instanceId, "{\"name\": \"Hidden\"}", creatorToken));
+        mockMvc.perform(addCondition(runId, instanceId, "{\"name\": \"hidden\"}", creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adversaries[0].conditions[*].name").value("Hidden"));
+    }
+
+    @Test
+    void addCondition_InvalidRequest_Returns400() throws Exception {
+        Long runId = startStandaloneRun();
+        Long instanceId = findInstanceId(runId);
+
+        for (String body : List.of("{}", "{\"name\": \"  \"}", "{\"name\": \"\\u0000\"}",
+                "{\"conditionId\": 1, \"name\": \"Hidden\"}", "{\"name\": \"" + "x".repeat(101) + "\"}")) {
+            mockMvc.perform(addCondition(runId, instanceId, body, creatorToken)).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void addCondition_UnknownOrDeletedCatalogueCondition_Returns404() throws Exception {
+        Condition deleted = createCondition("Hexed");
+        deleted.softDelete();
+        conditionRepository.save(deleted);
+        Long runId = startStandaloneRun();
+        Long instanceId = findInstanceId(runId);
+
+        for (Long conditionId : List.of(deleted.getId(), 999999L)) {
+            mockMvc.perform(addCondition(runId, instanceId, "{\"conditionId\": " + conditionId + "}", creatorToken))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void removeCondition_TakesOffOnlyThatOne_AndASecondTryChangesNothing() throws Exception {
+        Long runId = startStandaloneRun();
+        Long instanceId = findInstanceId(runId);
+        Long hiddenId = addedConditionId(runId, instanceId, "Hidden");
+        addedConditionId(runId, instanceId, "Restrained");
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(removeCondition(runId, instanceId, hiddenId, creatorToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.adversaries[0].conditions.length()").value(1))
+                    .andExpect(jsonPath("$.adversaries[0].conditions[0].name").value("Restrained"));
+        }
+    }
+
+    @Test
+    void removeCondition_OfAnotherAdversary_LeavesItThere() throws Exception {
+        Long runId = startStandaloneRun();
+        Long instanceId = findInstanceId(runId);
+        Long hiddenId = addedConditionId(runId, instanceId, "Hidden");
+        mockMvc.perform(addAdversary(runId, testAdversary.getId(), 1, creatorToken));
+        Long otherId = encounterRunRepository.findById(runId).orElseThrow()
+                .getEncounterRunAdversaries().getLast().getId();
+
+        mockMvc.perform(removeCondition(runId, otherId, hiddenId, creatorToken))
+                .andExpect(jsonPath("$.adversaries[0].conditions.length()").value(1));
+    }
+
+    @Test
+    void addAndRemoveCondition_WithoutGameMasterAccess_Return403() throws Exception {
+        Long runId = startCampaignRun();
+        Long instanceId = findInstanceId(runId);
+
+        for (String token : List.of(playerToken, outsiderToken)) {
+            mockMvc.perform(addCondition(runId, instanceId, "{\"name\": \"Hidden\"}", token))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(removeCondition(runId, instanceId, 1L, token)).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void addAndRemoveCondition_CompletedRun_Return400() throws Exception {
+        Long runId = startStandaloneRun();
+        Long instanceId = findInstanceId(runId);
+        completeRun(runId);
+
+        mockMvc.perform(addCondition(runId, instanceId, "{\"name\": \"Hidden\"}", creatorToken))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(removeCondition(runId, instanceId, 1L, creatorToken)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void conditions_GoWithTheirAdversaryAndOnReset() throws Exception {
+        Long runId = startStandaloneRun();
+        addedConditionId(runId, findInstanceId(runId), "Hidden");
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(reset(runId, creatorToken))
+                .andExpect(jsonPath("$.adversaries[0].conditions").isEmpty());
+        entityManager.clear();
+        Long instanceId = findInstanceId(runId);
+        addedConditionId(runId, instanceId, "Restrained");
+        entityManager.clear();
+
+        mockMvc.perform(removeAdversary(runId, instanceId, creatorToken)).andExpect(status().isOk());
+        assertThat(runConditionRepository.findByRunIds(List.of(runId))).isEmpty();
+    }
+
+    @Test
+    void listRuns_TakesAsManyQueriesForManyRunsAsForOne() throws Exception {
+        saveActiveRunWithCondition(testEncounter);
+        queriesToListRuns(); // A user's first request also saves when they were last seen.
+        long forOne = queriesToListRuns();
+        for (int i = 0; i < 4; i++) {
+            saveActiveRunWithCondition(saveEncounterWithAdversary("Camp " + i, creator, testAdversary, null));
+        }
+
+        assertThat(queriesToListRuns()).isEqualTo(forOne);
+    }
+
     // ==================== EXTRA DAMAGE ====================
 
     @Test
@@ -1316,6 +1470,58 @@ class EncounterRunControllerIntegrationTest {
     private MockHttpServletRequestBuilder removeAdversary(Long runId, Long instanceId, String token) {
         return delete("/api/dh/encounter-runs/{runId}/adversaries/{instanceId}", runId, instanceId)
                 .cookie(new Cookie("AUTH_TOKEN", token));
+    }
+
+    private Condition createCondition(String name) {
+        return conditionRepository.save(
+                Condition.builder().name(name).expansion(testExpansion).isOfficial(true).build());
+    }
+
+    private MockHttpServletRequestBuilder addCondition(Long runId, Long instanceId, String body, String token) {
+        return post("/api/dh/encounter-runs/{runId}/adversaries/{instanceId}/conditions", runId, instanceId)
+                .cookie(new Cookie("AUTH_TOKEN", token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    private MockHttpServletRequestBuilder removeCondition(
+            Long runId, Long instanceId, Long runConditionId, String token) {
+        return delete("/api/dh/encounter-runs/{runId}/adversaries/{instanceId}/conditions/{runConditionId}",
+                runId, instanceId, runConditionId).cookie(new Cookie("AUTH_TOKEN", token));
+    }
+
+    private Long addedConditionId(Long runId, Long instanceId, String name) throws Exception {
+        mockMvc.perform(addCondition(runId, instanceId, "{\"name\": \"" + name + "\"}", creatorToken))
+                .andExpect(status().isOk());
+        return runConditionRepository.findByEncounterRunAdversaryId(instanceId).stream()
+                .filter(condition -> name.equals(condition.getName()))
+                .findFirst().orElseThrow().getId();
+    }
+
+    /** An active run in an environment of its own, with a catalogue condition of its own. */
+    private void saveActiveRunWithCondition(Encounter encounter) {
+        EncounterRun run = encounterRunRepository.findById(saveActiveRun(encounter)).orElseThrow();
+        run.setEnvironment(createEnvironment("Scene of " + encounter.getName()));
+        runConditionRepository.save(EncounterRunAdversaryCondition.builder()
+                .encounterRunAdversary(run.getEncounterRunAdversaries().getFirst())
+                .condition(createCondition("Condition in " + encounter.getName()))
+                .build());
+    }
+
+    private long queriesToListRuns() throws Exception {
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            mockMvc.perform(get("/api/dh/encounter-runs").cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].adversaries[0].conditions.length()").value(1));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 
     private void completeRun(Long runId) throws Exception {

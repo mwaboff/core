@@ -2,6 +2,7 @@ package com.aboff.core.service.dh;
 
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
+import com.aboff.core.model.dto.dh.request.AddEncounterRunConditionRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
@@ -11,10 +12,12 @@ import com.aboff.core.model.dto.dh.response.FeatureResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.Condition;
 import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.EncounterRunAdversary;
+import com.aboff.core.model.entity.dh.EncounterRunAdversaryCondition;
 import com.aboff.core.model.entity.dh.Environment;
 import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.entity.dh.Experience;
@@ -27,7 +30,9 @@ import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.repository.dh.AdversaryRepository;
 import com.aboff.core.repository.dh.CampaignRepository;
+import com.aboff.core.repository.dh.ConditionRepository;
 import com.aboff.core.repository.dh.EncounterRepository;
+import com.aboff.core.repository.dh.EncounterRunAdversaryConditionRepository;
 import com.aboff.core.repository.dh.EncounterRunAdversaryRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.security.CustomUserDetails;
@@ -96,6 +101,12 @@ class EncounterRunServiceTest {
     private AdversaryRepository adversaryRepository;
 
     @Mock
+    private ConditionRepository conditionRepository;
+
+    @Mock
+    private EncounterRunAdversaryConditionRepository runConditionRepository;
+
+    @Mock
     private EncounterService encounterService;
 
     @Mock
@@ -136,8 +147,9 @@ class EncounterRunServiceTest {
     @BeforeEach
     void setUp() {
         encounterRunService = new EncounterRunService(encounterRunRepository, encounterRunAdversaryRepository,
-                encounterRepository, campaignRepository, adversaryRepository, encounterService, campaignService,
-                adversaryService, roleHierarchyService, responseMapper, auditLogger);
+                encounterRepository, campaignRepository, adversaryRepository, conditionRepository,
+                runConditionRepository, encounterService, campaignService, adversaryService, roleHierarchyService,
+                responseMapper, auditLogger);
 
         owner = User.builder().id(1L).username("owner").role(Role.USER).build();
         outsider = User.builder().id(2L).username("outsider").role(Role.USER).build();
@@ -1426,6 +1438,43 @@ class EncounterRunServiceTest {
 
         assertThat(encounterRunService.getRun(100L, authentication).getAdversaries())
                 .extracting("id").containsExactly(200L, 201L, 202L);
+    }
+
+    // ==================== CONDITIONS ====================
+
+    @Test
+    void addCondition_AlreadyThereUnderAnyCase_IsNotAddedAgain() {
+        authAs(ownerDetails);
+        EncounterRunAdversary instance = runInstance(200L, testAdversary(50L), 0, 0, 0);
+        loadable(activeRun(owner, null, instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
+        when(conditionRepository.findByIdAndDeletedAtIsNull(5L))
+                .thenReturn(Optional.of(Condition.builder().id(5L).name("Vulnerable").build()));
+        when(runConditionRepository.findByEncounterRunAdversaryId(200L)).thenReturn(List.of(
+                EncounterRunAdversaryCondition.builder().id(300L).name("vulnerable").build()));
+
+        encounterRunService.addCondition(100L, 200L,
+                AddEncounterRunConditionRequest.builder().conditionId(5L).build(), authentication);
+
+        verify(runConditionRepository, never()).save(any());
+    }
+
+    @Test
+    void getRun_LicensedConditionTheCallerMayNotView_LeavesOutItsName() {
+        authAs(ownerDetails);
+        EncounterRunAdversary instance = runInstance(200L, testAdversary(50L), 0, 0, 0);
+        loadable(activeRun(owner, null, instance));
+        when(runConditionRepository.findByRunIds(List.of(100L))).thenReturn(List.of(
+                EncounterRunAdversaryCondition.builder().id(300L).encounterRunAdversary(instance)
+                        .condition(Condition.builder().id(5L).name("Hexed").isOfficial(true).srd(false).build())
+                        .build()));
+        when(contentAccessService.mayView(true, false)).thenReturn(false);
+
+        assertThat(encounterRunService.getRun(100L, authentication).getAdversaries().getFirst().getConditions())
+                .singleElement().satisfies(condition -> {
+                    assertThat(condition.getConditionId()).isEqualTo(5L);
+                    assertThat(condition.getName()).isNull();
+                });
     }
 
     // ==================== EXTRA DAMAGE ====================

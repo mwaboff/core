@@ -5,12 +5,15 @@ import com.aboff.core.model.dto.dh.response.AdversaryResponse;
 import com.aboff.core.model.dto.dh.response.EncounterResponse;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
 import com.aboff.core.model.entity.dh.Adversary;
+import com.aboff.core.model.entity.dh.Condition;
 import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.EncounterRunAdversary;
+import com.aboff.core.model.entity.dh.EncounterRunAdversaryCondition;
 import com.aboff.core.model.entity.dh.Experience;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.repository.dh.AdversaryRepository;
+import com.aboff.core.repository.dh.EncounterRunAdversaryConditionRepository;
 import com.aboff.core.util.ContentRedaction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -40,9 +43,33 @@ import java.util.stream.Collectors;
 class EncounterRunResponseMapper {
 
     private final AdversaryRepository adversaryRepository;
+    private final EncounterRunAdversaryConditionRepository runConditionRepository;
     private final AdversaryService adversaryService;
     private final EnvironmentService environmentService;
     private final ContentAccessService contentAccessService;
+
+    /**
+     * Converts a run to its response DTO, with the full stat blocks of its adversaries and its
+     * environment.
+     *
+     * @param run The run entity
+     * @return The response DTO
+     */
+    EncounterRunResponse toResponse(EncounterRun run) {
+        return toResponse(run, true, loadConditionsByInstanceId(List.of(run)));
+    }
+
+    /**
+     * Converts runs to response DTOs for a list, without stat blocks. The number of queries does not
+     * depend on the number of runs.
+     *
+     * @param runs The run entities, with their encounters and adversaries loaded
+     * @return The response DTOs, in the same order
+     */
+    List<EncounterRunResponse> toListResponses(List<EncounterRun> runs) {
+        Map<Long, List<EncounterRunAdversaryCondition>> conditionsByInstanceId = loadConditionsByInstanceId(runs);
+        return runs.stream().map(run -> toResponse(run, false, conditionsByInstanceId)).toList();
+    }
 
     /**
      * Converts an EncounterRun entity to its response DTO.
@@ -50,9 +77,11 @@ class EncounterRunResponseMapper {
      * @param run The run entity
      * @param expandStatBlocks Whether to include the full stat blocks of the adversaries and the
      *                         environment
+     * @param conditionsByInstanceId The conditions in the run, keyed by run adversary ID
      * @return The response DTO
      */
-    EncounterRunResponse toResponse(EncounterRun run, boolean expandStatBlocks) {
+    private EncounterRunResponse toResponse(EncounterRun run, boolean expandStatBlocks,
+            Map<Long, List<EncounterRunAdversaryCondition>> conditionsByInstanceId) {
         // Only expanding requests batch-load features/experiences -- the unexpanded list
         // endpoint never touches these repositories at all.
         List<Long> adversaryIds = expandStatBlocks ? distinctAdversaryIds(run) : List.of();
@@ -82,7 +111,8 @@ class EncounterRunResponseMapper {
                         .sorted(Comparator.comparing(EncounterRunAdversary::getDisplayOrder)
                                 .thenComparing(EncounterRunAdversary::getId))
                         .map(instance -> toRunAdversaryResponse(
-                                instance, expandStatBlocks, featuresByAdversaryId, experiencesByAdversaryId))
+                                instance, expandStatBlocks, featuresByAdversaryId, experiencesByAdversaryId,
+                                conditionsByInstanceId.getOrDefault(instance.getId(), List.of())))
                         .toList();
         builder.adversaries(adversaries);
 
@@ -98,11 +128,13 @@ class EncounterRunResponseMapper {
      *                              batch-loaded by the caller
      * @param experiencesByAdversaryId Each referenced adversary's experiences, keyed by
      *                                 adversary ID, batch-loaded by the caller
+     * @param conditions The conditions on this instance
      * @return The nested response DTO
      */
     private EncounterRunResponse.EncounterRunAdversaryResponse toRunAdversaryResponse(
             EncounterRunAdversary instance, boolean expandAdversary,
-            Map<Long, Set<Feature>> featuresByAdversaryId, Map<Long, Set<Experience>> experiencesByAdversaryId) {
+            Map<Long, Set<Feature>> featuresByAdversaryId, Map<Long, Set<Experience>> experiencesByAdversaryId,
+            List<EncounterRunAdversaryCondition> conditions) {
 
         Adversary adversary = instance.getAdversary();
 
@@ -119,6 +151,7 @@ class EncounterRunResponseMapper {
                         .isDefeated(instance.getIsDefeated())
                         .note(instance.getNote())
                         .tokens(instance.getTokens())
+                        .conditions(conditions.stream().map(this::toRunConditionResponse).toList())
                         .displayOrder(instance.getDisplayOrder());
 
         if (expandAdversary) {
@@ -139,6 +172,25 @@ class EncounterRunResponseMapper {
                         .build()));
 
         return builder.build();
+    }
+
+    /**
+     * Converts a condition on a run adversary to its nested response DTO.
+     *
+     * @param runCondition The condition on the adversary
+     * @return The nested response DTO
+     */
+    private EncounterRunResponse.EncounterRunConditionResponse toRunConditionResponse(
+            EncounterRunAdversaryCondition runCondition) {
+        Condition condition = runCondition.getCondition();
+        boolean mayView = condition == null
+                || contentAccessService.mayView(condition.getIsOfficial(), condition.getSrd());
+
+        return EncounterRunResponse.EncounterRunConditionResponse.builder()
+                .id(runCondition.getId())
+                .conditionId(condition != null ? condition.getId() : null)
+                .name(mayView ? runCondition.displayName() : null)
+                .build();
     }
 
     /**
@@ -255,6 +307,21 @@ class EncounterRunResponseMapper {
         }
         return adversaryRepository.findAllByIdInWithExperiences(adversaryIds).stream()
                 .collect(Collectors.toMap(Adversary::getId, Adversary::getExperiences));
+    }
+
+    /**
+     * Loads the conditions on every adversary of the given runs in one query, keyed by run
+     * adversary ID.
+     *
+     * @param runs The runs; an empty list short-circuits to no query
+     * @return Each run adversary's conditions, oldest first; one without conditions has no entry
+     */
+    private Map<Long, List<EncounterRunAdversaryCondition>> loadConditionsByInstanceId(List<EncounterRun> runs) {
+        if (runs.isEmpty()) {
+            return Map.of();
+        }
+        return runConditionRepository.findByRunIds(runs.stream().map(EncounterRun::getId).toList()).stream()
+                .collect(Collectors.groupingBy(condition -> condition.getEncounterRunAdversary().getId()));
     }
 
     /**
