@@ -5,6 +5,7 @@ import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
+import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.Environment;
@@ -16,6 +17,7 @@ import com.aboff.core.model.enums.Role;
 import com.aboff.core.repository.ActiveTokenRepository;
 import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.AdversaryRepository;
+import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.EncounterRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.repository.dh.EnvironmentRepository;
@@ -31,9 +33,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,6 +83,9 @@ class EncounterControllerIntegrationTest {
 
     @Autowired
     private EnvironmentRepository environmentRepository;
+
+    @Autowired
+    private CampaignRepository campaignRepository;
 
     @Autowired
     private EncounterRunRepository encounterRunRepository;
@@ -606,6 +613,115 @@ class EncounterControllerIntegrationTest {
         assertThat(encounterRunRepository.findById(run.getId())).isEmpty();
     }
 
+    // ==================== CAMPAIGN ACCESS ====================
+
+    @Test
+    void createEncounter_WithCampaignTheCallerRuns_SetsCampaign() throws Exception {
+        Campaign campaign = createCampaign(otherUser, regularUser);
+        CreateEncounterRequest request = CreateEncounterRequest.builder()
+                .name("Ambush")
+                .campaignId(campaign.getId())
+                .build();
+
+        mockMvc.perform(post("/api/dh/encounters")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.campaignId").value(campaign.getId()));
+    }
+
+    @Test
+    void createEncounter_WithCampaignTheCallerDoesNotRun_Returns403() throws Exception {
+        Campaign campaign = createCampaign(otherUser);
+        CreateEncounterRequest request = CreateEncounterRequest.builder()
+                .name("Ambush")
+                .campaignId(campaign.getId())
+                .build();
+
+        mockMvc.perform(post("/api/dh/encounters")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        assertThat(encounterRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void updateEncounter_ToCampaignTheCallerDoesNotRun_Returns403() throws Exception {
+        Encounter encounter = createEncounter(null, null);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .campaignId(createCampaign(otherUser).getId())
+                .build();
+
+        updateEncounter(encounter, request, userToken).andExpect(status().isForbidden());
+
+        assertThat(encounter.getCampaign()).isNull();
+    }
+
+    @Test
+    void updateEncounter_ByModerator_CanSetAnyCampaign() throws Exception {
+        Encounter encounter = createEncounter(null, null);
+        Campaign campaign = createCampaign(otherUser);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .campaignId(campaign.getId())
+                .build();
+
+        updateEncounter(encounter, request, adminToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaignId").value(campaign.getId()));
+    }
+
+    // ==================== UPDATE: CAMPAIGN AND ENVIRONMENT ====================
+
+    @Test
+    void updateEncounter_WithoutCampaignOrEnvironment_LeavesBothAlone() throws Exception {
+        // The owner does not run this campaign, and must still be able to edit the encounter
+        Campaign campaign = createCampaign(otherUser);
+        Environment environment = createEnvironment("Collapsing Bridge");
+        Encounter encounter = createEncounter(campaign, environment);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder().name("Renamed").build();
+
+        updateEncounter(encounter, request, userToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Renamed"))
+                .andExpect(jsonPath("$.campaignId").value(campaign.getId()))
+                .andExpect(jsonPath("$.environmentId").value(environment.getId()));
+    }
+
+    @Test
+    void updateEncounter_WithClearFlags_RemovesCampaignAndEnvironment() throws Exception {
+        Encounter encounter = createEncounter(createCampaign(otherUser), createEnvironment("Collapsing Bridge"));
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .clearCampaign(true)
+                .clearEnvironment(true)
+                .build();
+
+        updateEncounter(encounter, request, userToken).andExpect(status().isOk());
+
+        assertThat(encounter.getCampaign()).isNull();
+        assertThat(encounter.getEnvironment()).isNull();
+    }
+
+    @Test
+    void updateEncounter_WithClearFlagAndValue_Clears() throws Exception {
+        Campaign campaign = createCampaign(otherUser);
+        Environment environment = createEnvironment("Collapsing Bridge");
+        Encounter encounter = createEncounter(campaign, environment);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .campaignId(campaign.getId())
+                .clearCampaign(true)
+                .environmentId(environment.getId())
+                .clearEnvironment(true)
+                .build();
+
+        updateEncounter(encounter, request, userToken).andExpect(status().isOk());
+
+        assertThat(encounter.getCampaign()).isNull();
+        assertThat(encounter.getEnvironment()).isNull();
+    }
+
     // ==================== HELPER METHODS ====================
 
     private User createUserWithRole(String username, String email, Role role) {
@@ -644,6 +760,33 @@ class EncounterControllerIntegrationTest {
                 .stressMarked(0)
                 .build();
         return adversaryRepository.save(adversary);
+    }
+
+    private Campaign createCampaign(User creator, User... gameMasters) {
+        return campaignRepository.save(Campaign.builder()
+                .name("The Long Road")
+                .creator(creator)
+                .gameMasters(new HashSet<>(List.of(gameMasters)))
+                .build());
+    }
+
+    private Encounter createEncounter(Campaign campaign, Environment environment) {
+        return encounterRepository.save(Encounter.builder()
+                .name("Ambush")
+                .createdBy(regularUser)
+                .isOfficial(false)
+                .isPublic(false)
+                .campaign(campaign)
+                .environment(environment)
+                .build());
+    }
+
+    private ResultActions updateEncounter(Encounter encounter, UpdateEncounterRequest request, String token)
+            throws Exception {
+        return mockMvc.perform(put("/api/dh/encounters/" + encounter.getId())
+                .cookie(new Cookie("AUTH_TOKEN", token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)));
     }
 
     private Environment createEnvironment(String name) {
