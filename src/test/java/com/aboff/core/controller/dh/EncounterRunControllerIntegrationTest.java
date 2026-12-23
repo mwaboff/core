@@ -1307,11 +1307,20 @@ class EncounterRunControllerIntegrationTest {
     }
 
     @Test
+    void addCondition_NameOfOnlyAnEmoji_IsKept() throws Exception {
+        Long runId = startStandaloneRun();
+
+        mockMvc.perform(addCondition(runId, findInstanceId(runId), "{\"name\": \"\\ud83d\\udd25\"}", creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adversaries[0].conditions[0].name").value("\ud83d\udd25"));
+    }
+
+    @Test
     void addCondition_InvalidRequest_Returns400() throws Exception {
         Long runId = startStandaloneRun();
         Long instanceId = findInstanceId(runId);
 
-        for (String body : List.of("{}", "{\"name\": \"  \"}", "{\"name\": \"\\u0000\"}",
+        for (String body : List.of("{}", "{\"name\": \"  \"}", "{\"name\": \"\\u0000\"}", "{\"name\": \"\\u200b\"}",
                 "{\"conditionId\": 1, \"name\": \"Hidden\"}", "{\"name\": \"" + "x".repeat(101) + "\"}")) {
             mockMvc.perform(addCondition(runId, instanceId, body, creatorToken)).andExpect(status().isBadRequest());
         }

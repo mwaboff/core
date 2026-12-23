@@ -256,7 +256,7 @@ Updates a single adversary instance's live state within a run: marked HP/Stress,
 
 ### POST /api/dh/encounter-runs/{runId}/adversaries/{instanceId}/conditions
 
-Puts a condition on one instance: one from the conditions catalogue, or a name of the GM's own. A condition does not stack, so one that is already on the instance under the same name, in any case, is not added again and the answer is still `200`.
+Puts a condition on one instance: one from the conditions catalogue, or a name of the GM's own. One that is already on the instance under the same name, in any case, is not added twice, and the answer is still `200`.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 

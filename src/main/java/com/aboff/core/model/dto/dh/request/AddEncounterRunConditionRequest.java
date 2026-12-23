@@ -1,6 +1,5 @@
 package com.aboff.core.model.dto.dh.request;
 
-import com.aboff.core.util.PlainTextUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Size;
@@ -27,11 +26,12 @@ public class AddEncounterRunConditionRequest {
     private String name;
 
     /**
-     * @return false if the request names no condition, or two
+     * @return false if the request names no condition, or two. A name with nothing to see in it, such
+     *         as only spaces, does not count.
      */
     @JsonIgnore
     @AssertTrue(message = "Send either a conditionId or a name")
     public boolean isOneCondition() {
-        return (conditionId != null) != (name != null && !PlainTextUtil.tidy(name).isBlank());
+        return (conditionId != null) != (name != null && !name.matches("[\\p{Z}\\p{Cc}\\p{Cf}\\p{Cs}]*"));
     }
 }

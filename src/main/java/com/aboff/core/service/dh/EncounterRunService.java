@@ -392,7 +392,7 @@ public class EncounterRunService {
 
     /**
      * Puts a condition on an adversary in a fight. One that is already on it, by name, is not added
-     * again, because a condition does not stack.
+     * twice.
      *
      * @param runId The run ID
      * @param instanceId The run adversary instance ID

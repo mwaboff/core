@@ -115,8 +115,8 @@ public class EncounterRunAdversary extends BaseEntity {
     private Integer spotlightsTaken = 0;
 
     /**
-     * Display order of this instance within the run's adversary list, copied from the source
-     * instance at run start.
+     * Display order of this instance within the run's adversary list: copied from the source
+     * instance at run start, or after all others for one added during the fight.
      */
     @Column(name = "display_order", nullable = false)
     @Builder.Default

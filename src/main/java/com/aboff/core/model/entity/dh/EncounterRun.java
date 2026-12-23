@@ -19,10 +19,10 @@ import java.util.List;
  * Entity representing a live "run" of an encounter in the Daggerheart TTRPG system.
  * <p>
  * Starting a run snapshots the source {@link Encounter}'s adversary instances into
- * {@link EncounterRunAdversary} rows, along with its environment, so editing the saved encounter mid-fight cannot corrupt a
- * run already in progress. All live combat state -- marked HP/Stress, defeated, GM notes --
- * lives on those snapshot rows, never on the catalog {@link Adversary}, which two instances of
- * the same adversary in one encounter would otherwise share.
+ * {@link EncounterRunAdversary} rows, along with its environment, so editing the saved encounter
+ * mid-fight cannot corrupt a run already in progress. All live combat state -- marked HP/Stress,
+ * defeated, GM notes -- lives on those snapshot rows, never on the catalog {@link Adversary}, which
+ * two instances of the same adversary in one encounter would otherwise share.
  * </p>
  * <p>
  * {@code campaign} is deliberately nullable: running a fight is campaign-free by design (see
