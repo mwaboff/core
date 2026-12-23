@@ -1,7 +1,9 @@
 package com.aboff.core.model.enums;
 
 /**
- * When a limited-use {@code FeatureAction}'s use counter refreshes. Absence means unlimited use.
+ * When a limited-use {@code FeatureAction}'s use counter refreshes ({@code resetCadence}). Absence
+ * means unlimited use. {@code endsOn} uses the same values, for what ends an action's effect, but
+ * allows only {@link #ANY_REST}, {@link #LONG_REST} and {@link #SESSION}.
  */
 public enum ResetCadence {
 

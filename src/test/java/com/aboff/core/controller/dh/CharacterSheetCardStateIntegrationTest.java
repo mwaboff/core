@@ -12,13 +12,13 @@ import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
-import com.aboff.core.model.entity.dh.FeatureActionStepMaterial;
 import com.aboff.core.model.enums.DomainCardType;
 import com.aboff.core.model.enums.FeatureActionType;
 import com.aboff.core.model.enums.FeatureStepType;
 import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.ResetCadence;
 import com.aboff.core.model.enums.Role;
+import com.aboff.core.model.enums.StepActor;
 import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.dh.FeatureActionWriter;
 import jakarta.persistence.EntityManager;
@@ -344,7 +344,7 @@ class CharacterSheetCardStateIntegrationTest {
                     .characterSheet(read).card(held).tokens(1).build());
         }
         return queriesFor(get("/api/dh/character-sheets/{id}", read.getId()).param("expand", SHEET_PAGE_EXPAND),
-                jsonPath("$.domainCards[*].features[*].actions[*].steps[*].materials[*]", hasSize(cards)),
+                jsonPath("$.domainCards[*].features[*].actions[*].steps[*]", hasSize(cards)),
                 jsonPath("$.featureActionStates", hasSize(cards)),
                 jsonPath("$.cardTokens", hasSize(cards)));
     }
@@ -463,11 +463,9 @@ class CharacterSheetCardStateIntegrationTest {
     private FeatureAction addAction(Feature feature, FeatureActionType type) {
         FeatureAction action = FeatureAction.builder()
                 .feature(feature).displayOrder(feature.getActions().size()).actionType(type).build();
-        FeatureActionStep step = FeatureActionStep.builder().featureAction(action).displayOrder(0)
-                .stepType(FeatureStepType.CRAFT).rendersChip(true).build();
-        step.getMaterials().add(FeatureActionStepMaterial.builder()
-                .step(step).displayOrder(0).resource("SCRAP").amount(1).build());
-        action.getSteps().add(step);
+        action.getSteps().add(FeatureActionStep.builder().featureAction(action).displayOrder(0)
+                .stepType(FeatureStepType.SPEND_RESOURCE).rendersChip(true)
+                .resource("HOPE").amount(1).payer(StepActor.SELF).build());
         feature.getActions().add(action);
         entityManager.persist(action);
         return action;

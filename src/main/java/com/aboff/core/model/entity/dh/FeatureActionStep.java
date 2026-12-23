@@ -5,7 +5,6 @@ import com.aboff.core.model.entity.BaseEntity;
 import com.aboff.core.model.enums.Aggregation;
 import com.aboff.core.model.enums.ConditionComparator;
 import com.aboff.core.model.enums.ConditionStat;
-import com.aboff.core.model.enums.DamageScale;
 import com.aboff.core.model.enums.FeatureStepType;
 import com.aboff.core.model.enums.ModifierOperation;
 import com.aboff.core.model.enums.ModifierTarget;
@@ -16,7 +15,6 @@ import com.aboff.core.model.enums.StepActor;
 import com.aboff.core.model.enums.Trait;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -25,20 +23,13 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.BatchSize;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Entity representing one row of the {@code feature_action_steps} table: a single ordered effect
@@ -126,8 +117,7 @@ public class FeatureActionStep extends BaseEntity {
     /**
      * Who bears the effect -- spends the resource, receives the condition, takes the damage.
      * Not who rolls; see {@link #roller}. Null on step types that transfer nothing ({@code ROLL},
-     * {@code NARRATIVE}, {@code SUMMON}, {@code GRANT_SPOTLIGHT}, {@code NEGATE_EFFECT},
-     * {@code RECLASSIFY_OUTCOME}).
+     * {@code NARRATIVE}, {@code SUMMON}, {@code NEGATE_EFFECT}, {@code RECLASSIFY_OUTCOME}).
      */
     @Enumerated(EnumType.STRING)
     @Column(length = 30)
@@ -195,13 +185,6 @@ public class FeatureActionStep extends BaseEntity {
      */
     @Column(name = "damage_modifier_expression", columnDefinition = "TEXT")
     private String damageModifierExpression;
-
-    /**
-     * Whether this step's damage lands in full or halved. Null means full.
-     */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "damage_scale", length = 10)
-    private DamageScale damageScale;
 
     /**
      * How the dice of a pool held by this step combine into a single value. Null means the
@@ -336,14 +319,4 @@ public class FeatureActionStep extends BaseEntity {
      */
     @Column(columnDefinition = "TEXT")
     private String text;
-
-    /**
-     * The material bill of a {@code CRAFT} step, in order. Empty on every other step type.
-     */
-    @OneToMany(mappedBy = "step", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @OrderBy("displayOrder")
-    @BatchSize(size = 100)
-    @Builder.Default
-    @ToString.Exclude
-    private List<FeatureActionStepMaterial> materials = new ArrayList<>();
 }

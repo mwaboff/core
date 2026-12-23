@@ -73,13 +73,7 @@ class FeatureActionInputTest {
                     a.setResetCadence(ResetCadence.ANY_REST);
                     a.setUsesMax(0);
                 }),
-                invalidAction("usesMaxExclusive", a -> {
-                    a.setResetCadence(ResetCadence.ANY_REST);
-                    a.setUsesMax(1);
-                    a.setUsesMaxExpression("example");
-                }),
                 invalidAction("resetCadenceCapped", a -> a.setUsesMax(1)),
-                invalidAction("resetCadenceCapped", a -> a.setUsesMaxExpression("example")),
                 invalidAction("resetCadenceCapped", a -> a.setResetCadence(ResetCadence.PERMANENT)),
                 invalidAction("consumesUseOnCapped", a -> a.setConsumesUseOn(UseGate.SUCCESS)),
                 invalidAction("synergyGate.domain", a -> a.setSynergyGate(gate(null, 4))),
@@ -129,11 +123,7 @@ class FeatureActionInputTest {
                 invalidStep("modifier.condition.comparator", modifyStat(),
                         s -> s.getModifier().setCondition(condition(ConditionStat.HOPE, null, 0))),
                 invalidStep("modifier.condition.value", modifyStat(),
-                        s -> s.getModifier().setCondition(condition(ConditionStat.HOPE, ConditionComparator.EQ, null))),
-                invalidStep("materials[0].resource", craft(),
-                        s -> s.getMaterials().get(0).setResource("x".repeat(51))),
-                invalidStep("materials[0].amount", craft(), s -> s.getMaterials().get(0).setAmount(null)),
-                invalidStep("materials[0].amount", craft(), s -> s.getMaterials().get(0).setAmount(0)));
+                        s -> s.getModifier().setCondition(condition(ConditionStat.HOPE, ConditionComparator.EQ, null))));
     }
 
     @ParameterizedTest(name = "{0} without {1}")
@@ -167,11 +157,8 @@ class FeatureActionInputTest {
                 missing("conditionApplied", applyCondition(), s -> s.setConditionApplied(null)),
                 missing("payer", modifyStat(), s -> s.setPayer(null)),
                 missing("modifier", modifyStat(), s -> s.setModifier(null)),
-                missing("materials", craft(), s -> s.setMaterials(List.of())),
                 missing("text", narrative(), s -> s.setText(null)),
                 missing("text", step(FeatureStepType.SUMMON), s -> { }),
-                missing("text", step(FeatureStepType.GRANT_SPOTLIGHT), s -> { }),
-                missing("text", step(FeatureStepType.PLAYER_CHOICE), s -> { }),
                 missing("text", step(FeatureStepType.NEGATE_EFFECT), s -> { }),
                 missing("text", step(FeatureStepType.RECLASSIFY_OUTCOME), s -> { }));
     }
@@ -190,7 +177,7 @@ class FeatureActionInputTest {
         flatRoll.setDamage(FeatureActionStepInput.Damage.builder().diceType(DiceType.D6).build());
 
         assertThat(invalidPaths(action(narrative(), spend(), roll(RollType.SPELLCAST), traitRoll, flatRoll,
-                damage(), applyCondition(), modifyStat(), craft()))).isEmpty();
+                damage(), applyCondition(), modifyStat()))).isEmpty();
     }
 
     @Test
@@ -205,8 +192,14 @@ class FeatureActionInputTest {
         FeatureActionStepInput modifyStat = modifyStat();
         modifyStat.getModifier().setValue(null);
         modifyStat.getModifier().setValueSource(ModifierValueSource.HALF_AGILITY);
-        FeatureActionInput action = action(spend, damage, modifyStat);
-        action.setUsesMaxExpression("example");
+
+        assertThat(invalidPaths(action(spend, damage, modifyStat))).isEmpty();
+    }
+
+    @Test
+    void acceptsAUseLimitWithItsCadence() {
+        FeatureActionInput action = action(narrative());
+        action.setUsesMax(1);
         action.setResetCadence(ResetCadence.PERMANENT);
         action.setConsumesUseOn(UseGate.FAILURE);
 
@@ -326,12 +319,6 @@ class FeatureActionInputTest {
         step.setPayer(StepActor.SELF);
         step.setModifier(FeatureActionStepInput.Modifier.builder()
                 .target(ModifierTarget.EVASION).operation(ModifierOperation.ADD).value(1).build());
-        return step;
-    }
-
-    private static FeatureActionStepInput craft() {
-        FeatureActionStepInput step = step(FeatureStepType.CRAFT);
-        step.setMaterials(List.of(FeatureActionStepInput.Material.builder().amount(1).build()));
         return step;
     }
 

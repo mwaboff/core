@@ -1,6 +1,6 @@
 -- Migration: create_feature_actions_tables
--- Description: Creates the feature_actions / feature_action_steps / feature_action_step_materials
--- tables. No data is inserted by this migration.
+-- Description: Creates the feature_actions / feature_action_steps tables. No data is inserted by
+-- this migration.
 
 -- ============================================================================
 -- feature_actions: one row is one clickable chip, or one always-on passive block
@@ -14,7 +14,6 @@ CREATE TABLE feature_actions (
     "trigger" TEXT,
     reset_cadence VARCHAR(20),
     uses_max INTEGER,
-    uses_max_expression TEXT,
     expires_on TEXT,
     ends_on VARCHAR(20),
     consumes_use_on VARCHAR(10),
@@ -44,13 +43,9 @@ CREATE TABLE feature_actions (
     CONSTRAINT chk_feature_actions_consumes_use_on CHECK (consumes_use_on IS NULL OR consumes_use_on IN (
         'SUCCESS', 'FAILURE'
     )),
-    -- uses_max / uses_max_expression are mutually exclusive (exactly one, or neither)
-    CONSTRAINT chk_feature_actions_uses_max_pair CHECK (
-        uses_max IS NULL OR uses_max_expression IS NULL
-    ),
     -- consumes_use_on is meaningless without a use cap
     CONSTRAINT chk_feature_actions_consumes_use_on_needs_cap CHECK (
-        consumes_use_on IS NULL OR uses_max IS NOT NULL OR uses_max_expression IS NOT NULL
+        consumes_use_on IS NULL OR uses_max IS NOT NULL
     ),
     -- synergy_gate is a two-part precondition: both columns set, or neither
     CONSTRAINT chk_feature_actions_synergy_gate_pair CHECK (
@@ -94,7 +89,6 @@ CREATE TABLE feature_action_steps (
     damage_modifier INTEGER,
     damage_modifier_expression TEXT,
     damage_type VARCHAR(20),
-    damage_scale VARCHAR(10),
     aggregation VARCHAR(10),
 
     -- APPLY_CONDITION
@@ -112,7 +106,7 @@ CREATE TABLE feature_action_steps (
     modifier_condition_comparator VARCHAR(5),
     modifier_condition_value INTEGER,
 
-    -- PLAYER_CHOICE / any step forming part of a choice menu
+    -- any step forming part of a choice menu
     choice_group VARCHAR(100),
     choice_option VARCHAR(100),
     choice_picks INTEGER,
@@ -130,8 +124,7 @@ CREATE TABLE feature_action_steps (
 
     CONSTRAINT chk_feature_action_steps_step_type CHECK (step_type IN (
         'SPEND_RESOURCE', 'GAIN_RESOURCE', 'CLEAR_RESOURCE', 'ROLL', 'DAMAGE', 'APPLY_CONDITION',
-        'MODIFY_STAT', 'NARRATIVE', 'SUMMON', 'GRANT_SPOTLIGHT', 'PLAYER_CHOICE', 'CRAFT',
-        'NEGATE_EFFECT', 'RECLASSIFY_OUTCOME'
+        'MODIFY_STAT', 'NARRATIVE', 'SUMMON', 'NEGATE_EFFECT', 'RECLASSIFY_OUTCOME'
     )),
     CONSTRAINT chk_feature_action_steps_payer CHECK (payer IS NULL OR payer IN (
         'SELF', 'TARGET', 'ALLY', 'EACH_CREATURE_IN_AREA', 'GM'
@@ -152,9 +145,6 @@ CREATE TABLE feature_action_steps (
     )),
     CONSTRAINT chk_feature_action_steps_damage_type CHECK (damage_type IS NULL OR damage_type IN (
         'PHYSICAL', 'MAGIC', 'PHYSICAL_AND_MAGIC'
-    )),
-    CONSTRAINT chk_feature_action_steps_damage_scale CHECK (damage_scale IS NULL OR damage_scale IN (
-        'FULL', 'HALF'
     )),
     CONSTRAINT chk_feature_action_steps_aggregation CHECK (aggregation IS NULL OR aggregation IN (
         'SUM', 'MAX'
@@ -204,23 +194,3 @@ CREATE TABLE feature_action_steps (
 );
 
 CREATE INDEX idx_feature_action_steps_action ON feature_action_steps(feature_action_id);
-CREATE INDEX idx_feature_action_steps_step_type ON feature_action_steps(step_type);
-
--- ============================================================================
--- feature_action_step_materials: the repeating material bill of a CRAFT step
--- ============================================================================
-CREATE TABLE feature_action_step_materials (
-    id BIGSERIAL PRIMARY KEY,
-    feature_action_step_id BIGINT NOT NULL,
-    display_order INTEGER NOT NULL,
-    resource VARCHAR(50),
-    amount INTEGER NOT NULL,
-    "text" TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    last_modified_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT fk_feature_action_step_materials_step FOREIGN KEY (feature_action_step_id)
-        REFERENCES feature_action_steps(id) ON DELETE CASCADE
-);
-
-CREATE INDEX idx_feature_action_step_materials_step ON feature_action_step_materials(feature_action_step_id);

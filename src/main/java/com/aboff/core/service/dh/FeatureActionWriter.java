@@ -7,7 +7,6 @@ import com.aboff.core.model.entity.dh.Domain;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
-import com.aboff.core.model.entity.dh.FeatureActionStepMaterial;
 import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.repository.dh.DomainRepository;
 import jakarta.persistence.EntityManager;
@@ -115,7 +114,6 @@ public class FeatureActionWriter {
         action.setTrigger(input.getTrigger());
         action.setResetCadence(input.getResetCadence());
         action.setUsesMax(input.getUsesMax());
-        action.setUsesMaxExpression(input.getUsesMaxExpression());
         action.setExpiresOn(input.getExpiresOn());
         action.setEndsOn(input.getEndsOn());
         action.setConsumesUseOn(input.getConsumesUseOn());
@@ -146,7 +144,6 @@ public class FeatureActionWriter {
                 .rollType(input.getRollType())
                 .trait(input.getTrait())
                 .difficulty(input.getDifficulty())
-                .damageScale(input.getDamageScale())
                 .aggregation(input.getAggregation())
                 .conditionApplied(input.getConditionApplied())
                 .isTemporary(Boolean.TRUE.equals(input.getIsTemporary()))
@@ -187,17 +184,6 @@ public class FeatureActionWriter {
             }
         }
 
-        if (input.getMaterials() != null) {
-            for (FeatureActionStepInput.Material material : input.getMaterials()) {
-                step.getMaterials().add(FeatureActionStepMaterial.builder()
-                        .step(step)
-                        .displayOrder(step.getMaterials().size())
-                        .resource(material.getResource())
-                        .amount(material.getAmount())
-                        .text(material.getText())
-                        .build());
-            }
-        }
         return step;
     }
 }

@@ -140,10 +140,10 @@ public class CharacterSheetCardStateService {
 
     private void requireAllowed(FeatureActionStateDto entry, FeatureAction action, CharacterSheetDomainCard heldCard) {
         if (entry.getUsed() != null) {
-            if (action.getUsesMax() == null && action.getUsesMaxExpression() == null) {
+            if (action.getUsesMax() == null) {
                 throw new IllegalStateException("Action " + action.getId() + " has no use limit");
             }
-            if (action.getUsesMax() != null && entry.getUsed() > action.getUsesMax()) {
+            if (entry.getUsed() > action.getUsesMax()) {
                 throw new IllegalStateException(
                         "Action " + action.getId() + " has only " + action.getUsesMax() + " use(s)");
             }
