@@ -100,7 +100,6 @@ class FeatureActionServiceTest {
         assertThat(damage.getDamage()).isEqualTo(new FeatureActionStepResponse.Damage(
                 2, null, DiceType.D8, 3, null, DamageType.MAGIC));
         assertThat(damage.getModifier()).isNull();
-        assertThat(damage.getMaterials()).isNull();
         FeatureActionStepResponse modifyStat = action.getSteps().get(1);
         assertThat(modifyStat.getModifier()).isEqualTo(new FeatureActionStepResponse.Modifier(
                 ModifierTarget.EVASION, ModifierOperation.ADD, null, ModifierValueSource.HALF_AGILITY, null));

@@ -244,7 +244,7 @@ class FeatureActionImportControllerIntegrationTest {
     @Test
     void importActions_InvalidBody_NamesEachField() throws Exception {
         String invalid = """
-                {"actionType": "ACTIVE", "usesMax": 1, "usesMaxExpression": "example",
+                {"actionType": "ACTIVE", "usesMax": 1,
                  "synergyGate": {"domain": "CLOCKWORK"},
                  "steps": [
                    {"stepType": "NARRATIVE", "rendersChip": false, "text": "Example.", "range": "OUT_OF_RANGE"},
@@ -255,7 +255,7 @@ class FeatureActionImportControllerIntegrationTest {
         importActions(adminToken, true, body("Lantern of Glass", invalid))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
-                .andExpect(jsonPath(action + "usesMaxExclusive']").exists())
+                .andExpect(jsonPath(action + "resetCadenceCapped']").exists())
                 .andExpect(jsonPath(action + "synergyGate.minCount']").exists())
                 .andExpect(jsonPath(action + "steps[0].rangeAllowed']").exists())
                 .andExpect(jsonPath(action + "steps[1].resource']")
@@ -308,6 +308,7 @@ class FeatureActionImportControllerIntegrationTest {
             {"cards": [null]}                                                 | cards[0]
             {"cards": [{"name": "Example", "features": [null]}]}              | cards[0].features[0]
             {"cards": [{"name": "Example", "features": [{"description": "Example.", "actions": [null]}]}]} | cards[0].features[0].actions[0]
+            {"cards": [{"name": "Example", "features": [{"description": "Example.", "actions": [{"actionType": "ACTIVE", "steps": [null]}]}]}]} | cards[0].features[0].actions[0].steps[0]
             """)
     void importActions_NullEntry_NamesIt(String body, String path) throws Exception {
         importActions(adminToken, true, body)
@@ -315,31 +316,17 @@ class FeatureActionImportControllerIntegrationTest {
                 .andExpect(jsonPath("$.fieldErrors['" + path + "']").value("must not be null"));
     }
 
-    @ParameterizedTest(name = "{1}")
-    @CsvSource(delimiter = '|', textBlock = """
-            {"actionType": "ACTIVE", "steps": [null]} | steps[0]
-            {"actionType": "ACTIVE", "steps": [{"stepType": "CRAFT", "rendersChip": true, "materials": [null]}]} | steps[0].materials[0]
-            """)
-    void importActions_NullStepOrMaterial_NamesIt(String action, String path) throws Exception {
-        importActions(adminToken, true, body("Lantern of Glass", action))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors['cards[0].features[0].actions[0]." + path + "']")
-                        .value("must not be null"));
-    }
-
     @Test
     void importActions_BlankText_CountsAsMissing() throws Exception {
         String blanks = """
-                {"actionType": "ACTIVE", "label": "", "trigger": " ", "usesMaxExpression": "", "expiresOn": "",
+                {"actionType": "ACTIVE", "label": "", "trigger": " ", "expiresOn": "",
                  "notes": "", "steps": [
                    {"stepType": "SPEND_RESOURCE", "rendersChip": true, "payer": "SELF", "resource": "HOPE",
                     "amount": 1, "amountExpression": "", "conditionApplied": "", "substitutesFor": "",
                     "choiceGroup": "", "choiceOption": "", "choicePicksExpression": "", "text": " "},
                    {"stepType": "DAMAGE", "rendersChip": true, "payer": "TARGET", "roller": "SELF",
                     "damage": {"diceCount": 1, "diceCountExpression": "", "diceType": "D6", "modifier": 1,
-                               "modifierExpression": ""}},
-                   {"stepType": "CRAFT", "rendersChip": true,
-                    "materials": [{"resource": "", "amount": 1, "text": ""}]}]}
+                               "modifierExpression": ""}}]}
                 """;
         importOnce(body("Lantern of Glass", blanks), 0, 1, 0);
 

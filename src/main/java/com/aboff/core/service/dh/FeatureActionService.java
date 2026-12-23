@@ -6,7 +6,6 @@ import com.aboff.core.model.embeddable.DamageRoll;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.entity.dh.FeatureAction;
 import com.aboff.core.model.entity.dh.FeatureActionStep;
-import com.aboff.core.model.entity.dh.FeatureActionStepMaterial;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -46,7 +45,6 @@ public class FeatureActionService {
                 .trigger(admin ? action.getTrigger() : null)
                 .resetCadence(action.getResetCadence())
                 .usesMax(action.getUsesMax())
-                .usesMaxExpression(action.getUsesMaxExpression())
                 .consumesUseOn(action.getConsumesUseOn())
                 .expiresOn(admin ? action.getExpiresOn() : null)
                 .endsOn(action.getEndsOn())
@@ -78,7 +76,6 @@ public class FeatureActionService {
                 .trait(step.getTrait())
                 .difficulty(step.getDifficulty())
                 .damage(toDamageResponse(step))
-                .damageScale(step.getDamageScale())
                 .aggregation(step.getAggregation())
                 .conditionApplied(step.getConditionApplied())
                 .isTemporary(step.getIsTemporary())
@@ -91,8 +88,6 @@ public class FeatureActionService {
                 .choicePicksExpression(step.getChoicePicksExpression())
                 .choiceAllowRepeats(step.getChoiceAllowRepeats())
                 .text(admin ? step.getText() : null)
-                .materials(step.getMaterials().isEmpty() ? null
-                        : step.getMaterials().stream().map(this::toMaterialResponse).toList())
                 .build();
     }
 
@@ -126,14 +121,6 @@ public class FeatureActionService {
                                 .comparator(step.getModifierConditionComparator())
                                 .value(step.getModifierConditionValue())
                                 .build())
-                .build();
-    }
-
-    private FeatureActionStepResponse.Material toMaterialResponse(FeatureActionStepMaterial material) {
-        return FeatureActionStepResponse.Material.builder()
-                .resource(material.getResource())
-                .amount(material.getAmount())
-                .text(material.getText())
                 .build();
     }
 }

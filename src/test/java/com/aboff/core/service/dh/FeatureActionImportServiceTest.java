@@ -290,7 +290,6 @@ class FeatureActionImportServiceTest {
                 shapeChange("label", a -> a.setLabel("Other")),
                 shapeChange("cadence", a -> a.setResetCadence(ResetCadence.ANY_REST)),
                 shapeChange("use limit", a -> a.setUsesMax(2)),
-                shapeChange("use limit expression", a -> a.setUsesMaxExpression("example")),
                 shapeChange("step types", a -> a.getSteps().get(1).setStepType(FeatureStepType.NARRATIVE)),
                 shapeChange("step order", a -> a.setSteps(a.getSteps().reversed())),
                 shapeChange("step count", a -> a.setSteps(a.getSteps().subList(0, 1))));

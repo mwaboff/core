@@ -29,7 +29,6 @@ class FeatureActionTest {
         assertThat(step.getRepeatable()).isFalse();
         assertThat(step.getIsTemporary()).isFalse();
         assertThat(step.getChoiceAllowRepeats()).isTrue();
-        assertThat(step.getMaterials()).isEmpty();
     }
 
     @Test
@@ -37,11 +36,10 @@ class FeatureActionTest {
         Feature feature = Feature.builder().id(1L).name("Example").build();
         FeatureAction action = FeatureAction.builder().id(2L).feature(feature).build();
         FeatureActionStep step = FeatureActionStep.builder().id(3L).featureAction(action).build();
-        step.setMaterials(List.of(FeatureActionStepMaterial.builder().id(4L).step(step).build()));
         action.setSteps(List.of(step));
         feature.setActions(List.of(action));
 
         assertThat(feature.toString()).contains("Example");
-        assertThat(step.getMaterials().get(0).toString()).contains("Example");
+        assertThat(step.toString()).contains("Example");
     }
 }

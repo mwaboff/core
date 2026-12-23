@@ -39,8 +39,6 @@ public class FeatureActionResponse {
 
     private Integer usesMax;
 
-    private String usesMaxExpression;
-
     private UseGate consumesUseOn;
 
     /** Admin responses only. */

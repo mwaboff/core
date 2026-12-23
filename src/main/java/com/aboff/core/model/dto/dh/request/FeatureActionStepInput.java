@@ -3,7 +3,6 @@ package com.aboff.core.model.dto.dh.request;
 import com.aboff.core.model.enums.Aggregation;
 import com.aboff.core.model.enums.ConditionComparator;
 import com.aboff.core.model.enums.ConditionStat;
-import com.aboff.core.model.enums.DamageScale;
 import com.aboff.core.model.enums.DamageType;
 import com.aboff.core.model.enums.DiceType;
 import com.aboff.core.model.enums.FeatureStepType;
@@ -26,12 +25,14 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
-import java.util.List;
-
 /**
  * One step of a {@link FeatureActionInput}. Its place in the list is its order. See
  * {@code FeatureActionStep} for what each field means, and {@link RequiredStepFields} for which
  * ones each step type needs. Blank text counts as missing.
+ * <p>
+ * The names of the {@code @AssertTrue} methods are the error keys clients receive, without the
+ * {@code is}.
+ * </p>
  */
 @Data
 @Builder
@@ -71,8 +72,6 @@ public class FeatureActionStepInput {
     @Valid
     private Damage damage;
 
-    private DamageScale damageScale;
-
     private Aggregation aggregation;
 
     @Size(max = 50, message = "conditionApplied must be at most 50 characters")
@@ -108,9 +107,6 @@ public class FeatureActionStepInput {
 
     @JsonDeserialize(converter = BlankToNull.class)
     private String text;
-
-    @Valid
-    private List<@NotNull(message = "must not be null") Material> materials;
 
     /**
      * @return false if both halves of the pair are set
@@ -228,26 +224,5 @@ public class FeatureActionStepInput {
 
         @NotNull(message = "modifier.condition.value is required")
         private Integer value;
-    }
-
-    /**
-     * One line of a {@code CRAFT} step's material bill.
-     */
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class Material {
-
-        @Size(max = 50, message = "material.resource must be at most 50 characters")
-        @JsonDeserialize(converter = BlankToNull.class)
-        private String resource;
-
-        @NotNull(message = "material.amount is required")
-        @Positive(message = "material.amount must be at least 1")
-        private Integer amount;
-
-        @JsonDeserialize(converter = BlankToNull.class)
-        private String text;
     }
 }
