@@ -69,7 +69,7 @@ import java.util.stream.Collectors;
  * {@link CampaignService#hasGameMasterAccess}, the application's single definition of "is a GM".
  * </p>
  * <p>
- * <strong>Concurrency.</strong> There is no optimistic locking anywhere in this codebase.
+ * <strong>Concurrency.</strong> A run has no version to check, unlike a campaign's GM notes.
  * {@link #updateRunAdversary} follows the same convention as {@code CountdownService#updateCountdownValue}
  * and {@code CampaignService#updateFear}: absolute values, not deltas, so two GMs (or two open
  * tabs) resolve to last-write-wins instead of compounding a lost update. It locks the adversary's

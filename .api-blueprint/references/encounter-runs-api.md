@@ -192,7 +192,7 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
 
 ### PATCH /api/dh/encounter-runs/{runId}/adversaries/{instanceId}
 
-Updates a single adversary instance's live state within a run: marked HP/Stress, defeated, and/or note. **Partial update** -- a null/omitted field is left unchanged. Every provided field is an **absolute value, never a delta** (there is no optimistic locking anywhere in this codebase; absolute values are how concurrent GM clicks or two open tabs resolve to last-write-wins instead of compounding). The instance's row is locked during the update, so two requests that change **different** fields of one instance at the same moment both keep their change.
+Updates a single adversary instance's live state within a run: marked HP/Stress, defeated, and/or note. **Partial update** -- a null/omitted field is left unchanged. Every provided field is an **absolute value, never a delta** (a run has no version to check, unlike a campaign's GM notes; absolute values are how concurrent GM clicks or two open tabs resolve to last-write-wins instead of compounding). The instance's row is locked during the update, so two requests that change **different** fields of one instance at the same moment both keep their change.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 
