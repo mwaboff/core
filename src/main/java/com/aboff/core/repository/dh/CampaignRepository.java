@@ -133,6 +133,23 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
     List<Campaign> findActiveByCampaignCharacterSheetId(@Param("characterSheetId") Long characterSheetId);
 
     /**
+     * Finds the IDs of all active campaigns that contain a specific character sheet in any
+     * collection, lowest first. It loads no campaign, so each can still be locked with
+     * {@link #findActiveByIdForUpdate} afterwards.
+     *
+     * @param characterSheetId the ID of the character sheet
+     * @return IDs of active campaigns containing the character sheet, in ascending order
+     */
+    @Query("SELECT DISTINCT c.id FROM Campaign c " +
+           "LEFT JOIN c.pendingCharacterSheets pcs " +
+           "LEFT JOIN c.playerCharacters pc " +
+           "LEFT JOIN c.nonPlayerCharacters npc " +
+           "WHERE c.deletedAt IS NULL AND " +
+           "(pcs.id = :characterSheetId OR pc.id = :characterSheetId OR npc.id = :characterSheetId) " +
+           "ORDER BY c.id")
+    List<Long> findActiveCampaignIdsByCharacterSheetId(@Param("characterSheetId") Long characterSheetId);
+
+    /**
      * Finds all active campaigns with optional filters.
      * <p>
      * Supports filtering by creator ID and name (case-insensitive partial match).

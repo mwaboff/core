@@ -982,7 +982,7 @@ class CharacterSheetServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
-        when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of());
+        when(campaignRepository.findActiveCampaignIdsByCharacterSheetId(1L)).thenReturn(List.of());
 
         // Act
         characterSheetService.deleteCharacterSheet(1L, authentication);
@@ -1007,7 +1007,7 @@ class CharacterSheetServiceTest {
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
-        when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of());
+        when(campaignRepository.findActiveCampaignIdsByCharacterSheetId(1L)).thenReturn(List.of());
 
         // Act
         characterSheetService.deleteCharacterSheet(1L, authentication);
@@ -1035,7 +1035,9 @@ class CharacterSheetServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
-        when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of(campaign1, campaign2));
+        when(campaignRepository.findActiveCampaignIdsByCharacterSheetId(1L)).thenReturn(List.of(10L, 11L));
+        when(campaignRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(campaign1));
+        when(campaignRepository.findActiveByIdForUpdate(11L)).thenReturn(Optional.of(campaign2));
 
         // Act
         characterSheetService.deleteCharacterSheet(1L, authentication);

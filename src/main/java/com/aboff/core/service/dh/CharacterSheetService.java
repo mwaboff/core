@@ -44,6 +44,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -657,8 +658,12 @@ public class CharacterSheetService {
         // Validate access - must be owner or moderator+
         validateAccess(characterSheet, auth, "delete");
 
-        // Remove from any campaigns before soft deleting
-        List<Campaign> campaigns = campaignRepository.findActiveByCampaignCharacterSheetId(id);
+        // Remove from any campaigns before soft deleting. A roster is read only once its campaign is
+        // locked, so a change made at the same moment, such as an approval, is seen.
+        List<Campaign> campaigns = campaignRepository.findActiveCampaignIdsByCharacterSheetId(id).stream()
+                .map(campaignRepository::findActiveByIdForUpdate)
+                .flatMap(Optional::stream)
+                .toList();
         if (!campaigns.isEmpty()) {
             log.info("Removing character_sheet_id: {} from {} campaign(s) before soft delete", id, campaigns.size());
             for (Campaign campaign : campaigns) {

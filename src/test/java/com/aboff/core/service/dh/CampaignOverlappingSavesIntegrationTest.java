@@ -46,6 +46,9 @@ class CampaignOverlappingSavesIntegrationTest {
     private CampaignService campaignService;
 
     @Autowired
+    private CharacterSheetService characterSheetService;
+
+    @Autowired
     private CampaignRepository campaignRepository;
 
     @Autowired
@@ -123,6 +126,30 @@ class CampaignOverlappingSavesIntegrationTest {
         CharacterSheet saved = characterSheetRepository.findById(sheetId).orElseThrow();
         assertThat(saved.getHitPointMarked()).isEqualTo(3);
         assertThat(saved.isCompanionsEnabled()).isTrue();
+    }
+
+    @Test
+    void deleteCharacterSheet_WhileItIsApproved_LeavesTheRoster() throws Exception {
+        inTransaction(() -> {
+            Campaign campaign = campaignRepository.findById(campaignId).orElseThrow();
+            campaign.getPendingCharacterSheets().addAll(campaign.getPlayerCharacters());
+            campaign.getPlayerCharacters().clear();
+        });
+
+        overlap(
+                () -> campaignService.approveCharacterSheet(campaignId, sheetId, auth),
+                () -> characterSheetService.deleteCharacterSheet(sheetId, auth));
+
+        inTransaction(() -> {
+            Campaign campaign = campaignRepository.findById(campaignId).orElseThrow();
+            assertThat(campaign.getPendingCharacterSheets()).isEmpty();
+            assertThat(campaign.getPlayerCharacters()).isEmpty();
+        });
+        assertThat(characterSheetRepository.findById(sheetId).orElseThrow().isDeleted()).isTrue();
+    }
+
+    private void inTransaction(Runnable work) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> work.run());
     }
 
     /**
