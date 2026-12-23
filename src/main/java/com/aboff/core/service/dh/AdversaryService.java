@@ -733,7 +733,7 @@ public class AdversaryService {
      * <p>
      * This is the single mapping used everywhere an adversary's experiences are surfaced as full
      * objects -- both {@link #toResponse}'s {@code ?expand=experiences} and the encounter run's
-     * live stat block ({@code EncounterRunService}) call this rather than duplicating it. Only
+     * live stat block ({@code EncounterRunResponseMapper}) call this rather than duplicating it. Only
      * {@code id}, {@code description}, {@code modifier}, and timestamps are included -- an
      * adversary-linked experience has no character sheet, companion, or creator, unlike a
      * player's.
@@ -762,7 +762,7 @@ public class AdversaryService {
      * <p>
      * This is the single mapping used everywhere an adversary's features are surfaced as full
      * objects -- both {@link #toResponse}'s {@code ?expand=features} and the encounter run's live
-     * stat block ({@code EncounterRunService}) call this rather than duplicating it.
+     * stat block ({@code EncounterRunResponseMapper}) call this rather than duplicating it.
      * </p>
      *
      * @param features The features to map

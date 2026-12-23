@@ -46,8 +46,9 @@ import java.util.List;
  * per-instance live state, and completing or discarding it.
  * <p>
  * <strong>Snapshotting.</strong> {@link #startRun} copies the encounter's adversary instances
- * into {@link EncounterRunAdversary} rows, and its environment. From that point the run is independent of the source
- * encounter -- editing the saved encounter mid-fight has no effect on a run already in progress.
+ * into {@link EncounterRunAdversary} rows, and its environment, party size and extra-damage flag. From
+ * that point the run is independent of the source encounter -- editing the saved encounter mid-fight
+ * has no effect on a run already in progress.
  * Only {@link #resetRun} copies them again. {@link #addRunAdversary} and {@link #removeRunAdversary}
  * change which adversaries a run holds, without touching the encounter.
  * </p>
@@ -70,9 +71,10 @@ import java.util.List;
  * {@link #updateRunAdversary} follows the same convention as {@code CountdownService#updateCountdownValue}
  * and {@code CampaignService#updateFear}: absolute values, not deltas, so two GMs (or two open
  * tabs) resolve to last-write-wins instead of compounding a lost update. It locks the adversary's
- * row, and so do its conditions, so that different changes to one adversary all stay. Everything that starts, ends or
- * restarts a run, adds or removes its adversaries, or ends the GM turn takes turns on the encounter's
- * row instead: see {@link #loadRunForLifecycleChange}.
+ * row, as {@link #addCondition} and {@link #removeCondition} do, so that different changes to one
+ * adversary all stay. Everything that starts, ends or restarts a run, adds or removes its adversaries,
+ * or ends the GM turn takes turns on the encounter's row instead: see
+ * {@link #loadRunForLifecycleChange}.
  * </p>
  */
 @Service
@@ -303,8 +305,8 @@ public class EncounterRunService {
 
     /**
      * Updates a single adversary instance's live state within a run: marked HP/Stress, tokens,
-     * spotlights taken, defeated, and/or note. Every provided field is an absolute value, not a delta -- see the
-     * class javadoc on concurrency.
+     * spotlights taken, defeated, and/or note. Every provided field is an absolute value, not a
+     * delta -- see the class javadoc on concurrency.
      * <p>
      * {@code hitPointsMarked} and {@code stressMarked} are clamped to the adversary's
      * {@code hitPointMax}/{@code stressMax} rather than rejected outright, since a GM firing off
@@ -356,7 +358,8 @@ public class EncounterRunService {
 
         auditLogger.log(AuditAction.ENCOUNTER_RUN_ADVERSARY_UPDATED,
                 AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
-                String.format("run_id: %d instance_id: %d (hp: %d/%d, stress: %d/%d, tokens: %d, spotlights: %d, defeated: %b)",
+                String.format("run_id: %d instance_id: %d (hp: %d/%d, stress: %d/%d, tokens: %d, "
+                                + "spotlights: %d, defeated: %b)",
                         runId, instanceId, instance.getHitPointsMarked(), adversary.getHitPointMax(),
                         instance.getStressMarked(), adversary.getStressMax(), instance.getTokens(),
                         instance.getSpotlightsTaken(), instance.getIsDefeated()));
