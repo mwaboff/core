@@ -82,6 +82,15 @@ public class Campaign extends BaseEntity {
     @Column(name = "gm_notes", columnDefinition = "TEXT")
     private String gmNotes;
 
+    /**
+     * Goes up by one each time the text of the game master notes changes.
+     * A save that names an older version is refused, so it cannot overwrite text its author
+     * has not seen.
+     */
+    @Column(name = "gm_notes_version", nullable = false)
+    @Builder.Default
+    private Integer gmNotesVersion = 0;
+
     // ========== Ownership ==========
 
     /**

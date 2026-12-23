@@ -307,6 +307,82 @@ class CampaignGmScreenIntegrationTest {
                 .doesNotContain("<script");
     }
 
+    // ==================== PATCH GM NOTES — VERSION ====================
+
+    @Test
+    void updateGmNotes_FromCurrentVersion_SavesAndRaisesVersion() throws Exception {
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "first", 0, creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gmNotesVersion").value(1));
+
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "second", 1, gm2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gmNotes").value("second"))
+                .andExpect(jsonPath("$.gmNotesVersion").value(2));
+    }
+
+    @Test
+    void updateGmNotes_SecondGmFromTheSameVersion_Returns409AndChangesNothing() throws Exception {
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "from the creator", 0, creatorToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "from the second GM", 0, gm2Token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Edit Conflict"))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(jsonPath("$.path").value("/api/dh/campaigns/" + testCampaign.getId() + "/gm-notes"));
+
+        // What a client reads next, to show the other text.
+        mockMvc.perform(get("/api/dh/campaigns/{id}", testCampaign.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", gm2Token)))
+                .andExpect(jsonPath("$.gmNotes").value("from the creator"))
+                .andExpect(jsonPath("$.gmNotesVersion").value(1));
+    }
+
+    @Test
+    void updateGmNotes_RetryOfTheStoredText_SucceedsWithoutRaisingVersion() throws Exception {
+        // Cleaning changes this text, so the retry never equals the stored notes letter for letter.
+        String typed = "<div>Bridge</div>\r\ncollapses";
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), typed, 0, creatorToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), typed, 0, creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gmNotesVersion").value(1));
+    }
+
+    @Test
+    void updateGmNotes_WithoutVersion_OverwritesAndRaisesVersion() throws Exception {
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "first", 0, creatorToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "no version", gm2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gmNotes").value("no version"))
+                .andExpect(jsonPath("$.gmNotesVersion").value(2));
+
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "too late", 1, creatorToken))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void updateGmNotes_StaleVersionAsPlayer_Returns403() throws Exception {
+        seedGmScreenState();
+
+        mockMvc.perform(patchGmNotes(testCampaign.getId(), "sneaky", 99, player1Token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void updateFear_LeavesGmNotesVersionAlone() throws Exception {
+        seedGmScreenState();
+
+        mockMvc.perform(patchFear(testCampaign.getId(), 9, creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gmNotesVersion").value(4));
+    }
+
     // ==================== VISIBILITY: GET BY ID ====================
 
     @Test
@@ -317,6 +393,7 @@ class CampaignGmScreenIntegrationTest {
                         .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.gmNotes").value("Secret prep"))
+                .andExpect(jsonPath("$.gmNotesVersion").value(4))
                 .andExpect(jsonPath("$.fear").value(6));
     }
 
@@ -328,6 +405,7 @@ class CampaignGmScreenIntegrationTest {
                         .cookie(new Cookie("AUTH_TOKEN", player1Token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.gmNotes").doesNotExist())
+                .andExpect(jsonPath("$.gmNotesVersion").doesNotExist())
                 .andExpect(jsonPath("$.fear").value(6));
     }
 
@@ -341,6 +419,7 @@ class CampaignGmScreenIntegrationTest {
                         .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].gmNotes").value("Secret prep"))
+                .andExpect(jsonPath("$.content[0].gmNotesVersion").value(4))
                 .andExpect(jsonPath("$.content[0].fear").value(6));
     }
 
@@ -352,6 +431,7 @@ class CampaignGmScreenIntegrationTest {
                         .cookie(new Cookie("AUTH_TOKEN", player1Token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].gmNotes").doesNotExist())
+                .andExpect(jsonPath("$.content[0].gmNotesVersion").doesNotExist())
                 .andExpect(jsonPath("$.content[0].fear").value(6));
     }
 
@@ -366,6 +446,7 @@ class CampaignGmScreenIntegrationTest {
                         .cookie(new Cookie("AUTH_TOKEN", moderatorToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].gmNotes").value("Secret prep"))
+                .andExpect(jsonPath("$.content[0].gmNotesVersion").value(4))
                 .andExpect(jsonPath("$.content[0].fear").value(6));
     }
 
@@ -375,7 +456,8 @@ class CampaignGmScreenIntegrationTest {
                         .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fear").value(0))
-                .andExpect(jsonPath("$.gmNotes").doesNotExist());
+                .andExpect(jsonPath("$.gmNotes").doesNotExist())
+                .andExpect(jsonPath("$.gmNotesVersion").value(0));
     }
 
     // ==================== HELPER METHODS ====================
@@ -390,10 +472,16 @@ class CampaignGmScreenIntegrationTest {
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder patchGmNotes(
             Long campaignId, String notes, String token) throws Exception {
+        return patchGmNotes(campaignId, notes, null, token);
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder patchGmNotes(
+            Long campaignId, String notes, Integer version, String token) throws Exception {
         return patch(GM_NOTES_PATH, campaignId)
                 .cookie(new Cookie("AUTH_TOKEN", token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(gmNotesBody(notes));
+                .content(objectMapper.writeValueAsString(UpdateCampaignGmNotesRequest.builder()
+                        .gmNotes(notes).gmNotesVersion(version).build()));
     }
 
     private String fearBody(Integer fear) throws Exception {
@@ -405,13 +493,14 @@ class CampaignGmScreenIntegrationTest {
     }
 
     /**
-     * Sets a known Fear value and GM notes directly on the persisted campaign so
+     * Sets a known Fear value, GM notes and notes version directly on the persisted campaign so
      * visibility assertions do not depend on the PATCH endpoints.
      */
     private void seedGmScreenState() {
         Campaign campaign = campaignRepository.findById(testCampaign.getId()).orElseThrow();
         campaign.setFear(6);
         campaign.setGmNotes("Secret prep");
+        campaign.setGmNotesVersion(4);
         campaignRepository.save(campaign);
     }
 

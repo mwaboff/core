@@ -29,6 +29,20 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void handleEditConflict_ReturnsConflictInTheUsualErrorShape() {
+        ResponseEntity<ErrorResponse> response = handler.handleEditConflict(
+                new EditConflictException("changed somewhere else"),
+                request("/api/dh/campaigns/1/gm-notes"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(409);
+        assertThat(response.getBody().getError()).isEqualTo("Edit Conflict");
+        assertThat(response.getBody().getMessage()).isEqualTo("changed somewhere else");
+        assertThat(response.getBody().getPath()).isEqualTo("/api/dh/campaigns/1/gm-notes");
+    }
+
+    @Test
     void handleDataIntegrityViolation_ReturnsConflict() {
         ResponseEntity<ErrorResponse> response = handler.handleDataIntegrityViolation(
                 new DataIntegrityViolationException("duplicate key value violates unique constraint"),
