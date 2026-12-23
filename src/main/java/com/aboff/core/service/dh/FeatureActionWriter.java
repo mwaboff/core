@@ -104,14 +104,18 @@ public class FeatureActionWriter {
 
     private Domain findDomain(FeatureActionInput.SynergyGate gate, int actionIndex) {
         List<Domain> matches = domainRepository.findByNameIgnoreCaseAndDeletedAtIsNull(gate.getDomain());
-        return matches.stream()
-                .filter(domain -> matches.size() == 1 || domain.getName().equals(gate.getDomain()))
-                .findFirst()
-                .orElseThrow(() -> new InvalidFieldException(
-                        "actions[" + actionIndex + "].synergyGate.domain",
-                        "synergyGate.domain '" + gate.getDomain() + "' " + (matches.isEmpty()
-                                ? "is not a known domain"
-                                : "matches more than one domain; use the exact name")));
+        if (matches.size() == 1) {
+            return matches.get(0);
+        }
+        for (Domain domain : matches) {
+            if (domain.getName().equals(gate.getDomain())) {
+                return domain;
+            }
+        }
+        String problem = matches.isEmpty()
+                ? "is not a known domain" : "matches more than one domain; use the exact name";
+        throw new InvalidFieldException("actions[" + actionIndex + "].synergyGate.domain",
+                "synergyGate.domain '" + gate.getDomain() + "' " + problem);
     }
 
     private void apply(FeatureActionInput input, FeatureAction action, int displayOrder) {

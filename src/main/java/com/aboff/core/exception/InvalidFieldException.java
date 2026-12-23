@@ -5,6 +5,10 @@ import lombok.Getter;
 /**
  * Exception thrown when a service rejects one field of a request body, for a reason bean
  * validation cannot check. Reported to the client in the same form as a bean validation error.
+ * <p>
+ * Extends {@link IllegalStateException} because the feature action import catches that type to
+ * fail one card and carry on with the rest.
+ * </p>
  */
 @Getter
 public class InvalidFieldException extends IllegalStateException {
