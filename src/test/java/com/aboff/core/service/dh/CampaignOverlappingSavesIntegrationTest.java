@@ -12,6 +12,7 @@ import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.CharacterSheetRepository;
 import com.aboff.core.security.CustomUserDetails;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -146,6 +147,27 @@ class CampaignOverlappingSavesIntegrationTest {
             assertThat(campaign.getPlayerCharacters()).isEmpty();
         });
         assertThat(characterSheetRepository.findById(sheetId).orElseThrow().isDeleted()).isTrue();
+    }
+
+    @Test
+    void submitCharacterSheet_WhileItIsDeleted_IsRefused() {
+        inTransaction(() -> campaignRepository.findById(campaignId).orElseThrow().getPlayers().add(gm));
+
+        assertRefusedWhileDeleted(() -> campaignService.submitCharacterSheet(campaignId, sheetId, auth));
+    }
+
+    @Test
+    void addNonPlayerCharacter_WhileItIsDeleted_IsRefused() {
+        assertRefusedWhileDeleted(() -> campaignService.addNonPlayerCharacter(campaignId, sheetId, auth));
+    }
+
+    private void assertRefusedWhileDeleted(Runnable addToRoster) {
+        inTransaction(() -> campaignRepository.findById(campaignId).orElseThrow().getPlayerCharacters().clear());
+
+        assertThatThrownBy(() -> overlap(
+                () -> characterSheetService.deleteCharacterSheet(sheetId, auth),
+                addToRoster))
+                .hasCauseInstanceOf(EntityNotFoundException.class);
     }
 
     private void inTransaction(Runnable work) {

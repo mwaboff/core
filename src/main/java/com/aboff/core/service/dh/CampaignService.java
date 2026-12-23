@@ -49,6 +49,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -447,9 +448,11 @@ public class CampaignService {
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         Long userId = userDetails.getUserId();
 
+        // Locked before the campaign, so that a sheet being deleted is not put on the roster.
+        Optional<CharacterSheet> lockedSheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId);
         Campaign campaign = lockCampaign(campaignId);
 
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         // Must be the character sheet owner
@@ -574,12 +577,14 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse addNonPlayerCharacter(Long campaignId, Long characterSheetId, Authentication auth) {
+        // Locked before the campaign, so that a sheet being deleted is not put on the roster.
+        Optional<CharacterSheet> lockedSheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId);
         Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "add NPCs to");
         validateNotEnded(campaign, "add NPCs to");
 
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         // One-campaign constraint
