@@ -166,7 +166,7 @@ public class LevelUpService {
      */
     @Transactional
     public LevelUpResponse levelUp(Long characterSheetId, LevelUpRequest request, Authentication auth) {
-        CharacterSheet sheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet sheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         characterSheetService.validateAccess(sheet, auth, "level up");
@@ -356,7 +356,7 @@ public class LevelUpService {
     @Transactional
     @SuppressWarnings("unchecked")
     public CharacterSheetResponse undoLevelUp(Long characterSheetId, Authentication auth) {
-        CharacterSheet sheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet sheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         characterSheetService.validateAccess(sheet, auth, "undo level-up");

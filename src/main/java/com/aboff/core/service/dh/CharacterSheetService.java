@@ -620,6 +620,7 @@ public class CharacterSheetService {
         // Validate constraints after all updates
         validateConstraints(characterSheet);
 
+        characterSheet.touch();
         CharacterSheet updatedSheet = characterSheetRepository.save(characterSheet);
 
         // The new loadout comes first: it ends the effects of cards that left it, and decides
@@ -650,7 +651,7 @@ public class CharacterSheetService {
      */
     @Transactional
     public void deleteCharacterSheet(Long id, Authentication auth) {
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(id)
+        CharacterSheet characterSheet = characterSheetRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + id));
 
         // Validate access - must be owner or moderator+
@@ -720,7 +721,7 @@ public class CharacterSheetService {
      */
     @Transactional
     public CharacterSheetResponse updateNotes(Long id, String rawNotes, Authentication auth) {
-        CharacterSheet sheet = characterSheetRepository.findActiveById(id)
+        CharacterSheet sheet = characterSheetRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + id));
         validateAccess(sheet, auth, "update notes");
         log.info("Updating notes for character sheet id={}", id);

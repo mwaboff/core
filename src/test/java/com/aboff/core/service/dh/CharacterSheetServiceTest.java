@@ -981,7 +981,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of());
 
         // Act
@@ -1005,7 +1005,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
         when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of());
 
@@ -1034,7 +1034,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of(campaign1, campaign2));
 
         // Act
@@ -1061,7 +1061,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.deleteCharacterSheet(1L, authentication))
@@ -1074,7 +1074,7 @@ class CharacterSheetServiceTest {
     @Test
     void deleteCharacterSheet_WithInvalidId_ThrowsEntityNotFoundException() {
         // Arrange
-        when(characterSheetRepository.findActiveById(999L)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.deleteCharacterSheet(999L, authentication))
@@ -4048,7 +4048,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -4084,7 +4084,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
@@ -4121,7 +4121,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.updateNotes(1L, "Hacked notes", authentication))
@@ -4134,7 +4134,7 @@ class CharacterSheetServiceTest {
     @Test
     void updateNotes_NotFound_ThrowsEntityNotFoundException() {
         // Arrange
-        when(characterSheetRepository.findActiveById(99L)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         // Act & Assert
         assertThatThrownBy(() -> characterSheetService.updateNotes(99L, "Notes", authentication))
@@ -4157,7 +4157,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -4192,7 +4192,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
@@ -4228,7 +4228,7 @@ class CharacterSheetServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(invocation -> {
             CharacterSheet saved = invocation.getArgument(0);
             saved.setCommunityCards(new HashSet<>());
