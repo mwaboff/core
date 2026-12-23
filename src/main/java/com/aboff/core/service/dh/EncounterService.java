@@ -784,10 +784,6 @@ public class EncounterService {
     }
 
     /**
-     * Builds the {@link BattlePointCalculator.Adjustments} record from an encounter's six
-     * adjustment flags.
-     */
-    /**
      * Tier range and count per type of the adversaries the caller may see. A restricted one is
      * left out, so the summary does not give away what its stub hides.
      */
@@ -810,6 +806,10 @@ public class EncounterService {
         }
     }
 
+    /**
+     * Builds the {@link BattlePointCalculator.Adjustments} record from the four adjustments the GM
+     * chooses. {@link BattlePointCalculator.Adjustments#forRoster} sets the other two.
+     */
     private BattlePointCalculator.Adjustments toAdjustments(Encounter encounter) {
         return new BattlePointCalculator.Adjustments(
                 Boolean.TRUE.equals(encounter.getAdjustmentEasier()),

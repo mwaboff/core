@@ -1,10 +1,5 @@
 package com.aboff.core.controller.dh;
 
-import com.aboff.core.model.entity.dh.EncounterAdversary;
-import java.util.stream.Collectors;
-import java.util.Arrays;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.ParameterizedTest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.entity.ActiveToken;
@@ -12,6 +7,7 @@ import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.Encounter;
+import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.Environment;
 import com.aboff.core.model.entity.dh.Expansion;
@@ -32,6 +28,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -42,8 +40,10 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -198,6 +198,27 @@ class EncounterControllerIntegrationTest {
                 .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
                 .andExpect(jsonPath("$.adjustmentHarder").value(true))
                 .andExpect(jsonPath("$.suggestedBattlePoints").value(14));
+    }
+
+    @Test
+    void updateEncounter_RosterAdjustmentsSentThatDisagreeWithTheRoster_RosterWins() throws Exception {
+        Adversary solo = createAdversary("Dragon", AdversaryType.SOLO, 1);
+        Encounter encounter = createEncounter("Fight", regularUser, false, false);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .partySize(4)
+                .adversaryIds(List.of(solo.getId(), solo.getId()))
+                .build();
+        String body = objectMapper.writeValueAsString(request)
+                .replaceFirst("\\{", "{\"adjustmentTwoPlusSolos\":false,\"adjustmentNoElites\":true,");
+
+        mockMvc.perform(put("/api/dh/encounters/{id}", encounter.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
+                .andExpect(jsonPath("$.adjustmentNoElites").value(false))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(12));
     }
 
     @Test

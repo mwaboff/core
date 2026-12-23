@@ -177,17 +177,20 @@ public class EncounterResponse implements Restrictable {
     private Integer spentBattlePoints;
 
     /**
-     * Lowest tier among the adversaries, counting a changed tier. Null for an empty roster.
+     * Lowest tier among the adversaries the caller may see, counting a changed tier.
+     * Null when there are none.
      */
     private Integer lowestTier;
 
     /**
-     * Highest tier among the adversaries, counting a changed tier. Null for an empty roster.
+     * Highest tier among the adversaries the caller may see, counting a changed tier.
+     * Null when there are none.
      */
     private Integer highestTier;
 
     /**
-     * Number of adversary instances of each type. Empty for an empty roster.
+     * Number of adversary instances of each type, leaving out those the caller may not see.
+     * Empty when there are none.
      */
     private Map<AdversaryType, Integer> adversaryTypeCounts;
 

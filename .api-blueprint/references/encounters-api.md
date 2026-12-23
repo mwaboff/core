@@ -618,14 +618,16 @@ Computed on read from the static retier table (`ImprovisedTierStatistics`) -- ne
 | environment_id              | BIGINT       | Yes      | FK to environments (SET NULL on delete) |
 | party_size                  | INTEGER      | Yes      | 1-12; manually entered, drives Battle Point math |
 | adjustment_easier           | BOOLEAN      | No       | Default false; -1 Battle Point          |
-| adjustment_two_plus_solos   | BOOLEAN      | No       | Unused: worked out from the roster      |
+| adjustment_two_plus_solos   | BOOLEAN      | No       | Unused, default false (see below)       |
 | adjustment_bonus_damage     | BOOLEAN      | No       | Default false; -2 Battle Points         |
 | adjustment_lower_tier       | BOOLEAN      | No       | Default false; +1 Battle Point          |
-| adjustment_no_elites        | BOOLEAN      | No       | Unused: worked out from the roster      |
+| adjustment_no_elites        | BOOLEAN      | No       | Unused, default false (see below)       |
 | adjustment_harder           | BOOLEAN      | No       | Default false; +2 Battle Points         |
 | deleted_at                  | TIMESTAMP    | Yes      | Null = active                           |
 | created_at                  | TIMESTAMP    | No       | Auto-set                                |
 | last_modified_at            | TIMESTAMP    | No       | Auto-set                                |
+
+`adjustment_two_plus_solos` and `adjustment_no_elites` stay for now because the previous version still writes them, so they go in a later release.
 
 **Check Constraints:**
 - `check_encounter_tier_valid` -- tier IS NULL OR (tier >= 1 AND tier <= 4)
