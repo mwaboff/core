@@ -87,6 +87,9 @@ Retrieves a paginated list of encounters. Returns encounters that are official, 
       "adjustmentHarder": false,
       "suggestedBattlePoints": 14,
       "spentBattlePoints": 12,
+      "lowestTier": 1,
+      "highestTier": 1,
+      "adversaryTypeCounts": {"BRUISER": 1, "SKULK": 2},
       "createdAt": "2026-03-13T10:00:00",
       "lastModifiedAt": "2026-03-13T10:00:00"
     }
@@ -185,6 +188,9 @@ Retrieves a single encounter by ID. Access is restricted to official, public, or
   "adjustmentHarder": false,
   "suggestedBattlePoints": 14,
   "spentBattlePoints": 4,
+  "lowestTier": 1,
+  "highestTier": 1,
+  "adversaryTypeCounts": {"BRUISER": 1},
   "createdAt": "2026-03-13T10:00:00",
   "lastModifiedAt": "2026-03-13T10:00:00"
 }
@@ -268,10 +274,8 @@ Creates a new encounter. The authenticated user becomes the creator.
 | srd                      | Boolean                 | No       | -       | SRD-licensed content flag; silently coerced to false for non-ADMIN callers. Currently inert -- see [Content Gating](#content-gating) |
 | partySize                | Integer                 | No       | -       | 1-12; manually entered, never derived from a campaign roster |
 | adjustmentEasier         | Boolean                 | No       | false   | -1 Battle Point                                   |
-| adjustmentTwoPlusSolos   | Boolean                 | No       | false   | -2 Battle Points                                  |
 | adjustmentBonusDamage    | Boolean                 | No       | false   | -2 Battle Points                                  |
 | adjustmentLowerTier      | Boolean                 | No       | false   | +1 Battle Point                                   |
-| adjustmentNoElites       | Boolean                 | No       | false   | +1 Battle Point                                   |
 | adjustmentHarder         | Boolean                 | No       | false   | +2 Battle Points                                  |
 | adversaries              | List\<AdversaryEntry\>  | No       | -       | Preferred over `adversaryIds` (see below)         |
 | adversaryIds             | List\<Long\>            | No       | -       | **Deprecated** -- see below                       |
@@ -283,6 +287,8 @@ Creates a new encounter. The authenticated user becomes the creator.
 | adversaryId  | Long    | Yes      | Must reference existing adversary   |
 | label        | String  | No       | Max 100 characters, e.g. "Archer A" |
 | tierOverride | Integer | No       | 1-4; retiers this instance          |
+
+`adjustmentTwoPlusSolos` and `adjustmentNoElites` are not request fields: the server works them out from the roster (see [Battle Points](#battle-points)). A client that still sends them gets no error and the values are ignored.
 
 **Note on `adversaries` vs. `adversaryIds`:** Each entry represents a single adversary instance; to include 2 Goblin Scouts (adversary ID 5), add two entries with `adversaryId: 5`. `adversaries` is preferred -- it also carries a per-instance GM `label` and `tierOverride`. The bare `adversaryIds` list (`[5, 5, 7]`) is kept **only** for backward compatibility with existing clients; if both fields are provided, `adversaries` wins and `adversaryIds` is ignored. Instances get a `displayOrder` assigned in list order starting at 0.
 
@@ -309,6 +315,9 @@ Creates a new encounter. The authenticated user becomes the creator.
   "adjustmentHarder": true,
   "suggestedBattlePoints": 16,
   "spentBattlePoints": 6,
+  "lowestTier": 1,
+  "highestTier": 3,
+  "adversaryTypeCounts": {"SKULK": 2, "STANDARD": 1},
   "createdAt": "2026-03-13T10:00:00",
   "lastModifiedAt": "2026-03-13T10:00:00"
 }
@@ -390,6 +399,8 @@ Updates an existing encounter. Supports partial updates.
 }
 ```
 
+As on create, `adjustmentTwoPlusSolos` and `adjustmentNoElites` are ignored if sent.
+
 **Note on `adversaries` / `adversaryIds`:** If either is provided, it completely replaces the existing adversary list (same preference rule as create: `adversaries` wins if both are sent). The deprecated bare `adversaryIds` list still works for backward compatibility.
 
 **Field Validation:**
@@ -406,10 +417,8 @@ Updates an existing encounter. Supports partial updates.
 | isPublic                 | Boolean                 | -                                                  |
 | partySize                | Integer                 | 1-12                                               |
 | adjustmentEasier         | Boolean                 | -1 Battle Point when true                          |
-| adjustmentTwoPlusSolos   | Boolean                 | -2 Battle Points when true                         |
 | adjustmentBonusDamage    | Boolean                 | -2 Battle Points when true                         |
 | adjustmentLowerTier      | Boolean                 | +1 Battle Point when true                          |
-| adjustmentNoElites       | Boolean                 | +1 Battle Point when true                          |
 | adjustmentHarder         | Boolean                 | +2 Battle Points when true                         |
 | adversaries              | List\<AdversaryEntry\>  | Replaces all if provided; see AdversaryEntry above |
 | adversaryIds             | List\<Long\>            | **Deprecated**; replaces all if provided           |
@@ -551,6 +560,9 @@ Removes a specific adversary instance from an encounter.
   "adjustmentHarder": false,
   "suggestedBattlePoints": 2,
   "spentBattlePoints": 2,
+  "lowestTier": 1,
+  "highestTier": 1,
+  "adversaryTypeCounts": {"STANDARD": 1},
   "createdAt": "2026-03-13T10:00:00",
   "lastModifiedAt": "2026-03-13T10:00:00",
   "deletedAt": null
@@ -605,10 +617,10 @@ Computed on read from the static retier table (`ImprovisedTierStatistics`) -- ne
 | environment_id              | BIGINT       | Yes      | FK to environments (SET NULL on delete) |
 | party_size                  | INTEGER      | Yes      | 1-12; manually entered, drives Battle Point math |
 | adjustment_easier           | BOOLEAN      | No       | Default false; -1 Battle Point          |
-| adjustment_two_plus_solos   | BOOLEAN      | No       | Default false; -2 Battle Points         |
+| adjustment_two_plus_solos   | BOOLEAN      | No       | Unused: worked out from the roster      |
 | adjustment_bonus_damage     | BOOLEAN      | No       | Default false; -2 Battle Points         |
 | adjustment_lower_tier       | BOOLEAN      | No       | Default false; +1 Battle Point          |
-| adjustment_no_elites        | BOOLEAN      | No       | Default false; +1 Battle Point          |
+| adjustment_no_elites        | BOOLEAN      | No       | Unused: worked out from the roster      |
 | adjustment_harder           | BOOLEAN      | No       | Default false; +2 Battle Points         |
 | deleted_at                  | TIMESTAMP    | Yes      | Null = active                           |
 | created_at                  | TIMESTAMP    | No       | Auto-set                                |
@@ -639,12 +651,30 @@ Computed on read from the static retier table (`ImprovisedTierStatistics`) -- ne
 
 ## Battle Points
 
-Two values are calculated server-side and returned read-only:
+These values are calculated server-side and returned read-only:
 
-- **`suggestedBattlePoints`** -- the budget: `(3 * partySize) + 2`, adjusted by whichever of the six `adjustment*` flags are set (`easier` -1, `twoPlusSolos` -2, `bonusDamage` -2, `lowerTier` +1, `noElites` +1, `harder` +2). A null or unset `partySize` is treated as 0.
+- **`suggestedBattlePoints`** -- the budget: `(3 * partySize) + 2`, plus the adjustments below. A null or unset `partySize` is treated as 0.
 - **`spentBattlePoints`** -- what the encounter's adversary instances actually cost. Every non-Minion instance costs its `adversaryType`'s fixed Battle Point value (1 for Social/Support, 2 for Horde/Ranged/Skulk/Standard, 3 for Leader, 4 for Bruiser, 5 for Solo). **Minions are billed per group**, not individually: `ceil(minionCount / partySize)`, so a party of 4 facing 8 Minions spends 2 points, not 8. A null or non-positive `partySize` is treated as 1 for this grouping, so it never divides by zero.
 
-Both are computed by `BattlePointCalculator`, the single place this math lives (mirrored in the frontend for instant feedback, but the server value always wins on save).
+| Adjustment               | Points | Decided by |
+|--------------------------|--------|------------|
+| adjustmentEasier         | -1     | The GM (request field) |
+| adjustmentTwoPlusSolos   | -2     | The roster: two or more Solo instances |
+| adjustmentBonusDamage    | -2     | The GM (request field) |
+| adjustmentLowerTier      | +1     | The GM (request field) |
+| adjustmentNoElites       | +1     | The roster: at least one adversary, and no Bruiser, Horde, Leader or Solo |
+| adjustmentHarder         | +2     | The GM (request field) |
+
+The two roster adjustments are worked out each time an encounter is read, and the response says what applies. A value sent in a request is ignored, even when it disagrees with the roster. This also applies to encounters saved before the server did this: when opened again they show the corrected flags and budget, which may differ from what was shown when they were saved. Nothing needs to be saved again.
+
+### Roster summary
+
+- **`lowestTier`, `highestTier`** -- the range of adversary tiers, using `tierOverride` where set. Omitted when there is nothing to count. The environment is not counted.
+- **`adversaryTypeCounts`** -- instances per `adversaryType`, for example `{"LEADER": 1, "MINION": 4}`. `{}` for an empty roster. Types with none are absent.
+
+Restricted adversaries (see [Content Gating](#content-gating)) are left out of the roster summary. They still count towards the Battle Points.
+
+All of the rules are in `BattlePointCalculator` (mirrored in the frontend for instant feedback, but the server value always wins on save).
 
 ---
 

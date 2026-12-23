@@ -47,7 +47,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.IntSummaryStatistics;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -190,10 +193,8 @@ public class EncounterService {
                 .isPublic(request.getIsPublic() != null ? request.getIsPublic() : false)
                 .partySize(request.getPartySize())
                 .adjustmentEasier(nullToFalse(request.getAdjustmentEasier()))
-                .adjustmentTwoPlusSolos(nullToFalse(request.getAdjustmentTwoPlusSolos()))
                 .adjustmentBonusDamage(nullToFalse(request.getAdjustmentBonusDamage()))
                 .adjustmentLowerTier(nullToFalse(request.getAdjustmentLowerTier()))
-                .adjustmentNoElites(nullToFalse(request.getAdjustmentNoElites()))
                 .adjustmentHarder(nullToFalse(request.getAdjustmentHarder()))
                 .encounterAdversaries(new ArrayList<>())
                 .build();
@@ -279,17 +280,11 @@ public class EncounterService {
         if (request.getAdjustmentEasier() != null) {
             encounter.setAdjustmentEasier(request.getAdjustmentEasier());
         }
-        if (request.getAdjustmentTwoPlusSolos() != null) {
-            encounter.setAdjustmentTwoPlusSolos(request.getAdjustmentTwoPlusSolos());
-        }
         if (request.getAdjustmentBonusDamage() != null) {
             encounter.setAdjustmentBonusDamage(request.getAdjustmentBonusDamage());
         }
         if (request.getAdjustmentLowerTier() != null) {
             encounter.setAdjustmentLowerTier(request.getAdjustmentLowerTier());
-        }
-        if (request.getAdjustmentNoElites() != null) {
-            encounter.setAdjustmentNoElites(request.getAdjustmentNoElites());
         }
         if (request.getAdjustmentHarder() != null) {
             encounter.setAdjustmentHarder(request.getAdjustmentHarder());
@@ -454,10 +449,8 @@ public class EncounterService {
                 .environment(original.getEnvironment())
                 .partySize(original.getPartySize())
                 .adjustmentEasier(original.getAdjustmentEasier())
-                .adjustmentTwoPlusSolos(original.getAdjustmentTwoPlusSolos())
                 .adjustmentBonusDamage(original.getAdjustmentBonusDamage())
                 .adjustmentLowerTier(original.getAdjustmentLowerTier())
-                .adjustmentNoElites(original.getAdjustmentNoElites())
                 .adjustmentHarder(original.getAdjustmentHarder())
                 .encounterAdversaries(new ArrayList<>())
                 .build();
@@ -619,6 +612,9 @@ public class EncounterService {
             return ContentRedaction.stub(EncounterResponse::new, encounter.getId(), null);
         }
 
+        List<AdversaryType> roster = toAdversaryTypes(encounter);
+        BattlePointCalculator.Adjustments adjustments = toAdjustments(encounter).forRoster(roster);
+
         EncounterResponse.EncounterResponseBuilder builder = EncounterResponse.builder()
                 .id(encounter.getId())
                 .name(encounter.getName())
@@ -630,18 +626,18 @@ public class EncounterService {
                 .creatorId(encounter.getCreatedBy().getId())
                 .partySize(encounter.getPartySize())
                 .adjustmentEasier(encounter.getAdjustmentEasier())
-                .adjustmentTwoPlusSolos(encounter.getAdjustmentTwoPlusSolos())
+                .adjustmentTwoPlusSolos(adjustments.twoPlusSolos())
                 .adjustmentBonusDamage(encounter.getAdjustmentBonusDamage())
                 .adjustmentLowerTier(encounter.getAdjustmentLowerTier())
-                .adjustmentNoElites(encounter.getAdjustmentNoElites())
+                .adjustmentNoElites(adjustments.noElites())
                 .adjustmentHarder(encounter.getAdjustmentHarder())
-                .suggestedBattlePoints(BattlePointCalculator.suggestedBudget(
-                        encounter.getPartySize(), toAdjustments(encounter)))
-                .spentBattlePoints(BattlePointCalculator.spentPoints(
-                        toAdversaryTypes(encounter), encounter.getPartySize()))
+                .suggestedBattlePoints(BattlePointCalculator.suggestedBudget(encounter.getPartySize(), adjustments))
+                .spentBattlePoints(BattlePointCalculator.spentPoints(roster, encounter.getPartySize()))
                 .createdAt(encounter.getCreatedAt())
                 .lastModifiedAt(encounter.getLastModifiedAt())
                 .deletedAt(encounter.getDeletedAt());
+
+        addRosterSummary(builder, encounter);
 
         // Campaign ID
         if (encounter.getCampaign() != null) {
@@ -791,13 +787,36 @@ public class EncounterService {
      * Builds the {@link BattlePointCalculator.Adjustments} record from an encounter's six
      * adjustment flags.
      */
+    /**
+     * Tier range and count per type of the adversaries the caller may see. A restricted one is
+     * left out, so the summary does not give away what its stub hides.
+     */
+    private void addRosterSummary(EncounterResponse.EncounterResponseBuilder builder, Encounter encounter) {
+        Map<AdversaryType, Integer> typeCounts = new EnumMap<>(AdversaryType.class);
+        IntSummaryStatistics tiers = new IntSummaryStatistics();
+
+        for (EncounterAdversary instance : encounter.getEncounterAdversaries()) {
+            Adversary adversary = instance.getAdversary();
+            if (!contentAccessService.mayView(adversary.getIsOfficial(), adversary.getSrd())) {
+                continue;
+            }
+            typeCounts.merge(adversary.getAdversaryType(), 1, Integer::sum);
+            tiers.accept(instance.getTierOverride() != null ? instance.getTierOverride() : adversary.getTier());
+        }
+
+        builder.adversaryTypeCounts(typeCounts);
+        if (tiers.getCount() > 0) {
+            builder.lowestTier(tiers.getMin()).highestTier(tiers.getMax());
+        }
+    }
+
     private BattlePointCalculator.Adjustments toAdjustments(Encounter encounter) {
         return new BattlePointCalculator.Adjustments(
                 Boolean.TRUE.equals(encounter.getAdjustmentEasier()),
-                Boolean.TRUE.equals(encounter.getAdjustmentTwoPlusSolos()),
+                false, // two or more Solos: set by forRoster
                 Boolean.TRUE.equals(encounter.getAdjustmentBonusDamage()),
                 Boolean.TRUE.equals(encounter.getAdjustmentLowerTier()),
-                Boolean.TRUE.equals(encounter.getAdjustmentNoElites()),
+                false, // no Bruisers, Hordes, Leaders or Solos: set by forRoster
                 Boolean.TRUE.equals(encounter.getAdjustmentHarder()));
     }
 

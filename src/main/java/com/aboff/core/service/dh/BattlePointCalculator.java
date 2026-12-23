@@ -2,7 +2,9 @@ package com.aboff.core.service.dh;
 
 import com.aboff.core.model.enums.AdversaryType;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Pure, stateless calculator for Daggerheart's encounter Battle Point budget and spend.
@@ -10,9 +12,9 @@ import java.util.List;
  * Implements the rules printed in {@code resources/rules/chapters/core-04-adversaries-and-environments.md}:
  * </p>
  * <ul>
- *   <li><strong>Budget:</strong> {@code (3 * party size) + 2}, adjusted by the six optional
- *       modifiers a GM may toggle (easier/harder, extra Solos, bonus damage, lower tier,
- *       no elites).</li>
+ *   <li><strong>Budget:</strong> {@code (3 * party size) + 2}, plus six adjustments. The GM chooses
+ *       four (easier, harder, bonus damage, lower tier). The other two (extra Solos, no elites)
+ *       follow from the roster, see {@link Adjustments#forRoster}.</li>
  *   <li><strong>Spend:</strong> every non-Minion adversary instance costs its
  *       {@link AdversaryType#getBattlePoints()}. Minions are billed per <em>group</em> --
  *       one point per group of Minions equal to the party size, not one point per Minion.</li>
@@ -24,12 +26,15 @@ import java.util.List;
  */
 public final class BattlePointCalculator {
 
+    private static final Set<AdversaryType> ELITE_TYPES = Set.of(
+            AdversaryType.BRUISER, AdversaryType.HORDE, AdversaryType.LEADER, AdversaryType.SOLO);
+
     private BattlePointCalculator() {
         // Static utility class - prevent instantiation
     }
 
     /**
-     * The six optional Battle Point adjustments a GM may toggle for an encounter.
+     * The six Battle Point adjustments of an encounter.
      * <p>
      * Each flag maps to a fixed budget delta:
      * </p>
@@ -59,6 +64,23 @@ public final class BattlePointCalculator {
 
         /** Adjustments instance with every flag off, i.e. no change to the base budget. */
         public static final Adjustments NONE = new Adjustments(false, false, false, false, false, false);
+
+        /**
+         * These adjustments with {@code twoPlusSolos} and {@code noElites} set from the roster,
+         * whatever they were before. An empty roster gets neither.
+         *
+         * @param roster The type of each adversary instance in the encounter
+         * @return The adjustments that apply to this roster
+         */
+        public Adjustments forRoster(List<AdversaryType> roster) {
+            return new Adjustments(
+                    easier,
+                    Collections.frequency(roster, AdversaryType.SOLO) >= 2,
+                    bonusDamage,
+                    lowerTier,
+                    !roster.isEmpty() && roster.stream().noneMatch(ELITE_TYPES::contains),
+                    harder);
+        }
     }
 
     /**

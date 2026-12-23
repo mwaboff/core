@@ -1,5 +1,10 @@
 package com.aboff.core.controller.dh;
 
+import com.aboff.core.model.entity.dh.EncounterAdversary;
+import java.util.stream.Collectors;
+import java.util.Arrays;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.entity.ActiveToken;
@@ -49,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Integration tests for EncounterController.
  * <p>
  * EncounterController had no integration test coverage before this Battle Point / encounter
- * model work. Focuses on what changed: party size and the six Battle Point adjustment flags,
+ * model work. Focuses on what changed: party size and the Battle Point adjustments,
  * the richer per-instance adversary entries (label / tierOverride) alongside the deprecated
  * bare {@code adversaryIds} list, and the optional environment relation -- exercised against a
  * real Postgres so the new CHECK constraints and FK are actually validated, not just mocked.
@@ -162,25 +167,100 @@ class EncounterControllerIntegrationTest {
                 .andExpect(jsonPath("$.adversaries.length()").value(8));
     }
 
-    @Test
-    void createEncounter_HarderThenTwoPlusSolosAdjustments_NetsBackToBaseBudget() throws Exception {
-        // Arrange - manual QA script: toggle "more dangerous" -> 16, then "2+ Solos" -> 14
-        CreateEncounterRequest request = CreateEncounterRequest.builder()
-                .name("Adjusted Fight")
-                .partySize(4)
-                .adjustmentHarder(true)
-                .adjustmentTwoPlusSolos(true)
-                .build();
+    // ==================== ADJUSTMENTS THAT FOLLOW FROM THE ROSTER ====================
 
-        // Act & Assert
-        mockMvc.perform(post("/api/dh/encounters")
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            SOLO SOLO            | true  | false | 12
+            SOLO SOLO SOLO       | true  | false | 12
+            SOLO                 | false | false | 14
+            STANDARD RANGED      | false | true  | 15
+            MINION SOCIAL SKULK  | false | true  | 15
+            STANDARD BRUISER     | false | false | 14
+            STANDARD HORDE       | false | false | 14
+            STANDARD LEADER      | false | false | 14
+            """)
+    void createEncounter_WithoutRosterAdjustmentsSent_WorksThemOutFromTheRoster(
+            String roster, boolean twoPlusSolos, boolean noElites, int budget) throws Exception {
+        postEncounter(roster, "")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(twoPlusSolos))
+                .andExpect(jsonPath("$.adjustmentNoElites").value(noElites))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(budget));
+    }
+
+    @Test
+    void createEncounter_RosterAdjustmentsSentThatDisagreeWithTheRoster_RosterWins() throws Exception {
+        postEncounter("BRUISER", ",\"adjustmentTwoPlusSolos\":true,\"adjustmentNoElites\":true")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(false))
+                .andExpect(jsonPath("$.adjustmentNoElites").value(false))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(14));
+        postEncounter("SOLO SOLO", ",\"adjustmentTwoPlusSolos\":false,\"adjustmentHarder\":true")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
+                .andExpect(jsonPath("$.adjustmentHarder").value(true))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(14));
+    }
+
+    @Test
+    void createEncounter_EmptyRoster_HasNoRosterAdjustmentsTiersOrCounts() throws Exception {
+        postEncounter("", "")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(false))
+                .andExpect(jsonPath("$.adjustmentNoElites").value(false))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(14))
+                .andExpect(jsonPath("$.lowestTier").doesNotExist())
+                .andExpect(jsonPath("$.highestTier").doesNotExist())
+                .andExpect(jsonPath("$.adversaryTypeCounts").isEmpty());
+    }
+
+    @Test
+    void createEncounter_MixedRoster_ReturnsTierRangeAndCountPerType() throws Exception {
+        Adversary minion = createAdversary("Rat", AdversaryType.MINION, 2);
+        Adversary leader = createAdversary("Captain", AdversaryType.LEADER, 2);
+        String body = """
+                {"name":"Mixed","partySize":4,"adversaries":[
+                  {"adversaryId":%d},{"adversaryId":%d},
+                  {"adversaryId":%d,"tierOverride":4},{"adversaryId":%d,"tierOverride":1}]}
+                """.formatted(minion.getId(), minion.getId(), leader.getId(), leader.getId());
+
+        postJson(body)
+                .andExpect(jsonPath("$.lowestTier").value(1))
+                .andExpect(jsonPath("$.highestTier").value(4))
+                .andExpect(jsonPath("$.adversaryTypeCounts.MINION").value(2))
+                .andExpect(jsonPath("$.adversaryTypeCounts.LEADER").value(2));
+    }
+
+    @Test
+    void getEncounter_SavedWithOutdatedRosterAdjustments_ShowsTheCorrectedBudget() throws Exception {
+        Adversary solo = createAdversary("Dragon", AdversaryType.SOLO, 1);
+        Encounter encounter = createEncounter("Old Fight", regularUser, false, false);
+        encounter.setPartySize(4);
+        for (int order = 0; order < 2; order++) {
+            encounter.getEncounterAdversaries().add(EncounterAdversary.builder()
+                    .encounter(encounter).adversary(solo).displayOrder(order).build());
+        }
+        encounterRepository.saveAndFlush(encounter);
+
+        mockMvc.perform(get("/api/dh/encounters/{id}", encounter.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(12));
+    }
+
+    private ResultActions postEncounter(String roster, String extraFields) throws Exception {
+        String entries = Arrays.stream(roster.split(" "))
+                .filter(type -> !type.isBlank())
+                .map(type -> "{\"adversaryId\":"
+                        + createAdversary(type, AdversaryType.valueOf(type), 1).getId() + "}")
+                .collect(Collectors.joining(","));
+        return postJson("{\"name\":\"Fight\",\"partySize\":4,\"adversaries\":[" + entries + "]" + extraFields + "}");
+    }
+
+    private ResultActions postJson(String body) throws Exception {
+        return mockMvc.perform(post("/api/dh/encounters")
                         .cookie(new Cookie("AUTH_TOKEN", userToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.adjustmentHarder").value(true))
-                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
-                .andExpect(jsonPath("$.suggestedBattlePoints").value(14));
+                        .content(body))
+                .andExpect(status().isCreated());
     }
 
     @Test
