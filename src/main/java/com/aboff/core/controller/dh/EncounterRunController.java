@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * REST controller for running encounters: starting a run, tracking live per-instance state, and
- * completing or discarding it.
+ * completing, reopening, resetting or discarding it.
  * <p>
  * Runs are deliberately top-level ({@code /api/dh/encounter-runs/...}) rather than nested under
  * campaigns -- a nested path would imply a campaign is required, and running a fight is
@@ -43,13 +43,13 @@ public class EncounterRunController {
     private final AuditLogger auditLogger;
 
     /**
-     * Starts a run of an encounter, snapshotting its current adversary instances.
+     * Starts a run of an encounter, or returns the active run it already has in the same place.
      *
      * @param encounterId The encounter to run
      * @param request The start request; an empty or absent body starts a standalone run
      * @param authentication The authenticated user
      * @param httpRequest The servlet request, for audit context
-     * @return The newly started run
+     * @return The new or already active run
      */
     @PostMapping("/api/dh/encounters/{encounterId}/runs")
     public ResponseEntity<EncounterRunResponse> startRun(
@@ -163,6 +163,56 @@ public class EncounterRunController {
         auditLogger.requestReceived(ctx, "POST", path);
 
         EncounterRunResponse response = encounterRunService.completeRun(runId, authentication);
+
+        auditLogger.requestCompleted(ctx, "POST", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Makes a completed run active again, with everything as it was left.
+     *
+     * @param runId The run ID
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The reopened run
+     */
+    @PostMapping(RUNS_PATH + "/{runId}/reopen")
+    public ResponseEntity<EncounterRunResponse> reopenRun(
+            @PathVariable Long runId,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/reopen";
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "POST", path);
+
+        EncounterRunResponse response = encounterRunService.reopenRun(runId, authentication);
+
+        auditLogger.requestCompleted(ctx, "POST", path, startTime);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Starts an active run over in place, copying its adversaries again from the encounter.
+     *
+     * @param runId The run ID
+     * @param authentication The authenticated user
+     * @param httpRequest The servlet request, for audit context
+     * @return The reset run
+     */
+    @PostMapping(RUNS_PATH + "/{runId}/reset")
+    public ResponseEntity<EncounterRunResponse> resetRun(
+            @PathVariable Long runId,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+
+        long startTime = System.nanoTime();
+        String path = RUNS_PATH + "/" + runId + "/reset";
+        AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
+        auditLogger.requestReceived(ctx, "POST", path);
+
+        EncounterRunResponse response = encounterRunService.resetRun(runId, authentication);
 
         auditLogger.requestCompleted(ctx, "POST", path, startTime);
         return ResponseEntity.ok(response);

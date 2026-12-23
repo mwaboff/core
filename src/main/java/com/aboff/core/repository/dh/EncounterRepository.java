@@ -1,9 +1,11 @@
 package com.aboff.core.repository.dh;
 
 import com.aboff.core.model.entity.dh.Encounter;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -26,6 +28,17 @@ public interface EncounterRepository extends JpaRepository<Encounter, Long> {
      */
     @Query("SELECT e FROM Encounter e WHERE e.id = :id AND e.deletedAt IS NULL")
     Optional<Encounter> findByIdAndDeletedAtIsNull(@Param("id") Long id);
+
+    /**
+     * Finds a non-deleted encounter and locks its row until the transaction ends, so that other
+     * callers of this method wait for it.
+     *
+     * @param id The encounter ID
+     * @return Optional containing the encounter if found and not deleted
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Encounter e WHERE e.id = :id AND e.deletedAt IS NULL")
+    Optional<Encounter> findActiveByIdForUpdate(@Param("id") Long id);
 
     /**
      * Finds all non-deleted encounters accessible to a user with optional filters.

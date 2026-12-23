@@ -52,6 +52,12 @@ import java.util.stream.Collectors;
  * <strong>Snapshotting.</strong> {@link #startRun} copies the encounter's adversary instances
  * into {@link EncounterRunAdversary} rows. From that point the run is independent of the source
  * encounter -- editing the saved encounter mid-fight has no effect on a run already in progress.
+ * Only {@link #resetRun} copies them again.
+ * </p>
+ * <p>
+ * <strong>One fight per encounter.</strong> An encounter has at most one active run in a campaign,
+ * and at most one per user outside campaigns. {@link #startRun} returns the active run if there is
+ * one, and {@link #reopenRun} refuses to make a second. Different encounters are never limited.
  * </p>
  * <p>
  * <strong>Authorization.</strong> A run is visible and mutable to the user who started it, plus
@@ -66,7 +72,9 @@ import java.util.stream.Collectors;
  * <strong>Concurrency.</strong> There is no optimistic locking anywhere in this codebase.
  * {@link #updateRunAdversary} follows the same convention as {@code CountdownService#updateCountdownValue}
  * and {@code CampaignService#updateFear}: absolute values, not deltas, so two GMs (or two open
- * tabs) resolve to last-write-wins instead of compounding a lost update.
+ * tabs) resolve to last-write-wins instead of compounding a lost update. It locks the adversary's
+ * row, so that saves to different fields of one adversary all stay. Everything that starts, ends or
+ * restarts a run takes turns on the encounter's row instead: see {@link #loadRunForLifecycleChange}.
  * </p>
  * <p>
  * <strong>SRD gating.</strong> {@link #toAdversaryStatBlock} applies
@@ -98,39 +106,102 @@ public class EncounterRunService {
     private final AuditLogger auditLogger;
 
     /**
-     * Starts a run of an encounter, snapshotting its current adversary instances.
+     * Starts a run of an encounter, or returns the active run it already has.
      * <p>
-     * Requires only that the caller can view the source encounter -- the same rule
+     * In a campaign, that is the encounter's active run there, whoever started it. If there is
+     * none, the caller's own active standalone run joins the campaign. Without a campaign, it is
+     * the caller's own active standalone run. Only when none of these exists does a new run start,
+     * as a snapshot of the encounter's current adversary instances. If older data holds several
+     * active runs in one place, the newest is returned; the others stay in the run list.
+     * </p>
+     * <p>
+     * Requires that the caller can view the source encounter -- the same rule
      * {@link EncounterService} already enforces for reads, delegated to rather than
-     * reimplemented. Starting a run never requires a campaign: omitting {@code campaignId} in
-     * the request starts a standalone run owned solely by the caller.
+     * reimplemented -- and, when {@code campaignId} is given, game master access to that campaign.
+     * Starting a run never requires a campaign.
      * </p>
      *
      * @param encounterId The encounter to run
      * @param request The start request, whose {@code campaignId} is optional
      * @param auth The authentication object containing the current user
-     * @return The newly started run, with adversary stat blocks expanded
-     * @throws EntityNotFoundException if the encounter or, when provided, the campaign is not found
-     * @throws InsufficientPermissionsException if the caller cannot view the source encounter
+     * @return The new or already active run, with adversary stat blocks expanded
+     * @throws EntityNotFoundException if the encounter is not found or the caller cannot view it,
+     *                                 or if the campaign is provided but not found
+     * @throws InsufficientPermissionsException if the caller is not a game master of the campaign
      * @throws IllegalStateException if the target campaign has ended
      */
     @Transactional
     public EncounterRunResponse startRun(Long encounterId, CreateEncounterRunRequest request, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(encounterId)
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(encounterId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + encounterId));
         encounterService.validateViewPermission(encounter, auth);
-
-        CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
-        User startedBy = userDetails.getUser();
 
         Long campaignId = request != null ? request.getCampaignId() : null;
         Campaign campaign = null;
         if (campaignId != null) {
-            campaign = campaignRepository.findActiveById(campaignId)
-                    .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+            campaign = loadCampaignAsGameMaster(campaignId, auth, "start an encounter run for");
             campaignService.validateNotEnded(campaign, "start an encounter run for");
         }
 
+        User caller = ((CustomUserDetails) auth.getPrincipal()).getUser();
+        List<EncounterRun> activeRuns = findActiveRuns(encounterId, campaign, caller);
+        if (!activeRuns.isEmpty()) {
+            return toResponse(activeRuns.getFirst(), true);
+        }
+
+        if (campaign != null) {
+            List<EncounterRun> standaloneRuns = findActiveRuns(encounterId, null, caller);
+            if (!standaloneRuns.isEmpty()) {
+                return toResponse(moveIntoCampaign(standaloneRuns.getFirst(), campaign, auth), true);
+            }
+        }
+
+        return toResponse(createRun(encounter, campaign, caller, auth), true);
+    }
+
+    /**
+     * Finds an encounter's active runs in one place: a campaign, or a user's own standalone runs.
+     *
+     * @param encounterId The source encounter's ID
+     * @param campaign The campaign to look in, or null to look at standalone runs
+     * @param startedBy The user whose standalone runs count; not used when a campaign is given
+     * @return The active runs, newest first
+     */
+    private List<EncounterRun> findActiveRuns(Long encounterId, Campaign campaign, User startedBy) {
+        return campaign != null
+                ? encounterRunRepository.findActiveInCampaign(encounterId, campaign.getId())
+                : encounterRunRepository.findActiveStandalone(encounterId, startedBy.getId());
+    }
+
+    /**
+     * Tags a standalone run to a campaign, so the campaign's game masters can play it too.
+     *
+     * @param run The standalone run
+     * @param campaign The campaign it joins
+     * @param auth The authentication object containing the current user
+     * @return The tagged run
+     */
+    private EncounterRun moveIntoCampaign(EncounterRun run, Campaign campaign, Authentication auth) {
+        run.setCampaign(campaign);
+        EncounterRun saved = encounterRunRepository.save(run);
+
+        auditLogger.log(AuditAction.ENCOUNTER_RUN_JOINED_CAMPAIGN,
+                AuditContext.forUser(auth).withCampaignId(campaign.getId()).build(),
+                "run_id: " + run.getId());
+
+        return saved;
+    }
+
+    /**
+     * Creates a new active run with a snapshot of the encounter's adversary instances.
+     *
+     * @param encounter The encounter to run
+     * @param campaign The campaign to tag the run to, or null for a standalone run
+     * @param startedBy The user starting the run
+     * @param auth The authentication object containing the current user
+     * @return The saved run
+     */
+    private EncounterRun createRun(Encounter encounter, Campaign campaign, User startedBy, Authentication auth) {
         EncounterRun run = EncounterRun.builder()
                 .encounter(encounter)
                 .campaign(campaign)
@@ -139,8 +210,27 @@ public class EncounterRunService {
                 .startedAt(LocalDateTime.now())
                 .encounterRunAdversaries(new ArrayList<>())
                 .build();
+        addAdversariesFromEncounter(run);
 
-        List<EncounterAdversary> source = encounter.getEncounterAdversaries().stream()
+        EncounterRun saved = encounterRunRepository.save(run);
+        log.info("Started encounter run {} from encounter {} ({} adversaries)",
+                saved.getId(), encounter.getId(), saved.getEncounterRunAdversaries().size());
+
+        auditLogger.log(AuditAction.ENCOUNTER_RUN_STARTED,
+                AuditContext.forUser(auth).withCampaignId(campaignIdOf(saved)).build(),
+                String.format("run_id: %d from encounter_id: %d (%d adversaries)",
+                        saved.getId(), encounter.getId(), saved.getEncounterRunAdversaries().size()));
+
+        return saved;
+    }
+
+    /**
+     * Copies the source encounter's adversary instances into a run, with nothing marked.
+     *
+     * @param run The run to add the copies to
+     */
+    private void addAdversariesFromEncounter(EncounterRun run) {
+        List<EncounterAdversary> source = run.getEncounter().getEncounterAdversaries().stream()
                 .sorted(Comparator.comparing(EncounterAdversary::getDisplayOrder))
                 .toList();
 
@@ -158,17 +248,6 @@ public class EncounterRunService {
                     .build();
             run.getEncounterRunAdversaries().add(snapshot);
         }
-
-        EncounterRun saved = encounterRunRepository.save(run);
-        log.info("Started encounter run {} from encounter {} ({} adversaries)",
-                saved.getId(), encounterId, saved.getEncounterRunAdversaries().size());
-
-        auditLogger.log(AuditAction.ENCOUNTER_RUN_STARTED,
-                AuditContext.forUser(auth).withCampaignId(campaignId).build(),
-                String.format("run_id: %d from encounter_id: %d (%d adversaries)",
-                        saved.getId(), encounterId, saved.getEncounterRunAdversaries().size()));
-
-        return toResponse(saved, true);
     }
 
     /**
@@ -194,7 +273,7 @@ public class EncounterRunService {
      * Omitting {@code campaignId} lists the caller's own runs (the standalone page's "resume"
      * list). Providing it lists that campaign's tagged runs (the GM screen panel), which
      * requires game master-level access to that campaign -- an unrelated user cannot discover a
-     * campaign's runs just by guessing its ID.
+     * campaign's runs just by guessing its ID. Runs of deleted encounters are left out.
      * </p>
      *
      * @param status Optional status filter
@@ -211,10 +290,7 @@ public class EncounterRunService {
         List<EncounterRun> runs;
 
         if (campaignId != null) {
-            Campaign campaign = campaignRepository.findActiveById(campaignId)
-                    .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
-            campaignService.validateGameMasterAccess(campaign, auth, "view encounter runs for");
-
+            loadCampaignAsGameMaster(campaignId, auth, "view encounter runs for");
             runs = encounterRunRepository.findByCampaignIdAndOptionalStatus(campaignId, status);
         } else {
             CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
@@ -260,7 +336,8 @@ public class EncounterRunService {
             campaignService.validateNotEnded(run.getCampaign(), "update encounter run adversaries for");
         }
 
-        EncounterRunAdversary instance = encounterRunAdversaryRepository.findById(instanceId)
+        // Nothing above may load the run's adversaries: see findByIdForUpdate.
+        EncounterRunAdversary instance = encounterRunAdversaryRepository.findByIdForUpdate(instanceId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter run adversary not found with id: " + instanceId));
         if (!instance.getEncounterRun().getId().equals(runId)) {
             throw new EntityNotFoundException(
@@ -311,7 +388,7 @@ public class EncounterRunService {
      */
     @Transactional
     public EncounterRunResponse completeRun(Long runId, Authentication auth) {
-        EncounterRun run = loadRun(runId);
+        EncounterRun run = loadRunForLifecycleChange(runId);
         validateRunAccess(run, auth, "complete");
 
         if (run.getStatus() == EncounterRunStatus.COMPLETED) {
@@ -333,6 +410,86 @@ public class EncounterRunService {
     }
 
     /**
+     * Makes a completed run active again, with everything as it was left.
+     *
+     * @param runId The run ID
+     * @param auth The authentication object containing the current user
+     * @return The reopened run
+     * @throws EntityNotFoundException if the run is not found
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is still active, its campaign has ended, its
+     *                               encounter was deleted, or that encounter already has another
+     *                               active run in the same place
+     */
+    @Transactional
+    public EncounterRunResponse reopenRun(Long runId, Authentication auth) {
+        EncounterRun run = loadRunForLifecycleChange(runId);
+        validateRunAccess(run, auth, "reopen");
+
+        if (run.getStatus() == EncounterRunStatus.ACTIVE) {
+            throw new IllegalStateException("Encounter run is already active");
+        }
+        validateEncounterNotDeleted(run, "reopen");
+        if (run.getCampaign() != null) {
+            campaignService.validateNotEnded(run.getCampaign(), "reopen encounter runs for");
+        }
+        if (!findActiveRuns(run.getEncounter().getId(), run.getCampaign(), run.getStartedBy()).isEmpty()) {
+            throw new IllegalStateException("Cannot reopen an encounter run while its encounter has another active run");
+        }
+
+        run.setStatus(EncounterRunStatus.ACTIVE);
+        run.setEndedAt(null);
+        EncounterRun updated = encounterRunRepository.save(run);
+
+        auditLogger.log(AuditAction.ENCOUNTER_RUN_REOPENED,
+                AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
+                "run_id: " + runId);
+
+        return toResponse(updated, true);
+    }
+
+    /**
+     * Starts an active run over in place: it keeps its ID, starter and campaign, and its
+     * adversaries are copied again from the encounter as it is saved now.
+     * <p>
+     * Needs only access to the run, not to the encounter, so that a campaign's game masters can
+     * restart a fight that came from another game master's private encounter.
+     * </p>
+     *
+     * @param runId The run ID
+     * @param auth The authentication object containing the current user
+     * @return The reset run
+     * @throws EntityNotFoundException if the run is not found
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, its campaign has ended, or its
+     *                               encounter was deleted
+     */
+    @Transactional
+    public EncounterRunResponse resetRun(Long runId, Authentication auth) {
+        EncounterRun run = loadRunForLifecycleChange(runId);
+        validateRunAccess(run, auth, "reset");
+
+        if (run.getStatus() == EncounterRunStatus.COMPLETED) {
+            throw new IllegalStateException("Cannot reset a completed encounter run");
+        }
+        validateEncounterNotDeleted(run, "reset");
+        if (run.getCampaign() != null) {
+            campaignService.validateNotEnded(run.getCampaign(), "reset encounter runs for");
+        }
+
+        run.getEncounterRunAdversaries().clear();
+        addAdversariesFromEncounter(run);
+        run.setStartedAt(LocalDateTime.now());
+        encounterRunRepository.flush();
+
+        auditLogger.log(AuditAction.ENCOUNTER_RUN_RESET,
+                AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
+                String.format("run_id: %d (%d adversaries)", runId, run.getEncounterRunAdversaries().size()));
+
+        return toResponse(run, true);
+    }
+
+    /**
      * Permanently discards a run.
      * <p>
      * Unlike {@link #updateRunAdversary} and {@link #completeRun}, this does not check
@@ -348,7 +505,7 @@ public class EncounterRunService {
      */
     @Transactional
     public void deleteRun(Long runId, Authentication auth) {
-        EncounterRun run = loadRun(runId);
+        EncounterRun run = loadRunForLifecycleChange(runId);
         validateRunAccess(run, auth, "discard");
 
         encounterRunRepository.delete(run);
@@ -368,6 +525,53 @@ public class EncounterRunService {
     private EncounterRun loadRun(Long runId) {
         return encounterRunRepository.findById(runId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter run not found with id: " + runId));
+    }
+
+    /**
+     * Loads a run in order to end, reopen, reset or discard it, once no other request is starting
+     * or changing a run of the same encounter.
+     * <p>
+     * It locks the encounter before it loads the run. In the other order, the run could already be
+     * out of date by the time the lock is granted.
+     * </p>
+     *
+     * @param runId The run ID
+     * @return The run
+     * @throws EntityNotFoundException if no run has that ID
+     */
+    private EncounterRun loadRunForLifecycleChange(Long runId) {
+        encounterRunRepository.findEncounterIdByRunId(runId).ifPresent(encounterRepository::findActiveByIdForUpdate);
+        return loadRun(runId);
+    }
+
+    /**
+     * Loads a campaign and checks that the caller is one of its game masters.
+     *
+     * @param campaignId The campaign ID
+     * @param auth The authentication object containing the current user
+     * @param operation The operation being performed, for the error message
+     * @return The campaign
+     * @throws EntityNotFoundException if the campaign is not found
+     * @throws InsufficientPermissionsException if the caller lacks game master access
+     */
+    private Campaign loadCampaignAsGameMaster(Long campaignId, Authentication auth, String operation) {
+        Campaign campaign = campaignRepository.findActiveById(campaignId)
+                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        campaignService.validateGameMasterAccess(campaign, auth, operation);
+        return campaign;
+    }
+
+    /**
+     * Validates that a run's source encounter still exists.
+     *
+     * @param run The run
+     * @param operation The operation being performed, for the error message
+     * @throws IllegalStateException if the encounter was deleted
+     */
+    private void validateEncounterNotDeleted(EncounterRun run, String operation) {
+        if (run.getEncounter().isDeleted()) {
+            throw new IllegalStateException("Cannot " + operation + " a run of a deleted encounter");
+        }
     }
 
     /**
@@ -451,6 +655,7 @@ public class EncounterRunService {
         EncounterRunResponse.EncounterRunResponseBuilder builder = EncounterRunResponse.builder()
                 .id(run.getId())
                 .encounterId(run.getEncounter().getId())
+                .encounterName(encounterNameOf(run))
                 .environmentId(environmentIdOf(run))
                 .campaignId(campaignIdOf(run))
                 .startedById(run.getStartedBy().getId())
@@ -637,6 +842,17 @@ public class EncounterRunService {
         }
         return adversaryRepository.findAllByIdInWithExperiences(adversaryIds).stream()
                 .collect(Collectors.toMap(Adversary::getId, Adversary::getExperiences));
+    }
+
+    /**
+     * Extracts a run's source encounter's name.
+     *
+     * @param run The run
+     * @return The name, or null if the encounter is licensed content the caller may not view
+     */
+    private String encounterNameOf(EncounterRun run) {
+        Encounter encounter = run.getEncounter();
+        return contentAccessService.mayView(encounter.getIsOfficial(), encounter.getSrd()) ? encounter.getName() : null;
     }
 
     /**

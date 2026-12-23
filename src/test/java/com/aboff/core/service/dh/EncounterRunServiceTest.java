@@ -18,6 +18,7 @@ import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.entity.dh.Experience;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.enums.AdversaryType;
+import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.model.enums.EncounterRunStatus;
 import com.aboff.core.model.enums.EnvironmentType;
 import com.aboff.core.model.enums.FeatureType;
@@ -34,6 +35,7 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,6 +43,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.security.core.Authentication;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -54,6 +57,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -148,8 +152,9 @@ class EncounterRunServiceTest {
                 .gameMasters(new HashSet<>())
                 .build();
 
-        when(encounterRepository.findByIdAndDeletedAtIsNull(10L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(encounter));
         when(campaignRepository.findActiveById(20L)).thenReturn(Optional.of(campaign));
+        when(encounterRunRepository.findEncounterIdByRunId(any())).thenReturn(Optional.of(10L));
         when(encounterRunRepository.save(any(EncounterRun.class))).thenAnswer(inv -> inv.getArgument(0));
         when(encounterRunAdversaryRepository.save(any(EncounterRunAdversary.class))).thenAnswer(inv -> inv.getArgument(0));
         // Default every adversary to visible; the redaction gate itself is covered by a
@@ -324,7 +329,7 @@ class EncounterRunServiceTest {
 
     @Test
     void startRun_UnknownEncounter_Throws() {
-        when(encounterRepository.findByIdAndDeletedAtIsNull(999L)).thenReturn(Optional.empty());
+        when(encounterRepository.findActiveByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> encounterRunService.startRun(999L, null, authentication))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -618,7 +623,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().hitPointsMarked(4).build(), authentication);
@@ -633,7 +638,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().hitPointsMarked(99).build(), authentication);
@@ -648,7 +653,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().stressMarked(99).build(), authentication);
@@ -663,7 +668,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().tokens(5).build(), authentication);
@@ -679,7 +684,7 @@ class EncounterRunServiceTest {
         instance.setTokens(5);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().tokens(0).build(), authentication);
@@ -696,7 +701,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().tokens(99).build(), authentication);
@@ -712,7 +717,7 @@ class EncounterRunServiceTest {
         instance.setTokens(3);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().tokens(-5).build(), authentication);
@@ -727,7 +732,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 4, 2, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().hitPointsMarked(-5).build(), authentication);
@@ -742,7 +747,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().isDefeated(true).build(), authentication);
@@ -757,7 +762,7 @@ class EncounterRunServiceTest {
         EncounterRunAdversary instance = runInstance(200L, adversary, 0, 0, 0);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L,
@@ -776,7 +781,7 @@ class EncounterRunServiceTest {
         instance.setTokens(2);
         EncounterRun run = activeRun(owner, null, instance);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         EncounterRunResponse response = encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().build(), authentication);
@@ -802,7 +807,7 @@ class EncounterRunServiceTest {
         authAs(ownerDetails);
         EncounterRun run = activeRun(owner, null);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(encounterRunAdversaryRepository.findById(999L)).thenReturn(Optional.empty());
+        when(encounterRunAdversaryRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> encounterRunService.updateRunAdversary(
                 100L, 999L, UpdateEncounterRunAdversaryRequest.builder().build(), authentication))
@@ -825,7 +830,7 @@ class EncounterRunServiceTest {
         instance.setEncounterRun(differentRun);
 
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(requestedRun));
-        when(encounterRunAdversaryRepository.findById(200L)).thenReturn(Optional.of(instance));
+        when(encounterRunAdversaryRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(instance));
 
         assertThatThrownBy(() -> encounterRunService.updateRunAdversary(
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().build(), authentication))
@@ -873,7 +878,7 @@ class EncounterRunServiceTest {
                 100L, 200L, UpdateEncounterRunAdversaryRequest.builder().build(), authentication))
                 .isInstanceOf(InsufficientPermissionsException.class);
 
-        verify(encounterRunAdversaryRepository, never()).findById(any());
+        verify(encounterRunAdversaryRepository, never()).findByIdForUpdate(any());
     }
 
     // ==================== COMPLETE ====================
@@ -969,6 +974,274 @@ class EncounterRunServiceTest {
 
         assertThatThrownBy(() -> encounterRunService.deleteRun(999L, authentication))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    // ==================== ONE ACTIVE RUN PER ENCOUNTER ====================
+
+    private static final CreateEncounterRunRequest IN_CAMPAIGN =
+            CreateEncounterRunRequest.builder().campaignId(20L).build();
+
+    @Test
+    void startRun_Standalone_ReturnsTheCallersActiveRun() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findActiveStandalone(10L, 1L)).thenReturn(List.of(activeRun(owner, null)));
+
+        EncounterRunResponse response = encounterRunService.startRun(10L, null, authentication);
+
+        assertThat(response.getId()).isEqualTo(100L);
+        verify(encounterRunRepository, never()).save(any());
+    }
+
+    @Test
+    void startRun_InCampaign_ReturnsTheActiveRunAnotherGameMasterStarted() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findActiveInCampaign(10L, 20L)).thenReturn(List.of(activeRun(outsider, campaign)));
+
+        EncounterRunResponse response = encounterRunService.startRun(10L, IN_CAMPAIGN, authentication);
+
+        assertThat(response.getId()).isEqualTo(100L);
+        assertThat(response.getStartedById()).isEqualTo(2L);
+        verify(encounterRunRepository, never()).save(any());
+    }
+
+    @Test
+    void startRun_InCampaign_PrefersTheCampaignsRunOverTheCallersStandaloneRun() {
+        authAs(ownerDetails);
+        EncounterRun standalone = EncounterRun.builder().id(101L).encounter(encounter).startedBy(owner)
+                .status(EncounterRunStatus.ACTIVE).build();
+        when(encounterRunRepository.findActiveInCampaign(10L, 20L)).thenReturn(List.of(activeRun(owner, campaign)));
+        when(encounterRunRepository.findActiveStandalone(10L, 1L)).thenReturn(List.of(standalone));
+
+        EncounterRunResponse response = encounterRunService.startRun(10L, IN_CAMPAIGN, authentication);
+
+        assertThat(response.getId()).isEqualTo(100L);
+        assertThat(standalone.getCampaign()).isNull();
+    }
+
+    @Test
+    void startRun_InCampaign_CallersStandaloneRunJoinsTheCampaign() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findActiveStandalone(10L, 1L)).thenReturn(List.of(activeRun(owner, null)));
+
+        EncounterRunResponse response = encounterRunService.startRun(10L, IN_CAMPAIGN, authentication);
+
+        assertThat(response.getId()).isEqualTo(100L);
+        assertThat(response.getCampaignId()).isEqualTo(20L);
+        verify(auditLogger).log(eq(AuditAction.ENCOUNTER_RUN_JOINED_CAMPAIGN), any(), anyString());
+    }
+
+    @Test
+    void startRun_SeveralActiveRunsInOnePlace_ReturnsTheNewest() {
+        authAs(ownerDetails);
+        EncounterRun older = EncounterRun.builder().id(99L).encounter(encounter).startedBy(owner)
+                .status(EncounterRunStatus.ACTIVE).build();
+        when(encounterRunRepository.findActiveStandalone(10L, 1L)).thenReturn(List.of(activeRun(owner, null), older));
+
+        EncounterRunResponse response = encounterRunService.startRun(10L, null, authentication);
+
+        assertThat(response.getId()).isEqualTo(100L);
+    }
+
+    @Test
+    void startRun_InCampaign_NotItsGameMaster_Throws() {
+        authAs(outsiderDetails);
+        doThrow(new InsufficientPermissionsException("nope"))
+                .when(campaignService).validateGameMasterAccess(eq(campaign), any(), anyString());
+
+        assertThatThrownBy(() -> encounterRunService.startRun(10L, IN_CAMPAIGN, authentication))
+                .isInstanceOf(InsufficientPermissionsException.class);
+
+        verify(encounterRunRepository, never()).save(any());
+    }
+
+    // ==================== REOPEN ====================
+
+    private EncounterRun completedRun(Campaign runCampaign, EncounterRunAdversary... instances) {
+        EncounterRun run = activeRun(owner, runCampaign, instances);
+        run.setStatus(EncounterRunStatus.COMPLETED);
+        run.setEndedAt(LocalDateTime.now());
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
+        return run;
+    }
+
+    @Test
+    void reopenRun_MakesTheRunActiveAndKeepsItsMarks() {
+        authAs(ownerDetails);
+        completedRun(null, runInstance(200L, testAdversary(50L), 4, 2, 0));
+
+        EncounterRunResponse response = encounterRunService.reopenRun(100L, authentication);
+
+        assertThat(response.getStatus()).isEqualTo(EncounterRunStatus.ACTIVE);
+        assertThat(response.getEndedAt()).isNull();
+        assertThat(response.getAdversaries().get(0).getHitPointsMarked()).isEqualTo(4);
+        verify(auditLogger).log(eq(AuditAction.ENCOUNTER_RUN_REOPENED), any(), anyString());
+    }
+
+    @Test
+    void reopenRun_AlreadyActive_Throws() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, null)));
+
+        assertThatThrownBy(() -> encounterRunService.reopenRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void reopenRun_CampaignHasAnotherActiveRunOfTheEncounter_Throws() {
+        authAs(ownerDetails);
+        EncounterRun run = completedRun(campaign);
+        when(encounterRunRepository.findActiveInCampaign(10L, 20L)).thenReturn(List.of(new EncounterRun()));
+
+        assertThatThrownBy(() -> encounterRunService.reopenRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(run.getStatus()).isEqualTo(EncounterRunStatus.COMPLETED);
+    }
+
+    @Test
+    void reopenRun_StandaloneByModerator_ChecksTheStartersRunsNotTheModerators() {
+        authAs(moderatorDetails);
+        when(roleHierarchyService.hasModeratorOrHigher(moderatorDetails)).thenReturn(true);
+        completedRun(null);
+        when(encounterRunRepository.findActiveStandalone(10L, 1L)).thenReturn(List.of(new EncounterRun()));
+
+        assertThatThrownBy(() -> encounterRunService.reopenRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void reopenRun_EncounterDeleted_Throws() {
+        authAs(ownerDetails);
+        completedRun(null);
+        encounter.softDelete();
+
+        assertThatThrownBy(() -> encounterRunService.reopenRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void reopenRun_CampaignEnded_Throws() {
+        authAs(ownerDetails);
+        completedRun(campaign);
+        doThrow(new IllegalStateException("ended")).when(campaignService).validateNotEnded(eq(campaign), anyString());
+
+        assertThatThrownBy(() -> encounterRunService.reopenRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void reopenRun_WithoutAccess_Throws() {
+        authAs(outsiderDetails);
+        completedRun(null);
+
+        assertThatThrownBy(() -> encounterRunService.reopenRun(100L, authentication))
+                .isInstanceOf(InsufficientPermissionsException.class);
+    }
+
+    // ==================== RESET ====================
+
+    @Test
+    void resetRun_CopiesTheEncountersAdversariesAgain() {
+        authAs(ownerDetails);
+        addInstance(51L, "Archer B", 3, 0);
+        EncounterRun run = activeRun(owner, null, runInstance(200L, testAdversary(50L), 4, 2, 0));
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
+
+        EncounterRunResponse response = encounterRunService.resetRun(100L, authentication);
+
+        assertThat(response.getId()).isEqualTo(100L);
+        assertThat(response.getStartedAt()).isNotNull();
+        assertThat(response.getAdversaries()).singleElement().satisfies(instance -> {
+            assertThat(instance.getAdversaryId()).isEqualTo(51L);
+            assertThat(instance.getLabel()).isEqualTo("Archer B");
+            assertThat(instance.getHitPointsMarked()).isZero();
+        });
+        verify(auditLogger).log(eq(AuditAction.ENCOUNTER_RUN_RESET), any(), anyString());
+    }
+
+    @Test
+    void resetRun_ByCampaignGameMaster_DoesNotAskWhetherTheyMayViewTheEncounter() {
+        authAs(outsiderDetails);
+        when(campaignService.hasGameMasterAccess(campaign, authentication)).thenReturn(true);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, campaign)));
+
+        EncounterRunResponse response = encounterRunService.resetRun(100L, authentication);
+
+        assertThat(response.getStartedById()).isEqualTo(1L);
+        verifyNoInteractions(encounterService);
+    }
+
+    @Test
+    void resetRun_CompletedRun_ThrowsAndKeepsItsAdversaries() {
+        authAs(ownerDetails);
+        EncounterRun run = completedRun(null, runInstance(200L, testAdversary(50L), 4, 2, 0));
+
+        assertThatThrownBy(() -> encounterRunService.resetRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(run.getEncounterRunAdversaries()).hasSize(1);
+    }
+
+    @Test
+    void resetRun_EncounterDeleted_Throws() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, null)));
+        encounter.softDelete();
+
+        assertThatThrownBy(() -> encounterRunService.resetRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void resetRun_CampaignEnded_Throws() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, campaign)));
+        doThrow(new IllegalStateException("ended")).when(campaignService).validateNotEnded(eq(campaign), anyString());
+
+        assertThatThrownBy(() -> encounterRunService.resetRun(100L, authentication))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void resetRun_WithoutAccess_Throws() {
+        authAs(outsiderDetails);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, null)));
+
+        assertThatThrownBy(() -> encounterRunService.resetRun(100L, authentication))
+                .isInstanceOf(InsufficientPermissionsException.class);
+    }
+
+    @Test
+    void resetRun_LocksTheEncounterBeforeItLoadsTheRun() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, null)));
+
+        encounterRunService.resetRun(100L, authentication);
+
+        InOrder order = inOrder(encounterRepository, encounterRunRepository);
+        order.verify(encounterRepository).findActiveByIdForUpdate(10L);
+        order.verify(encounterRunRepository).findById(100L);
+    }
+
+    // ==================== ENCOUNTER NAME ====================
+
+    @Test
+    void getRun_IncludesTheEncounterName() {
+        authAs(ownerDetails);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, null)));
+
+        assertThat(encounterRunService.getRun(100L, authentication).getEncounterName()).isEqualTo("Goblin Ambush");
+    }
+
+    @Test
+    void getRun_LicensedEncounterTheCallerMayNotView_LeavesOutItsName() {
+        authAs(ownerDetails);
+        encounter.setIsOfficial(true);
+        encounter.setSrd(false);
+        when(contentAccessService.mayView(true, false)).thenReturn(false);
+        when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(activeRun(owner, null)));
+
+        assertThat(encounterRunService.getRun(100L, authentication).getEncounterName()).isNull();
     }
 
     // ==================== LIST ====================
