@@ -11,6 +11,7 @@ Encounters represent groups of adversaries designed for combat scenarios in the 
 **Access Control:**
 - GET endpoints: All authenticated users (filtered by visibility -- official, public, or user's own)
 - POST (create/copy): All authenticated users (creator is set to current user)
+- Attaching an encounter to a campaign (`campaignId` on create or PUT): also requires being a GM of that campaign, or MODERATOR+
 - PUT/DELETE: Creator OR MODERATOR+ for non-official; OWNER only for official encounters
 - POST restore: ADMIN or OWNER only (`@PreAuthorize`)
 
