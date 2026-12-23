@@ -8,7 +8,6 @@ import com.aboff.core.model.entity.dh.Adversary;
 import com.aboff.core.model.entity.dh.Encounter;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.EncounterRunAdversary;
-import com.aboff.core.model.entity.dh.Environment;
 import com.aboff.core.model.entity.dh.Experience;
 import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.repository.dh.AdversaryRepository;
@@ -42,19 +41,21 @@ class EncounterRunResponseMapper {
 
     private final AdversaryRepository adversaryRepository;
     private final AdversaryService adversaryService;
+    private final EnvironmentService environmentService;
     private final ContentAccessService contentAccessService;
 
     /**
      * Converts an EncounterRun entity to its response DTO.
      *
      * @param run The run entity
-     * @param expandAdversary Whether to include each instance's full adversary stat block
+     * @param expandStatBlocks Whether to include the full stat blocks of the adversaries and the
+     *                         environment
      * @return The response DTO
      */
-    EncounterRunResponse toResponse(EncounterRun run, boolean expandAdversary) {
+    EncounterRunResponse toResponse(EncounterRun run, boolean expandStatBlocks) {
         // Only expanding requests batch-load features/experiences -- the unexpanded list
         // endpoint never touches these repositories at all.
-        List<Long> adversaryIds = expandAdversary ? distinctAdversaryIds(run) : List.of();
+        List<Long> adversaryIds = expandStatBlocks ? distinctAdversaryIds(run) : List.of();
         Map<Long, Set<Feature>> featuresByAdversaryId = loadFeaturesByAdversaryId(adversaryIds);
         Map<Long, Set<Experience>> experiencesByAdversaryId = loadExperiencesByAdversaryId(adversaryIds);
 
@@ -62,7 +63,7 @@ class EncounterRunResponseMapper {
                 .id(run.getId())
                 .encounterId(run.getEncounter().getId())
                 .encounterName(encounterNameOf(run))
-                .environmentId(environmentIdOf(run))
+                .environmentId(run.getEnvironment() != null ? run.getEnvironment().getId() : null)
                 .campaignId(run.getCampaign() != null ? run.getCampaign().getId() : null)
                 .startedById(run.getStartedBy().getId())
                 .status(run.getStatus())
@@ -72,12 +73,16 @@ class EncounterRunResponseMapper {
                 .createdAt(run.getCreatedAt())
                 .lastModifiedAt(run.getLastModifiedAt());
 
+        if (expandStatBlocks && run.getEnvironment() != null) {
+            builder.environment(environmentService.toResponse(run.getEnvironment(), Set.of("features")));
+        }
+
         List<EncounterRunResponse.EncounterRunAdversaryResponse> adversaries =
                 run.getEncounterRunAdversaries().stream()
                         .sorted(Comparator.comparing(EncounterRunAdversary::getDisplayOrder)
                                 .thenComparing(EncounterRunAdversary::getId))
                         .map(instance -> toRunAdversaryResponse(
-                                instance, expandAdversary, featuresByAdversaryId, experiencesByAdversaryId))
+                                instance, expandStatBlocks, featuresByAdversaryId, experiencesByAdversaryId))
                         .toList();
         builder.adversaries(adversaries);
 
@@ -261,16 +266,5 @@ class EncounterRunResponseMapper {
     private String encounterNameOf(EncounterRun run) {
         Encounter encounter = run.getEncounter();
         return contentAccessService.mayView(encounter.getIsOfficial(), encounter.getSrd()) ? encounter.getName() : null;
-    }
-
-    /**
-     * Extracts a run's source encounter's environment ID.
-     *
-     * @param run The run
-     * @return The environment ID, or null if the encounter has no environment set
-     */
-    private Long environmentIdOf(EncounterRun run) {
-        Environment environment = run.getEncounter().getEnvironment();
-        return environment != null ? environment.getId() : null;
     }
 }

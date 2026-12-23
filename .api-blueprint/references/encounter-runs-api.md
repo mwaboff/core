@@ -36,7 +36,7 @@ Starts a run of an encounter, or returns the active run it already has. **Omitti
 | With `campaignId` | The encounter's active run in that campaign, whoever started it | The caller's own active standalone run of the encounter, which now joins the campaign | A new run tagged to the campaign |
 | Without `campaignId` | The caller's own active standalone run of the encounter | A new standalone run | |
 
-A new run is a snapshot of the encounter's current adversary instances and its extra-damage adjustment (`adjustmentBonusDamage`). Editing the encounter afterwards changes neither. Two starts at the same moment return the same run.
+A new run is a snapshot of the encounter's current adversary instances, its environment and its extra-damage adjustment (`adjustmentBonusDamage`). Editing the encounter afterwards changes none of them. Two starts at the same moment return the same run.
 
 **Authorization:** Any user who can view the source encounter (delegated to `EncounterService.validateViewPermission` -- official/public encounters are open to anyone, private ones require the creator or MODERATOR+). With `campaignId`, also game master-level access to that campaign.
 
@@ -66,6 +66,16 @@ A new run is a snapshot of the encounter's current adversary instances and its e
   "encounterId": 5,
   "encounterName": "Goblin Ambush",
   "environmentId": 9,
+  "environment": {
+    "id": 9,
+    "name": "Collapsing Bridge",
+    "tier": 1,
+    "environmentType": "TRAVERSAL",
+    "difficulty": 11,
+    "features": [
+      {"id": 31, "name": "Rotten Planks - Reaction", "description": "...", "featureType": "OTHER", "expansionId": 1}
+    ]
+  },
   "campaignId": null,
   "startedById": 12,
   "status": "ACTIVE",
@@ -125,7 +135,7 @@ A new run is a snapshot of the encounter's current adversary instances and its e
 
 ### GET /api/dh/encounter-runs/{runId}
 
-Retrieves a single run. **Every instance's full adversary stat block is always expanded, including `features` and `experiences`** -- a GM needs the whole card (Passives, Actions, Reactions, and Experiences) to actually play the fight, so none of it is gated behind an `?expand=` parameter.
+Retrieves a single run. **Every instance's full adversary stat block is always expanded, including `features` and `experiences`** -- a GM needs the whole card (Passives, Actions, Reactions, and Experiences) to actually play the fight, so none of it is gated behind an `?expand=` parameter. The environment's stat block is included for the same reason.
 
 **Authorization:** `startedBy`, that campaign's GMs (if tagged), or MODERATOR+
 
@@ -146,7 +156,7 @@ Retrieves a single run. **Every instance's full adversary stat block is always e
 
 ### GET /api/dh/encounter-runs
 
-Lists the runs visible to the caller, newest first. Runs of deleted encounters are left out. Adversary stat blocks are **not** expanded here, to keep a multi-run listing lightweight.
+Lists the runs visible to the caller, newest first. Runs of deleted encounters are left out. The stat blocks of the adversaries and the environment are **not** included here, to keep a multi-run listing lightweight.
 
 **Authorization:**
 - No `campaignId` -- any authenticated user (returns only their own runs)
@@ -183,7 +193,7 @@ Lists the runs visible to the caller, newest first. Runs of deleted encounters a
 ]
 ```
 
-`encounterName` and `environmentId` are cheap scalars (the repository eagerly joins them, no per-run query) so, unlike the adversary stat block, they are **not** gated behind the single-run endpoint -- they appear on the list response too. The adversaries of every listed run are loaded in the same query.
+`encounterName` and `environmentId` are cheap scalars (no per-run query) so, unlike the stat blocks, they are **not** gated behind the single-run endpoint -- they appear on the list response too. The adversaries of every listed run are loaded in the same query.
 
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
@@ -321,7 +331,7 @@ Makes a completed run active again: sets `status` to `ACTIVE` and clears `endedA
 
 ### POST /api/dh/encounter-runs/{runId}/reset
 
-Starts an active run over **in place**. The run keeps its `id`, `startedById`, `campaignId` and `createdAt`. Its instances are replaced by a new copy of the encounter's current adversary instances, with new IDs and nothing marked, so reinforcements added during the fight are gone and instances removed from it are back. `adjustmentBonusDamage` is copied again too, and `startedAt` is set to now. It all happens in one transaction, so a failed reset leaves the fight as it was. This cannot be undone.
+Starts an active run over **in place**. The run keeps its `id`, `startedById`, `campaignId` and `createdAt`. Its instances are replaced by a new copy of the encounter's current adversary instances, with new IDs and nothing marked, so reinforcements added during the fight are gone and instances removed from it are back. The environment and `adjustmentBonusDamage` are copied again too, and `startedAt` is set to now. It all happens in one transaction, so a failed reset leaves the fight as it was. This cannot be undone.
 
 Access to the encounter is not needed, so a campaign's game masters can reset a fight that came from another game master's private encounter.
 
@@ -363,7 +373,8 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 | id              | Long                               | Run ID                                                              |
 | encounterId     | Long                               | The source encounter this run was started from                     |
 | encounterName   | String                             | The source encounter's name. The only way to name a fight from another GM's private encounter. Null if the encounter is licensed content the caller may not view |
-| environmentId   | Long                               | The source encounter's environment ID, null if none set. Only the ID -- fetch the full stat block via `GET /api/dh/environments/{id}?expand=features` |
+| environmentId   | Long                               | The fight's environment, null if none. Copied from the encounter when the run starts and again on reset |
+| environment     | EnvironmentResponse                | Full stat block, as in `GET /api/dh/environments/{id}?expand=features`. Present on every endpoint that returns a single run, omitted on the list endpoint |
 | campaignId      | Long                               | Null for a standalone run                                          |
 | startedById     | Long                               | The user who started the run                                       |
 | status          | ACTIVE \| COMPLETED                | -                                                                    |
@@ -375,6 +386,8 @@ Also happens implicitly: deleting the source `Encounter` (`DELETE /api/dh/encoun
 | lastModifiedAt  | LocalDateTime                      | -                                                                    |
 
 `null` fields are omitted from JSON output (`@JsonInclude(NON_NULL)`).
+
+**Stat blocks refer to the catalog.** A run copies *which* adversaries and environment it has, not their text. Editing an adversary or an environment itself therefore shows in a running fight. Deleting one does not take it out of the fight. Whoever may see the run sees both, also when they are another user's private ones; licensed content the caller may not view is reduced to a stub.
 
 ### EncounterRunAdversaryResponse (nested)
 
@@ -412,6 +425,7 @@ The `adversary` stat block on this DTO is the full catalog `AdversaryResponse` -
 | campaign_id       | BIGINT       | Yes      | FK to campaigns (SET NULL on delete) -- null for a standalone run |
 | started_by_id     | BIGINT       | No       | FK to users (CASCADE)                                       |
 | status            | VARCHAR(20)  | No       | `ACTIVE` \| `COMPLETED`                                     |
+| environment_id    | BIGINT       | Yes      | FK to environments (SET NULL on delete); copied from the encounter at start and reset |
 | adjustment_bonus_damage | BOOLEAN | No     | Default false; copied from the encounter at start and reset |
 | started_at        | TIMESTAMP    | Yes      | Set again by a reset                                          |
 | ended_at          | TIMESTAMP    | Yes      | Null while `ACTIVE`                                          |
@@ -423,6 +437,7 @@ The `adversary` stat block on this DTO is the full catalog `AdversaryResponse` -
 **Indexes:**
 - `idx_encounter_runs_started_by_status` on `(started_by_id, status)` -- "my active runs"
 - `idx_encounter_runs_encounter_status` on `(encounter_id, status)` -- an encounter's active runs
+- `idx_encounter_runs_environment` on `(environment_id)`
 - `idx_encounter_runs_campaign` on `(campaign_id) WHERE campaign_id IS NOT NULL` -- the GM screen panel's campaign-scoped list (partial: most runs are standalone)
 
 No `deleted_at` -- runs hard-delete.

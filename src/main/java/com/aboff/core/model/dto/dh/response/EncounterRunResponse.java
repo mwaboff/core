@@ -13,9 +13,9 @@ import java.util.List;
 /**
  * Response DTO for a live run of an encounter.
  * <p>
- * {@code GET /api/dh/encounter-runs/{runId}} always includes each instance's full stat block
- * (the GM needs the whole card to play); the list endpoint (
- * {@code GET /api/dh/encounter-runs}) omits it to keep a multi-run listing lightweight.
+ * {@code GET /api/dh/encounter-runs/{runId}} always includes the full stat blocks of every instance
+ * and of the environment (the GM needs the whole card to play); the list endpoint (
+ * {@code GET /api/dh/encounter-runs}) omits them to keep a multi-run listing lightweight.
  * </p>
  */
 @Data
@@ -38,11 +38,13 @@ public class EncounterRunResponse {
     private String encounterName;
 
     /**
-     * ID of the source encounter's environment (scene stat block), or null if the encounter has
-     * none set. Only the ID is included -- fetch the full stat block via
-     * {@code GET /api/dh/environments/{id}?expand=features} when needed.
+     * ID of the environment (scene stat block) this fight takes place in, or null if it has none.
+     * Copied from the encounter when the run started or was last reset.
      */
     private Long environmentId;
+
+    /** Full environment stat block, features included. Not present on the list endpoint. */
+    private EnvironmentResponse environment;
 
     /** ID of the campaign this run is tagged to (null for a standalone run). */
     private Long campaignId;

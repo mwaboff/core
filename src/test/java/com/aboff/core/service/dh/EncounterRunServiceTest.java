@@ -5,6 +5,7 @@ import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
+import com.aboff.core.model.dto.dh.response.EnvironmentResponse;
 import com.aboff.core.model.dto.dh.response.ExperienceResponse;
 import com.aboff.core.model.dto.dh.response.FeatureResponse;
 import com.aboff.core.model.entity.User;
@@ -104,6 +105,9 @@ class EncounterRunServiceTest {
     private AdversaryService adversaryService;
 
     @Mock
+    private EnvironmentService environmentService;
+
+    @Mock
     private RoleHierarchyService roleHierarchyService;
 
     @Mock
@@ -188,6 +192,11 @@ class EncounterRunServiceTest {
                 .isPublic(true)
                 .createdBy(owner)
                 .build();
+    }
+
+    private Environment testEnvironment(Long id) {
+        return Environment.builder().id(id).name("Environment " + id)
+                .tier(1).environmentType(EnvironmentType.EXPLORATION).build();
     }
 
     private EncounterAdversary addInstance(Long adversaryId, String label, Integer tierOverride, int displayOrder) {
@@ -598,7 +607,7 @@ class EncounterRunServiceTest {
     }
 
     @Test
-    void getRun_EncounterWithoutEnvironment_EnvironmentIdIsNull() {
+    void getRun_WithoutEnvironment_EnvironmentIdIsNull() {
         authAs(ownerDetails);
         EncounterRun run = activeRun(owner, null);
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
@@ -609,16 +618,31 @@ class EncounterRunServiceTest {
     }
 
     @Test
-    void getRun_EncounterWithEnvironment_ReturnsEnvironmentId() {
+    void getRun_ReadsTheEnvironmentFromTheRun() {
         authAs(ownerDetails);
-        encounter.setEnvironment(Environment.builder().id(30L).name("Sunken Ruins")
-                .tier(1).environmentType(EnvironmentType.EXPLORATION).build());
+        Environment environment = testEnvironment(30L);
+        EnvironmentResponse statBlock = EnvironmentResponse.builder().id(30L).name("Sunken Ruins").build();
+        when(environmentService.toResponse(environment, Set.of("features"))).thenReturn(statBlock);
         EncounterRun run = activeRun(owner, null);
+        run.setEnvironment(environment);
+        encounter.setEnvironment(testEnvironment(31L));
         when(encounterRunRepository.findById(100L)).thenReturn(Optional.of(run));
 
         EncounterRunResponse response = encounterRunService.getRun(100L, authentication);
 
         assertThat(response.getEnvironmentId()).isEqualTo(30L);
+        assertThat(response.getEnvironment()).isSameAs(statBlock);
+    }
+
+    @Test
+    void startAndResetRun_CopyTheEnvironment() {
+        authAs(ownerDetails);
+        encounter.setEnvironment(testEnvironment(30L));
+
+        assertThat(encounterRunService.startRun(10L, null, authentication).getEnvironmentId()).isEqualTo(30L);
+
+        loadable(activeRun(owner, null));
+        assertThat(encounterRunService.resetRun(100L, authentication).getEnvironmentId()).isEqualTo(30L);
     }
 
     // ==================== UPDATE RUN ADVERSARY ====================

@@ -13,17 +13,16 @@ import java.util.Optional;
 /**
  * Repository for {@link EncounterRun} entities.
  * <p>
- * {@link #findById} and the two list finders eagerly fetch {@code encounter} and
- * {@code encounter.environment}, so that {@code EncounterRunService} can read the encounter's name
- * and {@code environmentId} off every run without an extra query per run. The list finders also
- * fetch the adversaries, for the same reason, and leave out runs of deleted encounters.
+ * {@link #findById} and the two list finders eagerly fetch {@code encounter}, so that its name can
+ * be read off every run without an extra query per run. The list finders also fetch the adversaries,
+ * for the same reason, and leave out runs of deleted encounters.
  * </p>
  */
 @Repository
 public interface EncounterRunRepository extends JpaRepository<EncounterRun, Long> {
 
     /**
-     * Finds a run by ID, eagerly fetching its encounter and that encounter's environment.
+     * Finds a run by ID, eagerly fetching its encounter and its environment.
      * <p>
      * Overrides the inherited {@link JpaRepository#findById} rather than introducing a
      * differently-named method, so every existing caller (and every existing test stub) keeps
@@ -39,8 +38,8 @@ public interface EncounterRunRepository extends JpaRepository<EncounterRun, Long
      */
     @Override
     @Query("SELECT r FROM EncounterRun r "
-            + "LEFT JOIN FETCH r.encounter e "
-            + "LEFT JOIN FETCH e.environment "
+            + "LEFT JOIN FETCH r.encounter "
+            + "LEFT JOIN FETCH r.environment "
             + "WHERE r.id = :id")
     Optional<EncounterRun> findById(@Param("id") Long id);
 
@@ -94,7 +93,6 @@ public interface EncounterRunRepository extends JpaRepository<EncounterRun, Long
      */
     @Query("SELECT r FROM EncounterRun r "
             + "JOIN FETCH r.encounter e "
-            + "LEFT JOIN FETCH e.environment "
             + "LEFT JOIN FETCH r.encounterRunAdversaries a "
             + "LEFT JOIN FETCH a.adversary "
             + "WHERE r.startedBy.id = :userId "
@@ -117,7 +115,6 @@ public interface EncounterRunRepository extends JpaRepository<EncounterRun, Long
      */
     @Query("SELECT r FROM EncounterRun r "
             + "JOIN FETCH r.encounter e "
-            + "LEFT JOIN FETCH e.environment "
             + "LEFT JOIN FETCH r.encounterRunAdversaries a "
             + "LEFT JOIN FETCH a.adversary "
             + "WHERE r.campaign.id = :campaignId "

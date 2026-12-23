@@ -439,8 +439,12 @@ public class EnvironmentService {
 
     /**
      * Converts an Environment entity to EnvironmentResponse DTO.
+     * <p>
+     * Package-private rather than private: a fight's answer includes the stat block of its
+     * environment.
+     * </p>
      */
-    private EnvironmentResponse toResponse(Environment environment, Set<String> expand) {
+    EnvironmentResponse toResponse(Environment environment, Set<String> expand) {
         if (!contentAccessService.mayView(environment.getIsOfficial(), environment.getSrd())) {
             return ContentRedaction.stub(EnvironmentResponse::new, environment.getId(),
                     environment.getExpansion() != null ? environment.getExpansion().getName() : null);

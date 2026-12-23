@@ -485,8 +485,11 @@ class EncounterRunControllerIntegrationTest {
     }
 
     @Test
-    void getRun_EncounterWithEnvironment_ReturnsEnvironmentId() throws Exception {
+    void getRun_EncounterWithEnvironment_ReturnsItsStatBlock() throws Exception {
         Environment environment = createEnvironment("Sunken Ruins");
+        environment.getFeatures().add(featureRepository.save(Feature.builder()
+                .name("Rising Water - Action").description("The water rises.")
+                .featureType(FeatureType.OTHER).expansion(testExpansion).isOfficial(false).build()));
         testEncounter.setEnvironment(environment);
         encounterRepository.save(testEncounter);
 
@@ -495,7 +498,50 @@ class EncounterRunControllerIntegrationTest {
         mockMvc.perform(get("/api/dh/encounter-runs/{runId}", runId)
                         .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.environmentId").value(environment.getId()));
+                .andExpect(jsonPath("$.environmentId").value(environment.getId()))
+                .andExpect(jsonPath("$.environment.id").value(environment.getId()))
+                .andExpect(jsonPath("$.environment.name").value("Sunken Ruins"))
+                .andExpect(jsonPath("$.environment.features[0].name").value("Rising Water - Action"));
+    }
+
+    @Test
+    void getRun_EnvironmentDeletedSince_StillReturnsItsStatBlock() throws Exception {
+        Environment environment = createEnvironment("Sunken Ruins");
+        testEncounter.setEnvironment(environment);
+        encounterRepository.save(testEncounter);
+        Long runId = startStandaloneRun();
+
+        environment.softDelete();
+        environmentRepository.save(environment);
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/dh/encounter-runs/{runId}", runId)
+                        .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$.environment.name").value("Sunken Ruins"));
+        mockMvc.perform(reset(runId, creatorToken))
+                .andExpect(jsonPath("$.environment.name").value("Sunken Ruins"));
+    }
+
+    @Test
+    void environment_IsKeptFromTheStartUntilAReset() throws Exception {
+        Environment ruins = createEnvironment("Sunken Ruins");
+        Environment bridge = createEnvironment("Rope Bridge");
+        testEncounter.setEnvironment(ruins);
+        encounterRepository.save(testEncounter);
+        Long runId = startStandaloneRun();
+
+        testEncounter.setEnvironment(bridge);
+        encounterRepository.save(testEncounter);
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/dh/encounter-runs/{runId}", runId).cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$.environmentId").value(ruins.getId()));
+        mockMvc.perform(get("/api/dh/encounter-runs").cookie(new Cookie("AUTH_TOKEN", creatorToken)))
+                .andExpect(jsonPath("$[0].environmentId").value(ruins.getId()));
+        mockMvc.perform(reset(runId, creatorToken))
+                .andExpect(jsonPath("$.environmentId").value(bridge.getId()));
     }
 
     // ==================== ONE ACTIVE RUN PER ENCOUNTER ====================
@@ -751,9 +797,7 @@ class EncounterRunControllerIntegrationTest {
     }
 
     @Test
-    void listRuns_IncludesEnvironmentIdEvenThoughAdversariesStayUnexpanded() throws Exception {
-        // environmentId is a cheap scalar (eagerly joined by the repository, not a per-instance
-        // lookup), so unlike the adversary stat block it stays on the list endpoint too.
+    void listRuns_IncludesOnlyTheIdOfTheEnvironment() throws Exception {
         Environment environment = createEnvironment("Sunken Ruins");
         testEncounter.setEnvironment(environment);
         encounterRepository.save(testEncounter);
@@ -762,7 +806,8 @@ class EncounterRunControllerIntegrationTest {
         mockMvc.perform(get("/api/dh/encounter-runs")
                         .cookie(new Cookie("AUTH_TOKEN", creatorToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].environmentId").value(environment.getId()));
+                .andExpect(jsonPath("$[0].environmentId").value(environment.getId()))
+                .andExpect(jsonPath("$[0].environment").doesNotExist());
     }
 
     @Test

@@ -41,7 +41,7 @@ import java.util.List;
  * per-instance live state, and completing or discarding it.
  * <p>
  * <strong>Snapshotting.</strong> {@link #startRun} copies the encounter's adversary instances
- * into {@link EncounterRunAdversary} rows. From that point the run is independent of the source
+ * into {@link EncounterRunAdversary} rows, and its environment. From that point the run is independent of the source
  * encounter -- editing the saved encounter mid-fight has no effect on a run already in progress.
  * Only {@link #resetRun} copies them again. {@link #addRunAdversary} and {@link #removeRunAdversary}
  * change which adversaries a run holds, without touching the encounter.
@@ -207,14 +207,15 @@ public class EncounterRunService {
     }
 
     /**
-     * Copies into a run what it takes from its source encounter: the extra-damage flag and the
-     * adversary instances, with nothing marked. Start and reset share this, and a run reads neither
-     * from its encounter at any other time.
+     * Copies into a run what it takes from its source encounter: the environment, the extra-damage
+     * flag and the adversary instances, with nothing marked. Start and reset share this, and a run
+     * reads none of them from its encounter at any other time.
      *
      * @param run The run to copy into
      */
     private void copyFromEncounter(EncounterRun run) {
         Encounter encounter = run.getEncounter();
+        run.setEnvironment(encounter.getEnvironment());
         run.setAdjustmentBonusDamage(encounter.getAdjustmentBonusDamage());
         encounter.getEncounterAdversaries().stream()
                 .sorted(Comparator.comparing(EncounterAdversary::getDisplayOrder))
