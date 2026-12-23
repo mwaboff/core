@@ -29,7 +29,7 @@ import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.RoleHierarchyService;
 import com.aboff.core.util.ContentRedaction;
-import com.aboff.core.util.MarkdownSanitizerUtil;
+import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -361,7 +361,7 @@ public class EncounterRunService {
             instance.setIsDefeated(request.getIsDefeated());
         }
         if (request.getNote() != null) {
-            instance.setNote(MarkdownSanitizerUtil.sanitize(request.getNote()));
+            instance.setNote(PlainTextUtil.tidy(request.getNote()));
         }
 
         encounterRunAdversaryRepository.save(instance);

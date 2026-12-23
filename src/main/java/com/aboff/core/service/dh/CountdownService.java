@@ -13,7 +13,7 @@ import com.aboff.core.model.enums.CountdownLoop;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.CountdownRepository;
 import com.aboff.core.service.AuditLogger;
-import com.aboff.core.util.MarkdownSanitizerUtil;
+import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -111,7 +111,7 @@ public class CountdownService {
                 .loopBehavior(loopBehavior)
                 .startingValue(request.getStartingValue())
                 .currentValue(request.getStartingValue())
-                .note(sanitizeNote(request.getNote()))
+                .note(PlainTextUtil.tidy(request.getNote()))
                 .displayOrder(nextDisplayOrder(campaign.getId()))
                 .build();
 
@@ -149,7 +149,7 @@ public class CountdownService {
         countdown.setType(request.getType());
         countdown.setLoopBehavior(request.getLoopBehavior());
         countdown.setStartingValue(request.getStartingValue());
-        countdown.setNote(sanitizeNote(request.getNote()));
+        countdown.setNote(PlainTextUtil.tidy(request.getNote()));
 
         if (countdown.getCurrentValue() > request.getStartingValue()) {
             countdown.setCurrentValue(request.getStartingValue());
@@ -251,16 +251,6 @@ public class CountdownService {
     private Countdown loadCountdown(Long id) {
         return countdownRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Countdown not found with id: " + id));
-    }
-
-    /**
-     * Sanitizes a GM-authored note, which is optional.
-     *
-     * @param note The raw note, may be null
-     * @return The sanitized note, or null if none was supplied
-     */
-    private String sanitizeNote(String note) {
-        return note == null ? null : MarkdownSanitizerUtil.sanitize(note);
     }
 
     /**

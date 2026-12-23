@@ -14,8 +14,8 @@ import lombok.NoArgsConstructor;
  * clears the notes. A null value is rejected with HTTP 400; callers must send {@code ""}
  * to explicitly clear notes rather than omitting the field.
  *
- * <p>Notes are subject to a 10,000-character length cap and are sanitized server-side via
- * {@link com.aboff.core.util.MarkdownSanitizerUtil} before being persisted.
+ * <p>Notes are subject to a 10,000-character length cap and are stored as typed, apart from
+ * line endings and control characters.
  */
 @Data
 @Builder

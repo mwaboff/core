@@ -196,16 +196,16 @@ class CountdownServiceTest {
     }
 
     @Test
-    void createCountdown_SanitizesNote() {
+    void createCountdown_KeepsNoteAsTyped() {
         when(countdownRepository.findMaxDisplayOrderByCampaignId(10L)).thenReturn(-1);
 
         CountdownResponse response = countdownService.createCountdown(
                 CreateCountdownRequest.builder()
                         .campaignId(10L).name("Reinforcements").type(CountdownType.STANDARD)
-                        .startingValue(6).note("<script>alert('x')</script>The gate opens").build(),
+                        .startingValue(6).note("HP < 5 & <secret door>\r\n").build(),
                 authentication);
 
-        assertThat(response.getNote()).doesNotContain("<script>");
+        assertThat(response.getNote()).isEqualTo("HP < 5 & <secret door>\n");
     }
 
     // ==================== TICK / LOOP ====================

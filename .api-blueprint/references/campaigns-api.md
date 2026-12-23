@@ -1134,7 +1134,7 @@ curl -s -X PATCH http://localhost:8080/api/dh/campaigns/1/fear \
 
 Replaces the campaign's game master notes. Send an empty string to clear them.
 
-The submitted text is sanitized before storage (HTML tags outside a small safe-formatting allowlist are stripped, and dangerous URI schemes in markdown links are neutralized), so the stored and returned value may differ from what was sent.
+The text is stored and returned as typed, including `<` and `&`, so escape it when showing it. Line endings become `\n`, and control characters other than tab are removed.
 
 Send the `gmNotesVersion` that came with the text the GM started from. If the notes have changed since, the answer is `409` and nothing is saved. Two cases never give a `409`:
 
@@ -1171,7 +1171,7 @@ The version goes up by one when the text changes. Fear and other campaign change
 
 ### Response: `200 OK`
 
-Returns the updated CampaignResponse, including the sanitized `gmNotes` and the `gmNotesVersion` to send with the next save.
+Returns the updated CampaignResponse, including the stored `gmNotes` and the `gmNotesVersion` to send with the next save.
 
 ```json
 {
@@ -1501,7 +1501,7 @@ Supports partial updates. Only non-null fields are applied. Blank name values ar
 | gmNotes | string | Yes      | `@NotNull`, max 50000 characters |
 | gmNotesVersion | integer | No | The version the text was edited from; see [Update GM Notes](#21-update-gm-notes) |
 
-Send `""` to clear the notes. The value is sanitized before storage.
+Send `""` to clear the notes. The text is stored as typed.
 
 ### UpdateTransformationAccessRequest
 

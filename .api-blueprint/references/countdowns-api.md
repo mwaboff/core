@@ -134,7 +134,7 @@ Creates a countdown, appended to the end of the campaign's list. `currentValue` 
 | `type` | `CountdownType` | **Yes** | |
 | `loopBehavior` | `CountdownLoop` | No | Defaults to `NONE` |
 | `startingValue` | int | **Yes** | 1–99 |
-| `note` | string | No | Max 2000; sanitized via `MarkdownSanitizerUtil` |
+| `note` | string | No | Max 2000; stored as typed |
 
 ```json
 {

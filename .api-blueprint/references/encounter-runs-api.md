@@ -222,7 +222,7 @@ Updates a single adversary instance's live state within a run: marked HP/Stress,
 | hitPointsMarked | Integer | >= 0. **Clamped** (not rejected) to the adversary's `hitPointMax` if it exceeds it |
 | stressMarked    | Integer | >= 0. **Clamped** to the adversary's `stressMax` if it exceeds it     |
 | isDefeated      | Boolean | -                                                                     |
-| note            | String  | Max 2000 characters; sanitized before persistence                    |
+| note            | String  | Max 2000 characters; stored as typed                                 |
 | tokens          | Integer | >= 0 (400 if negative). **No maximum** -- unlike `hitPointsMarked`/`stressMarked` there is no ceiling to clamp against (Daggerheart Core ch. 4, "Adversary Tokens"; Hope & Fear's `Pool` can hold any number) |
 
 **Response:** `200 OK` -- the full updated run (same shape as `GET /api/dh/encounter-runs/{runId}`)

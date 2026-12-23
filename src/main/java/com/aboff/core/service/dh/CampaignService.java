@@ -31,7 +31,7 @@ import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.RoleHierarchyService;
 import com.aboff.core.service.UserService;
 import com.aboff.core.util.ExpandUtil;
-import com.aboff.core.util.MarkdownSanitizerUtil;
+import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -934,8 +934,8 @@ public class CampaignService {
      * Updates the campaign's game master notes.
      * <p>
      * Only the campaign creator/GM or users with MODERATOR/ADMIN/OWNER role can change the notes.
-     * The submitted text is sanitized before persistence, so the stored value may differ from
-     * the request. An empty string clears the notes.
+     * The text is stored as typed, apart from {@link PlainTextUtil#tidy}. An empty string clears
+     * the notes.
      * </p>
      * <p>
      * A request that names the version it started from is refused if the notes have changed since.
@@ -959,7 +959,7 @@ public class CampaignService {
         validateGameMasterAccess(campaign, auth, "update GM notes for");
         validateNotEnded(campaign, "update GM notes for");
 
-        String gmNotes = MarkdownSanitizerUtil.sanitize(request.getGmNotes());
+        String gmNotes = PlainTextUtil.tidy(request.getGmNotes());
         boolean textChanged = !gmNotes.equals(Objects.requireNonNullElse(campaign.getGmNotes(), ""));
         if (textChanged) {
             Integer startedFrom = request.getGmNotesVersion();
