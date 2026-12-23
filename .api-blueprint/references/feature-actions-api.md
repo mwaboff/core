@@ -208,7 +208,7 @@ Every step needs `stepType` and `rendersChip`. Beyond those:
 | `DAMAGE` | `payer`, `roller`, `damage` |
 | `APPLY_CONDITION` | `payer`, `conditionApplied` |
 | `MODIFY_STAT` | `payer`, `modifier` |
-| `NARRATIVE`, `SUMMON`, `GRANT_SPOTLIGHT`, `PLAYER_CHOICE`, `NEGATE_EFFECT`, `RECLASSIFY_OUTCOME` | `text` |
+| `NARRATIVE`, `SUMMON`, `NEGATE_EFFECT`, `RECLASSIFY_OUTCOME` | `text` |
 
 Also:
 
