@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
@@ -17,6 +18,7 @@ import com.aboff.core.repository.dh.EncounterRunAdversaryRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.repository.dh.ExpansionRepository;
 import com.aboff.core.security.CustomUserDetails;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -104,6 +106,8 @@ class EncounterRunConcurrencyIntegrationTest {
     void tearDown() {
         encounterRunRepository.deleteAll(
                 encounterRunRepository.findByEncounter_IdAndStatus(encounter.getId(), EncounterRunStatus.ACTIVE));
+        encounterRunRepository.deleteAll(
+                encounterRunRepository.findByEncounter_IdAndStatus(encounter.getId(), EncounterRunStatus.COMPLETED));
         encounterRepository.deleteById(encounter.getId());
         adversaryRepository.deleteById(adversary.getId());
         expansionRepository.deleteById(expansion.getId());
@@ -162,6 +166,61 @@ class EncounterRunConcurrencyIntegrationTest {
         });
     }
 
+    @Test
+    void addRunAdversary_WhileAResetIsUnfinished_AddsToTheResetFight() {
+        Long runId = startRun();
+
+        duringUnfinishedRequest(() -> reset(runId, auth), () -> add(runId));
+
+        assertThat(encounterRunService.getRun(runId, auth).getAdversaries()).hasSize(2);
+    }
+
+    @Test
+    void addRunAdversary_WhileAnotherAddIsUnfinished_GivesEachItsOwnPlace() {
+        Long runId = startRun();
+
+        duringUnfinishedRequest(() -> add(runId), () -> add(runId));
+
+        assertThat(encounterRunService.getRun(runId, auth).getAdversaries())
+                .extracting("displayOrder").containsExactly(0, 1, 2);
+    }
+
+    @Test
+    void addRunAdversary_WhileTheFightIsBeingEnded_IsRefused() {
+        Long runId = startRun();
+
+        assertThatThrownBy(() -> duringUnfinishedRequest(
+                () -> encounterRunService.completeRun(runId, auth).getId(), () -> add(runId)))
+                .hasCauseInstanceOf(IllegalStateException.class);
+
+        assertThat(encounterRunService.getRun(runId, auth).getAdversaries()).hasSize(1);
+    }
+
+    @Test
+    void removeRunAdversary_WhileTheSameRemovalIsUnfinished_FindsNothingToRemove() {
+        Long runId = startRun();
+        Long instanceId = instanceIdOf(runId);
+
+        assertThatThrownBy(() -> duringUnfinishedRequest(
+                () -> remove(runId, instanceId), () -> remove(runId, instanceId)))
+                .hasCauseInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void removeRunAdversary_WhileAnotherAdversaryIsBeingMarked_KeepsTheMarks() {
+        Long runId = startRun();
+        Long markedId = instanceIdOf(runId);
+        add(runId);
+        Long removedId = encounterRunService.getRun(runId, auth).getAdversaries().getLast().getId();
+
+        duringUnfinishedRequest(
+                () -> update(runId, markedId, UpdateEncounterRunAdversaryRequest.builder().hitPointsMarked(3).build()),
+                () -> remove(runId, removedId));
+
+        assertThat(encounterRunService.getRun(runId, auth).getAdversaries()).singleElement()
+                .satisfies(instance -> assertThat(instance.getHitPointsMarked()).isEqualTo(3));
+    }
+
     /**
      * Runs one request, sends a second before the first has committed, then lets both finish.
      *
@@ -198,6 +257,16 @@ class EncounterRunConcurrencyIntegrationTest {
 
     private Long update(Long runId, Long instanceId, UpdateEncounterRunAdversaryRequest request) {
         return encounterRunService.updateRunAdversary(runId, instanceId, request, auth).getId();
+    }
+
+    private Long add(Long runId) {
+        AddEncounterRunAdversaryRequest request =
+                AddEncounterRunAdversaryRequest.builder().adversaryId(adversary.getId()).build();
+        return encounterRunService.addRunAdversary(runId, request, auth).getId();
+    }
+
+    private Long remove(Long runId, Long instanceId) {
+        return encounterRunService.removeRunAdversary(runId, instanceId, auth).getId();
     }
 
     private Long instanceIdOf(Long runId) {

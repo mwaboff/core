@@ -3,6 +3,7 @@ package com.aboff.core.service.dh;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dh.ImprovisedTierStatistics;
+import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRunRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.response.AdversaryResponse;
@@ -52,7 +53,8 @@ import java.util.stream.Collectors;
  * <strong>Snapshotting.</strong> {@link #startRun} copies the encounter's adversary instances
  * into {@link EncounterRunAdversary} rows. From that point the run is independent of the source
  * encounter -- editing the saved encounter mid-fight has no effect on a run already in progress.
- * Only {@link #resetRun} copies them again.
+ * Only {@link #resetRun} copies them again. {@link #addRunAdversary} and {@link #removeRunAdversary}
+ * change which adversaries a run holds, without touching the encounter.
  * </p>
  * <p>
  * <strong>One fight per encounter.</strong> An encounter has at most one active run in a campaign,
@@ -74,7 +76,8 @@ import java.util.stream.Collectors;
  * and {@code CampaignService#updateFear}: absolute values, not deltas, so two GMs (or two open
  * tabs) resolve to last-write-wins instead of compounding a lost update. It locks the adversary's
  * row, so that saves to different fields of one adversary all stay. Everything that starts, ends or
- * restarts a run takes turns on the encounter's row instead: see {@link #loadRunForLifecycleChange}.
+ * restarts a run, or adds or removes its adversaries, takes turns on the encounter's row instead: see
+ * {@link #loadRunForLifecycleChange}.
  * </p>
  * <p>
  * <strong>SRD gating.</strong> {@link #toAdversaryStatBlock} applies
@@ -210,7 +213,7 @@ public class EncounterRunService {
                 .startedAt(LocalDateTime.now())
                 .encounterRunAdversaries(new ArrayList<>())
                 .build();
-        addAdversariesFromEncounter(run);
+        copyFromEncounter(run);
 
         EncounterRun saved = encounterRunRepository.save(run);
         log.info("Started encounter run {} from encounter {} ({} adversaries)",
@@ -225,29 +228,39 @@ public class EncounterRunService {
     }
 
     /**
-     * Copies the source encounter's adversary instances into a run, with nothing marked.
+     * Copies into a run what it takes from its source encounter: the extra-damage flag and the
+     * adversary instances, with nothing marked. Start and reset share this, and a run reads neither
+     * from its encounter at any other time.
      *
-     * @param run The run to add the copies to
+     * @param run The run to copy into
      */
-    private void addAdversariesFromEncounter(EncounterRun run) {
-        List<EncounterAdversary> source = run.getEncounter().getEncounterAdversaries().stream()
+    private void copyFromEncounter(EncounterRun run) {
+        Encounter encounter = run.getEncounter();
+        run.setAdjustmentBonusDamage(encounter.getAdjustmentBonusDamage());
+        encounter.getEncounterAdversaries().stream()
                 .sorted(Comparator.comparing(EncounterAdversary::getDisplayOrder))
-                .toList();
+                .forEach(template -> addInstance(run, template.getAdversary(), template.getLabel(),
+                        template.getTierOverride(), template.getDisplayOrder()));
+    }
 
-        for (EncounterAdversary template : source) {
-            EncounterRunAdversary snapshot = EncounterRunAdversary.builder()
-                    .encounterRun(run)
-                    .adversary(template.getAdversary())
-                    .label(template.getLabel())
-                    .tierOverride(template.getTierOverride())
-                    .hitPointsMarked(0)
-                    .stressMarked(0)
-                    .isDefeated(false)
-                    .tokens(0)
-                    .displayOrder(template.getDisplayOrder())
-                    .build();
-            run.getEncounterRunAdversaries().add(snapshot);
-        }
+    /**
+     * Adds one adversary instance to a run, with nothing marked.
+     *
+     * @param run The run
+     * @param adversary The catalog adversary
+     * @param label The GM's nickname for this instance, or null
+     * @param tierOverride The tier to retier it to, or null
+     * @param displayOrder Its place in the run's list
+     */
+    private void addInstance(
+            EncounterRun run, Adversary adversary, String label, Integer tierOverride, int displayOrder) {
+        run.getEncounterRunAdversaries().add(EncounterRunAdversary.builder()
+                .encounterRun(run)
+                .adversary(adversary)
+                .label(label)
+                .tierOverride(tierOverride)
+                .displayOrder(displayOrder)
+                .build());
     }
 
     /**
@@ -377,6 +390,76 @@ public class EncounterRunService {
     }
 
     /**
+     * Adds reinforcements to a fight already started, after the adversaries already in it. The
+     * saved encounter is not changed, so {@link #resetRun} takes them out again.
+     *
+     * @param runId The run ID
+     * @param request The adversary to add, and how many
+     * @param auth The authentication object containing the current user
+     * @return The updated run, with adversary stat blocks expanded
+     * @throws EntityNotFoundException if the run or adversary is not found, or the caller cannot
+     *                                 view the adversary
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, or its campaign has ended
+     */
+    @Transactional
+    public EncounterRunResponse addRunAdversary(
+            Long runId, AddEncounterRunAdversaryRequest request, Authentication auth) {
+
+        EncounterRun run = loadRunToChangeAdversaries(runId, auth, "add adversaries to");
+        Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(request.getAdversaryId())
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Adversary not found with id: " + request.getAdversaryId()));
+        adversaryService.validateViewPermission(adversary, auth);
+
+        int count = request.getCount() != null ? request.getCount() : 1;
+        int first = run.getEncounterRunAdversaries().stream()
+                .mapToInt(EncounterRunAdversary::getDisplayOrder)
+                .max()
+                .orElse(-1) + 1;
+        for (int i = 0; i < count; i++) {
+            addInstance(run, adversary, request.getLabel(), request.getTierOverride(), first + i);
+        }
+        encounterRunRepository.flush();
+
+        auditLogger.log(AuditAction.ENCOUNTER_RUN_ADVERSARY_ADDED,
+                AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
+                String.format("run_id: %d adversary_id: %d count: %d", runId, adversary.getId(), count));
+
+        return toResponse(run, true);
+    }
+
+    /**
+     * Takes one adversary instance out of a fight, with its marks. The saved encounter is not
+     * changed, so {@link #resetRun} brings back an instance that came from it. A run may be left
+     * with no adversaries.
+     *
+     * @param runId The run ID
+     * @param instanceId The run adversary instance ID to remove
+     * @param auth The authentication object containing the current user
+     * @return The updated run, with adversary stat blocks expanded
+     * @throws EntityNotFoundException if the run or instance is not found, or the instance does
+     *                                 not belong to the run
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, or its campaign has ended
+     */
+    @Transactional
+    public EncounterRunResponse removeRunAdversary(Long runId, Long instanceId, Authentication auth) {
+        EncounterRun run = loadRunToChangeAdversaries(runId, auth, "remove adversaries from");
+        if (!run.getEncounterRunAdversaries().removeIf(instance -> instance.getId().equals(instanceId))) {
+            throw new EntityNotFoundException(
+                    "Encounter run adversary not found with id: " + instanceId + " in run: " + runId);
+        }
+        encounterRunRepository.flush();
+
+        auditLogger.log(AuditAction.ENCOUNTER_RUN_ADVERSARY_REMOVED,
+                AuditContext.forUser(auth).withCampaignId(campaignIdOf(run)).build(),
+                String.format("run_id: %d instance_id: %d", runId, instanceId));
+
+        return toResponse(run, true);
+    }
+
+    /**
      * Marks a run complete.
      *
      * @param runId The run ID
@@ -478,7 +561,7 @@ public class EncounterRunService {
         }
 
         run.getEncounterRunAdversaries().clear();
-        addAdversariesFromEncounter(run);
+        copyFromEncounter(run);
         run.setStartedAt(LocalDateTime.now());
         encounterRunRepository.flush();
 
@@ -528,8 +611,8 @@ public class EncounterRunService {
     }
 
     /**
-     * Loads a run in order to end, reopen, reset or discard it, once no other request is starting
-     * or changing a run of the same encounter.
+     * Loads a run in order to end, reopen, reset or discard it, or to add or remove adversaries, once
+     * no other request is starting or changing a run of the same encounter.
      * <p>
      * It locks the encounter before it loads the run. In the other order, the run could already be
      * out of date by the time the lock is granted.
@@ -542,6 +625,31 @@ public class EncounterRunService {
     private EncounterRun loadRunForLifecycleChange(Long runId) {
         encounterRunRepository.findEncounterIdByRunId(runId).ifPresent(encounterRepository::findActiveByIdForUpdate);
         return loadRun(runId);
+    }
+
+    /**
+     * Loads a run in order to change which adversaries are in it, which only a fight still in play
+     * allows.
+     *
+     * @param runId The run ID
+     * @param auth The authentication object containing the current user
+     * @param operation The operation being performed, for the error message
+     * @return The run
+     * @throws EntityNotFoundException if no run has that ID
+     * @throws InsufficientPermissionsException if the caller lacks access to the run
+     * @throws IllegalStateException if the run is completed, or its campaign has ended
+     */
+    private EncounterRun loadRunToChangeAdversaries(Long runId, Authentication auth, String operation) {
+        EncounterRun run = loadRunForLifecycleChange(runId);
+        validateRunAccess(run, auth, operation);
+
+        if (run.getStatus() == EncounterRunStatus.COMPLETED) {
+            throw new IllegalStateException("Cannot " + operation + " a completed encounter run");
+        }
+        if (run.getCampaign() != null) {
+            campaignService.validateNotEnded(run.getCampaign(), operation + " an encounter run of");
+        }
+        return run;
     }
 
     /**
@@ -660,6 +768,7 @@ public class EncounterRunService {
                 .campaignId(campaignIdOf(run))
                 .startedById(run.getStartedBy().getId())
                 .status(run.getStatus())
+                .adjustmentBonusDamage(run.getAdjustmentBonusDamage())
                 .startedAt(run.getStartedAt())
                 .endedAt(run.getEndedAt())
                 .createdAt(run.getCreatedAt())
@@ -667,7 +776,8 @@ public class EncounterRunService {
 
         List<EncounterRunResponse.EncounterRunAdversaryResponse> adversaries =
                 run.getEncounterRunAdversaries().stream()
-                        .sorted(Comparator.comparing(EncounterRunAdversary::getDisplayOrder))
+                        .sorted(Comparator.comparing(EncounterRunAdversary::getDisplayOrder)
+                                .thenComparing(EncounterRunAdversary::getId))
                         .map(instance -> toRunAdversaryResponse(
                                 instance, expandAdversary, featuresByAdversaryId, experiencesByAdversaryId))
                         .toList();

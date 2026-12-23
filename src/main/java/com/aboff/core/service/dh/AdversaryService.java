@@ -534,12 +534,16 @@ public class AdversaryService {
     /**
      * Validates that the authenticated user has permission to view the adversary.
      * Private non-official adversaries are only visible to creator and moderators+.
+     * <p>
+     * Package-private rather than private: {@code EncounterRunService} delegates here to decide
+     * which adversaries a user may add to a fight.
+     * </p>
      *
      * @param adversary The adversary being viewed
      * @param auth Authentication context
      * @throws EntityNotFoundException if user cannot view the adversary
      */
-    private void validateViewPermission(Adversary adversary, Authentication auth) {
+    void validateViewPermission(Adversary adversary, Authentication auth) {
         if (adversary.getIsOfficial() || adversary.getIsPublic()) {
             return; // Anyone can view official or public adversaries
         }
