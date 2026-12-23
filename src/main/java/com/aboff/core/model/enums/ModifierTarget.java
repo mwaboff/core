@@ -31,7 +31,8 @@ public enum ModifierTarget {
     ARMOR_SCORE("Modifies the character's armor score"),
     PROFICIENCY("Modifies the character's Proficiency value"),
     BONUS_DOMAIN_CARD_SELECTIONS("Grants additional domain card selections (declarative; consumed by client-side pickers at level-up or character creation)"),
-    BONUS_EXPERIENCE_MODIFIER("Grants a one-time +N bonus to a player-chosen existing experience (declarative; consumed by client-side pickers at level-up or character creation)");
+    BONUS_EXPERIENCE_MODIFIER("Grants a one-time +N bonus to a player-chosen existing experience (declarative; consumed by client-side pickers at level-up or character creation)"),
+    ADVANTAGE("Grants advantage (or, with a negative value, disadvantage) on action and reaction rolls only, never damage. One value covers both directions: advantage is operation=ADD/value=1, disadvantage is operation=ADD/value=-1. Deliberately excluded from the numeric stat engine -- this target is informational only and must never be summed into a stat total");
 
     private final String description;
 

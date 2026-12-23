@@ -1,5 +1,7 @@
 package com.aboff.core.model.dto.dh.request;
 
+import com.aboff.core.model.dto.dh.CardTokensDto;
+import com.aboff.core.model.dto.dh.FeatureActionStateDto;
 import com.aboff.core.model.dto.dh.PrayerDieDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -293,6 +295,22 @@ public class UpdateCharacterSheetRequest {
      * Updated IDs of vault (unequipped) domain cards (must be provided together with equippedDomainCardIds)
      */
     private List<Long> vaultDomainCardIds;
+
+    // ========== Card State ==========
+
+    /**
+     * Uses spent, actions switched on or off and one-time choices, for domain cards the character
+     * holds once this request's loadout is applied. Actions not listed are left unchanged.
+     */
+    @Valid
+    private List<@NotNull(message = "an entry must not be null") FeatureActionStateDto> featureActionStates;
+
+    /**
+     * Tokens on domain cards the character holds once this request's loadout is applied. Cards not
+     * listed are left unchanged.
+     */
+    @Valid
+    private List<@NotNull(message = "an entry must not be null") CardTokensDto> cardTokens;
 
     // ========== Inventory ==========
 

@@ -7,13 +7,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import tools.jackson.core.JacksonException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -246,17 +249,22 @@ public class GlobalExceptionHandler {
             }
         });
 
-        log.warn("Validation failed on {}: {}", request.getRequestURI(), fieldErrors);
+        return validationFailed(fieldErrors, request);
+    }
 
-        ValidationErrorResponse errorResponse = ValidationErrorResponse.builder()
-                .status(HttpStatus.BAD_REQUEST.value())
-                .error("Validation Failed")
-                .fieldErrors(fieldErrors)
-                .path(request.getRequestURI())
-                .timestamp(LocalDateTime.now())
-                .build();
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    /**
+     * Handles InvalidFieldException.
+     * Returns 400 Bad Request with the one field error.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(InvalidFieldException.class)
+    public ResponseEntity<ValidationErrorResponse> handleInvalidField(
+            InvalidFieldException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of(ex.getField(), ex.getMessage()), request);
     }
 
     /**
@@ -285,6 +293,53 @@ public class GlobalExceptionHandler {
             });
         });
 
+        return validationFailed(fieldErrors, request);
+    }
+
+    /**
+     * Handles HttpMessageNotReadableException: a body that is missing, is not JSON, or holds a
+     * value its field cannot take, such as an unknown enum name.
+     * Returns 400 Bad Request naming the field, or {@code body} if there is no one field to name.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ValidationErrorResponse> handleUnreadableBody(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest request) {
+        StringBuilder field = new StringBuilder();
+        if (ex.getCause() instanceof JacksonException cause) {
+            for (JacksonException.Reference part : cause.getPath()) {
+                if (part.getPropertyName() == null) {
+                    field.append('[').append(part.getIndex()).append(']');
+                } else {
+                    field.append(field.isEmpty() ? "" : ".").append(part.getPropertyName());
+                }
+            }
+        }
+        return validationFailed(
+                Map.of(field.isEmpty() ? "body" : field.toString(), "missing or not a valid value"), request);
+    }
+
+    /**
+     * Handles MissingServletRequestParameterException.
+     * Returns 400 Bad Request naming the query parameter.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ValidationErrorResponse> handleMissingParameter(
+            MissingServletRequestParameterException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of(ex.getParameterName(), "query parameter is required"), request);
+    }
+
+    private ResponseEntity<ValidationErrorResponse> validationFailed(
+            Map<String, String> fieldErrors, HttpServletRequest request) {
         log.warn("Validation failed on {}: {}", request.getRequestURI(), fieldErrors);
 
         ValidationErrorResponse errorResponse = ValidationErrorResponse.builder()

@@ -73,6 +73,7 @@ public class LevelUpService {
     private final UserRepository userRepository;
     private final RoleHierarchyService roleHierarchyService;
     private final CharacterSheetService characterSheetService;
+    private final CharacterSheetCardStateService cardStateService;
     private final AuditLogger auditLogger;
     private final ObjectMapper objectMapper;
 
@@ -310,6 +311,7 @@ public class LevelUpService {
 
         // Save character sheet
         CharacterSheet savedSheet = characterSheetRepository.save(sheet);
+        cardStateService.switchOffOutsideLoadout(characterSheetId);
 
         // Save advancement log
         String advancementDataJson;
@@ -466,6 +468,7 @@ public class LevelUpService {
         reverseCompanionChanges(sheet, data, previousValues);
 
         CharacterSheet savedSheet = characterSheetRepository.save(sheet);
+        cardStateService.switchOffOutsideLoadout(characterSheetId);
         characterAdvancementLogRepository.deleteAll(logsToDeleteOnUndo(currentLevelLogs, savedSheet));
 
         AuditContext undoCtx = AuditContext.forUser(auth).withCharacterSheetId(characterSheetId).build();

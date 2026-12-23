@@ -20,6 +20,7 @@ import java.util.List;
  * - With ?expand=expansion: includes full expansion object
  * - With ?expand=costTags: includes full cost tag objects
  * - With ?expand=modifiers: includes full modifier objects
+ * - With ?expand=actions: includes the feature's actions and their steps
  * </p>
  */
 @Data
@@ -94,6 +95,12 @@ public class FeatureResponse implements Restrictable {
      * Full modifier objects (included only when ?expand=modifiers is specified)
      */
     private List<FeatureModifierResponse> modifiers;
+
+    /**
+     * This feature's actions, in display order, each with its steps. Included only when
+     * {@code ?expand=actions} is specified.
+     */
+    private List<FeatureActionResponse> actions;
 
     /**
      * Timestamp when the feature was created

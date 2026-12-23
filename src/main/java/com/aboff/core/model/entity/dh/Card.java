@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -86,7 +87,8 @@ public abstract class Card extends BaseEntity {
     private String backgroundImageUrl;
 
     /**
-     * The features granted by this card.
+     * The features granted by this card. {@code @OrderBy} keeps their order stable, because loading
+     * many cards' features at once returns them in any order.
      */
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
@@ -94,6 +96,8 @@ public abstract class Card extends BaseEntity {
         joinColumns = @JoinColumn(name = "card_id"),
         inverseJoinColumns = @JoinColumn(name = "feature_id")
     )
+    @OrderBy("id")
+    @BatchSize(size = 100)
     private Set<Feature> features;
 
     /**
@@ -105,6 +109,8 @@ public abstract class Card extends BaseEntity {
         joinColumns = @JoinColumn(name = "card_id"),
         inverseJoinColumns = @JoinColumn(name = "card_cost_tag_id")
     )
+    @OrderBy("id")
+    @BatchSize(size = 100)
     private Set<CardCostTag> costTags;
 
     /**

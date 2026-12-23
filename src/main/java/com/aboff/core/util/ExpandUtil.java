@@ -24,11 +24,11 @@ public final class ExpandUtil {
      * Features are expanded because a client that seeds its editor from the write response has no
      * other way to learn them, and an omitted list reads as an emptied one: the next update would
      * send that empty set back and, since a supplied {@code features} array replaces the whole
-     * relation, delete the features for real. Cost tags and modifiers ride along because a feature
-     * without them is the same half-truth one level down.
+     * relation, delete the features for real. Cost tags, modifiers, and actions ride along
+     * because a feature without them is the same half-truth one level down.
      * </p>
      */
-    public static final Set<String> WRITE_RESPONSE_EXPAND = Set.of("features", "costTags", "modifiers");
+    public static final Set<String> WRITE_RESPONSE_EXPAND = Set.of("features", "costTags", "modifiers", "actions");
 
     private ExpandUtil() {
         // Utility class - prevent instantiation

@@ -247,6 +247,7 @@ public class DomainCardService {
      * @param authentication The authentication of the requesting user
      * @return DomainCardResponse containing the updated card
      * @throws EntityNotFoundException if the card or referenced entities are not found
+     * @throws IllegalStateException if inline features would replace a feature that has actions
      */
     @Transactional
     public DomainCardResponse updateDomainCard(Long id, UpdateDomainCardRequest request, Authentication authentication) {
@@ -294,6 +295,9 @@ public class DomainCardService {
         // Update features
         Set<Feature> resolvedFeatures = featureService.resolveFeatures(request.getFeatureIds(), request.getFeatures());
         if (resolvedFeatures != null) {
+            if (request.getFeatures() != null && !request.getFeatures().isEmpty()) {
+                requireActionsKept(card, resolvedFeatures);
+            }
             card.setFeatures(resolvedFeatures);
         }
 
@@ -309,6 +313,37 @@ public class DomainCardService {
                 "domain_card_id: " + updatedCard.getId());
 
         return toResponse(updatedCard, Set.of());
+    }
+
+    /**
+     * Rejects an update whose inline features would push a feature that has actions off the card.
+     * <p>
+     * Changing the text of an inline feature makes a new feature, so rewording one this way
+     * would silently leave its actions behind on the old one. Deleted features are ignored:
+     * a card still lists their IDs, but resolving them finds nothing, so any update that sends
+     * features drops them.
+     * </p>
+     *
+     * @param card The card, before its features are replaced
+     * @param newFeatures The features the card would have
+     * @throws IllegalStateException if a feature that has actions is not among them
+     */
+    private void requireActionsKept(DomainCard card, Set<Feature> newFeatures) {
+        if (card.getFeatures() == null) {
+            return;
+        }
+        List<Long> dropped = card.getFeatures().stream()
+                .filter(feature -> !feature.isDeleted() && !newFeatures.contains(feature))
+                .filter(feature -> !feature.getActions().isEmpty())
+                .map(Feature::getId)
+                .sorted()
+                .toList();
+        if (!dropped.isEmpty()) {
+            throw new IllegalStateException("This update would take features " + dropped
+                    + " off the card, and they have actions. To change a feature's text, use "
+                    + "PUT /api/dh/features/{id}. To remove a feature, send the featureIds to keep "
+                    + "without any inline features.");
+        }
     }
 
     /**
