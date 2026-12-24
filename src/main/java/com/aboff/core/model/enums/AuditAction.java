@@ -88,7 +88,13 @@ public enum AuditAction {
     // Encounter Run
     ENCOUNTER_RUN_STARTED("Encounter run started"),
     ENCOUNTER_RUN_ADVERSARY_UPDATED("Encounter run adversary updated"),
+    ENCOUNTER_RUN_ADVERSARY_ADDED("Encounter run adversary added"),
+    ENCOUNTER_RUN_ADVERSARY_REMOVED("Encounter run adversary removed"),
+    ENCOUNTER_RUN_GM_TURN_ENDED("Encounter run GM turn ended"),
+    ENCOUNTER_RUN_JOINED_CAMPAIGN("Encounter run joined campaign"),
     ENCOUNTER_RUN_COMPLETED("Encounter run completed"),
+    ENCOUNTER_RUN_REOPENED("Encounter run reopened"),
+    ENCOUNTER_RUN_RESET("Encounter run reset"),
     ENCOUNTER_RUN_DELETED("Encounter run deleted"),
 
     // Game Content (Weapon, Armor, Loot, Domain, Class, Cards, etc.)

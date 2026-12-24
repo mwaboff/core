@@ -4,6 +4,7 @@ import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.dto.dh.response.EncounterResponse;
+import com.aboff.core.model.dto.dh.response.EnvironmentResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
 import com.aboff.core.model.entity.dh.Campaign;
@@ -43,8 +44,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -79,7 +82,16 @@ class EncounterServiceTest {
     private AdversaryRepository adversaryRepository;
 
     @Mock
+    private AdversaryService adversaryService;
+
+    @Mock
+    private EnvironmentService environmentService;
+
+    @Mock
     private CampaignRepository campaignRepository;
+
+    @Mock
+    private CampaignService campaignService;
 
     @Mock
     private EnvironmentRepository environmentRepository;
@@ -247,7 +259,7 @@ class EncounterServiceTest {
 
         // Assert
         assertThat(response.getSpentBattlePoints()).isEqualTo(2);
-        assertThat(response.getSuggestedBattlePoints()).isEqualTo(14);
+        assertThat(response.getSuggestedBattlePoints()).isEqualTo(15); // Minions only: +1 for no Bruisers, Hordes, Leaders or Solos
     }
 
     @Test
@@ -283,6 +295,28 @@ class EncounterServiceTest {
 
         // Assert
         assertThat(response.getSpentBattlePoints()).isEqualTo(13);
+    }
+
+    @Test
+    void getEncounterById_RestrictedAdversary_IsLeftOutOfTierRangeAndTypeCounts() {
+        // Arrange - one of the two adversaries is licensed content the caller may not see
+        setupAuthenticationWith(regularUserDetails);
+        Encounter encounter = baseEncounterBuilder().partySize(4).build();
+        EncounterAdversary visible = instanceOf(encounter, AdversaryType.STANDARD, 0);
+        EncounterAdversary restricted = instanceOf(encounter, AdversaryType.LEADER, 1);
+        restricted.getAdversary().setTier(4);
+        restricted.getAdversary().setSrd(true);
+        encounter.setEncounterAdversaries(List.of(visible, restricted));
+        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(contentAccessService.mayView(true, true)).thenReturn(false);
+
+        // Act
+        EncounterResponse response = encounterService.getEncounterById(1L, null, authentication);
+
+        // Assert
+        assertThat(response.getAdversaryTypeCounts()).containsExactly(entry(AdversaryType.STANDARD, 1));
+        assertThat(response.getHighestTier()).isEqualTo(1);
+        assertThat(response.getSpentBattlePoints()).isEqualTo(5);
     }
 
     // ==================== RETIER (tierOverride) ====================
@@ -374,25 +408,20 @@ class EncounterServiceTest {
     }
 
     @Test
-    void getEncounterById_RestrictedEmbeddedEnvironment_RedactsEnvironmentOnly() {
-        // Arrange -- same principle as the adversary case above, for the embedded environment
+    void getEncounterById_ExpandEnvironment_TakesItFromTheEnvironmentService() {
+        // Arrange -- the environment service is the one place that redacts an environment
         setupAuthenticationWith(regularUserDetails);
         Environment environment = testEnvironment(9L);
-        environment.setSrd(false);
         Encounter encounter = baseEncounterBuilder().environment(environment).build();
         when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(contentAccessService.mayView(true, false)).thenReturn(false);
+        EnvironmentResponse fromService = EnvironmentResponse.builder().id(9L).build();
+        when(environmentService.toResponse(environment, Set.of())).thenReturn(fromService);
 
         // Act
         EncounterResponse response = encounterService.getEncounterById(1L, "environment", authentication);
 
         // Assert
-        assertThat(response.getRestricted()).isNull();
-        assertThat(response.getName()).isEqualTo("Test Encounter");
-        assertThat(response.getEnvironment().getRestricted()).isTrue();
-        assertThat(response.getEnvironment().getId()).isEqualTo(9L);
-        assertThat(response.getEnvironment().getExpansionName()).isEqualTo("Core");
-        assertThat(response.getEnvironment().getName()).isNull();
+        assertThat(response.getEnvironment()).isSameAs(fromService);
     }
 
     @Test
@@ -439,18 +468,16 @@ class EncounterServiceTest {
                 .name("Boss Fight")
                 .partySize(4)
                 .adjustmentHarder(true)
-                .adjustmentTwoPlusSolos(true)
                 .build();
         when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // Act
         EncounterResponse response = encounterService.createEncounter(request, authentication);
 
-        // Assert - +2 harder, -2 two-plus-solos nets back to the base budget of 14
+        // Assert - +2 harder on top of the base budget of 14
         assertThat(response.getPartySize()).isEqualTo(4);
         assertThat(response.getAdjustmentHarder()).isTrue();
-        assertThat(response.getAdjustmentTwoPlusSolos()).isTrue();
-        assertThat(response.getSuggestedBattlePoints()).isEqualTo(14);
+        assertThat(response.getSuggestedBattlePoints()).isEqualTo(16);
     }
 
     @Test
@@ -588,8 +615,8 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().description("Original description").build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.saveAndFlush(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UpdateEncounterRequest request = UpdateEncounterRequest.builder().partySize(5).build();
 
@@ -607,8 +634,8 @@ class EncounterServiceTest {
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
         encounter.setEncounterAdversaries(new ArrayList<>(List.of(instanceOf(encounter, AdversaryType.MINION, 0))));
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.saveAndFlush(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Adversary replacement = testAdversary(8L, AdversaryType.LEADER, 2);
         when(adversaryRepository.findByIdAndDeletedAtIsNull(8L)).thenReturn(Optional.of(replacement));
@@ -633,7 +660,7 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().createdBy(otherUser).build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         when(roleHierarchyService.hasRoleOrHigher(regularUser, Role.MODERATOR)).thenReturn(false);
 
         UpdateEncounterRequest request = UpdateEncounterRequest.builder().name("Hacked").build();
@@ -648,7 +675,7 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(adminUserDetails);
         Encounter encounter = baseEncounterBuilder().createdBy(ownerUser).isOfficial(true).build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
 
         UpdateEncounterRequest request = UpdateEncounterRequest.builder().name("Hacked").build();
 
@@ -661,7 +688,7 @@ class EncounterServiceTest {
     void updateEncounter_NotFound_ThrowsEntityNotFoundException() {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
-        when(encounterRepository.findByIdAndDeletedAtIsNull(99L)).thenReturn(Optional.empty());
+        when(encounterRepository.findActiveByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         // Act & Assert
         assertThatThrownBy(() -> encounterService.updateEncounter(99L,
@@ -676,7 +703,7 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
 
         // Act
         encounterService.deleteEncounter(1L, authentication);
@@ -691,7 +718,7 @@ class EncounterServiceTest {
         // Arrange -- an in-progress fight must not be left playable against a deleted encounter.
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         EncounterRun activeRun = EncounterRun.builder()
                 .id(500L).encounter(encounter).startedBy(regularUser).status(EncounterRunStatus.ACTIVE)
                 .encounterRunAdversaries(new ArrayList<>())
@@ -711,7 +738,7 @@ class EncounterServiceTest {
         // Arrange -- the common case: no in-progress fight exists for this encounter.
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         when(encounterRunRepository.findByEncounter_IdAndStatus(1L, EncounterRunStatus.ACTIVE))
                 .thenReturn(List.of());
 
@@ -812,8 +839,8 @@ class EncounterServiceTest {
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
         encounter.setEncounterAdversaries(new ArrayList<>(List.of(instanceOf(encounter, AdversaryType.MINION, 0))));
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.saveAndFlush(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Adversary newAdversary = testAdversary(6L, AdversaryType.RANGED, 1);
         when(adversaryRepository.findByIdAndDeletedAtIsNull(6L)).thenReturn(Optional.of(newAdversary));
@@ -834,7 +861,7 @@ class EncounterServiceTest {
         EncounterAdversary instance = instanceOf(encounter, AdversaryType.MINION, 0);
         instance.setId(42L);
         encounter.setEncounterAdversaries(new ArrayList<>(List.of(instance)));
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         when(encounterAdversaryRepository.findById(42L)).thenReturn(Optional.of(instance));
 
         // Act

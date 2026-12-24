@@ -197,7 +197,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -231,7 +231,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(0);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -268,7 +268,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(1);
         sheet.setMajorDamageThreshold(6);
         sheet.setSevereDamageThreshold(10);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -301,7 +301,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(2);
         sheet.setMajorDamageThreshold(9);
         sheet.setSevereDamageThreshold(14);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -335,7 +335,7 @@ class LevelUpServiceTest {
         sheet.setStrengthModifier(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -370,7 +370,7 @@ class LevelUpServiceTest {
         sheet.setHitPointMax(6);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -399,7 +399,7 @@ class LevelUpServiceTest {
         sheet.setStressMax(6);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -430,7 +430,7 @@ class LevelUpServiceTest {
         sheet.setExperiences(new HashSet<>(Set.of(exp1, exp2)));
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -464,7 +464,7 @@ class LevelUpServiceTest {
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
         DomainCard card = buildDomainCard(20L, 2);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -504,7 +504,7 @@ class LevelUpServiceTest {
         sheet.setEvasion(10);
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -533,7 +533,7 @@ class LevelUpServiceTest {
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
         SubclassCard specCard = buildSubclassCard(30L, SubclassLevel.SPECIALIZATION, sheet.getSubclassCards().iterator().next().getSubclassPath());
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -566,7 +566,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(2);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -593,7 +593,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildBrawlerSheet(6);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -622,7 +622,7 @@ class LevelUpServiceTest {
         sheet.setComboDie(com.aboff.core.model.enums.DiceType.D8);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -650,7 +650,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildBrawlerSheet(3);
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         String advData = objectMapper.writeValueAsString(Map.of(
                 "advancements", List.of(Map.of("type", "UPGRADE_COMBO_DIE"), Map.of("type", "GAIN_HP"))
@@ -678,7 +678,7 @@ class LevelUpServiceTest {
         sheet.setComboDie(com.aboff.core.model.enums.DiceType.D6);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         stubLogs(sheet, pastLevelUp(3, Map.of("type", "UPGRADE_COMBO_DIE"), Map.of("type", "GAIN_HP")));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -707,7 +707,7 @@ class LevelUpServiceTest {
         sheet.setComboDie(com.aboff.core.model.enums.DiceType.D20);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -779,7 +779,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheetWithSubclassCards(6);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -799,7 +799,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildBrawlerSheet(6, "  combo strike  ");
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -850,7 +850,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -887,7 +887,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -912,7 +912,7 @@ class LevelUpServiceTest {
         SubclassCard foundationCard = SubclassCard.builder().id(40L).name("Hunter Foundation")
                 .level(SubclassLevel.FOUNDATION).subclassPath(newPath).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -947,7 +947,7 @@ class LevelUpServiceTest {
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
         DomainCard newCard = buildDomainCard(25L, 2);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -984,7 +984,7 @@ class LevelUpServiceTest {
         CharacterSheetDomainCard outCsdc = CharacterSheetDomainCard.builder()
                 .id(100L).characterSheet(sheet).domainCard(outCard).equipped(true).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1020,7 +1020,7 @@ class LevelUpServiceTest {
     @Test
     void levelUp_ThrowsWhenAtMaxLevel() {
         CharacterSheet sheet = buildSheet(10);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         LevelUpRequest request = LevelUpRequest.builder()
                 .advancements(List.of(
@@ -1039,7 +1039,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1058,7 +1058,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(3);
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         // Create logs that exhaust GAIN_HP usage (limit 2)
         String advData1 = objectMapper.writeValueAsString(Map.of(
@@ -1085,7 +1085,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(3);
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         String advData = objectMapper.writeValueAsString(Map.of(
                 "advancements", List.of(Map.of("type", "GAIN_STRESS"), Map.of("type", "GAIN_HP"))
@@ -1111,7 +1111,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1135,7 +1135,7 @@ class LevelUpServiceTest {
         sheet.setAgilityMarked(true);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1161,7 +1161,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(1);
         sheet.setMajorDamageThreshold(6);
         sheet.setSevereDamageThreshold(10);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1203,7 +1203,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(2);
         sheet.setMajorDamageThreshold(9);
         sheet.setSevereDamageThreshold(14);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1241,7 +1241,7 @@ class LevelUpServiceTest {
         sheet.setAgilityMarked(true);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1267,7 +1267,7 @@ class LevelUpServiceTest {
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1293,7 +1293,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(1);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1314,7 +1314,7 @@ class LevelUpServiceTest {
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
         DomainCard newCard = buildDomainCard(25L, 2);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetDomainCardRepository.countEquippedByCharacterSheetId(1L)).thenReturn(6L);
         when(domainCardRepository.findById(25L)).thenReturn(Optional.of(newCard));
@@ -1362,7 +1362,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1404,7 +1404,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1444,7 +1444,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1487,7 +1487,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(1).toLevel(2).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1503,7 +1503,7 @@ class LevelUpServiceTest {
     @Test
     void undoLevelUp_ThrowsWhenNoAdvancementHistory() {
         CharacterSheet sheet = buildSheet(1);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of());
 
@@ -1545,7 +1545,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1579,7 +1579,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1618,7 +1618,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(domainCardRepository.findById(20L)).thenReturn(Optional.of(tradedOutCard));
@@ -1655,7 +1655,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(2).toLevel(3).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1678,7 +1678,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(0);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1730,7 +1730,7 @@ class LevelUpServiceTest {
         sheet.setExperiences(new HashSet<>(Set.of(exp)));
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1758,7 +1758,7 @@ class LevelUpServiceTest {
         sheet.setExperiences(new HashSet<>(Set.of(exp1, exp2)));
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -1787,7 +1787,7 @@ class LevelUpServiceTest {
         sheet.setExperiences(new HashSet<>(Set.of(exp1, exp2)));
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1851,7 +1851,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(1).toLevel(2).tier(2).advancementData(advJson).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -1878,7 +1878,7 @@ class LevelUpServiceTest {
         sheet.setHitPointMax(6);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1907,7 +1907,7 @@ class LevelUpServiceTest {
         sheet.setStressMax(6);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1939,7 +1939,7 @@ class LevelUpServiceTest {
         sheet.setInstinctModifier(0);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -1980,7 +1980,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2007,7 +2007,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(2);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2042,7 +2042,7 @@ class LevelUpServiceTest {
         SubclassCard foundationCard2 = SubclassCard.builder().id(41L).name("Minstrel Foundation")
                 .level(SubclassLevel.FOUNDATION).subclassPath(newPath2).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2070,7 +2070,7 @@ class LevelUpServiceTest {
         sheet.setProficiency(2);
         sheet.setMajorDamageThreshold(8);
         sheet.setSevereDamageThreshold(13);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2096,7 +2096,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2116,7 +2116,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2142,7 +2142,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheetWithSubclassCards(2);
         sheet.setMajorDamageThreshold(3);
         sheet.setSevereDamageThreshold(6);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2171,7 +2171,7 @@ class LevelUpServiceTest {
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
         DomainCard featureCard = buildDomainCard(50L, 2);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -2212,7 +2212,7 @@ class LevelUpServiceTest {
         sheet.setSevereDamageThreshold(7);
         DomainCard playerCard = buildDomainCard(20L, 2);
         DomainCard featureCard = buildDomainCard(50L, 2);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(characterAdvancementLogRepository.save(any())).thenAnswer(i -> {
@@ -2252,7 +2252,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheet(3);
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2273,7 +2273,7 @@ class LevelUpServiceTest {
         CharacterSheet sheet = buildSheetWithSubclassCards(3);
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
 
         LevelUpRequest request = LevelUpRequest.builder()
@@ -2300,7 +2300,7 @@ class LevelUpServiceTest {
         DomainCard featureCard = DomainCard.builder().id(50L).name("Forbidden Card")
                 .associatedDomain(otherDomain).level(2).recallCost(0)
                 .type(DomainCardType.SPELL).isOfficial(true).build();
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(domainCardRepository.findById(50L)).thenReturn(Optional.of(featureCard));
 
@@ -2326,7 +2326,7 @@ class LevelUpServiceTest {
         sheet.setMajorDamageThreshold(4);
         sheet.setSevereDamageThreshold(7);
         DomainCard featureCard = buildDomainCard(50L, 4); // allowed in tier 2, but the character only reaches level 3
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdOrderByToLevelAscIdAsc(1L)).thenReturn(List.of());
         when(domainCardRepository.findById(50L)).thenReturn(Optional.of(featureCard));
 
@@ -2389,7 +2389,7 @@ class LevelUpServiceTest {
         CharacterAdvancementLog log = CharacterAdvancementLog.builder()
                 .id(1L).characterSheet(sheet).fromLevel(3).toLevel(4).tier(2).advancementData(json).build();
 
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(characterAdvancementLogRepository.findByCharacterSheetIdAndToLevelOrderByIdDesc(1L, sheet.getLevel()))
                 .thenReturn(List.of(log));
         when(characterSheetRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -2774,7 +2774,8 @@ class LevelUpServiceTest {
     // ==================== HELPER METHODS ====================
 
     private CharacterSheet stubSheet(CharacterSheet sheet) {
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        lenient().when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        lenient().when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         return sheet;
     }
 

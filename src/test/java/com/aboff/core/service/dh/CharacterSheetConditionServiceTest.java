@@ -178,7 +178,7 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(conditionRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(condition));
         when(characterSheetConditionRepository.save(any(CharacterSheetCondition.class)))
                 .thenAnswer(inv -> {
@@ -209,7 +209,7 @@ class CharacterSheetConditionServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(conditionRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(condition));
         when(characterSheetConditionRepository.save(any(CharacterSheetCondition.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -232,7 +232,7 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> characterSheetConditionService.createCharacterSheetCondition(request, authentication))
                 .isInstanceOf(InsufficientPermissionsException.class)
@@ -251,7 +251,7 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(conditionRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(condition));
         when(characterSheetConditionRepository.save(any(CharacterSheetCondition.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -269,7 +269,7 @@ class CharacterSheetConditionServiceTest {
                 .conditionId(1L)
                 .build();
 
-        when(characterSheetRepository.findActiveById(999L)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> characterSheetConditionService.createCharacterSheetCondition(request, authentication))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -286,7 +286,7 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(sheet));
         when(conditionRepository.findByIdAndDeletedAtIsNull(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> characterSheetConditionService.createCharacterSheetCondition(request, authentication))
@@ -308,6 +308,8 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByConditionInstanceIdForUpdate(1L))
+                .thenReturn(Optional.of(instance.getCharacterSheet()));
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
         when(characterSheetConditionRepository.save(any(CharacterSheetCondition.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -331,6 +333,8 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByConditionInstanceIdForUpdate(1L))
+                .thenReturn(Optional.of(instance.getCharacterSheet()));
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
         when(characterSheetConditionRepository.save(any(CharacterSheetCondition.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -355,6 +359,8 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByConditionInstanceIdForUpdate(1L))
+                .thenReturn(Optional.of(instance.getCharacterSheet()));
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
 
         assertThatThrownBy(() -> characterSheetConditionService.updateCharacterSheetCondition(1L, request, authentication))
@@ -368,7 +374,7 @@ class CharacterSheetConditionServiceTest {
     void updateCharacterSheetCondition_NotFound_ThrowsEntityNotFoundException() {
         UpdateCharacterSheetConditionRequest request = UpdateCharacterSheetConditionRequest.builder().magnitude(1).build();
 
-        when(characterSheetConditionRepository.findById(999L)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByConditionInstanceIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> characterSheetConditionService.updateCharacterSheetCondition(999L, request, authentication))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -385,6 +391,8 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(owner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByConditionInstanceIdForUpdate(1L))
+                .thenReturn(Optional.of(instance.getCharacterSheet()));
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
 
         characterSheetConditionService.deleteCharacterSheetCondition(1L, authentication);
@@ -401,6 +409,8 @@ class CharacterSheetConditionServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(characterSheetRepository.findActiveByConditionInstanceIdForUpdate(1L))
+                .thenReturn(Optional.of(instance.getCharacterSheet()));
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
 
         assertThatThrownBy(() -> characterSheetConditionService.deleteCharacterSheetCondition(1L, authentication))
@@ -412,7 +422,7 @@ class CharacterSheetConditionServiceTest {
 
     @Test
     void deleteCharacterSheetCondition_NotFound_ThrowsEntityNotFoundException() {
-        when(characterSheetConditionRepository.findById(999L)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByConditionInstanceIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> characterSheetConditionService.deleteCharacterSheetCondition(999L, authentication))
                 .isInstanceOf(EntityNotFoundException.class)

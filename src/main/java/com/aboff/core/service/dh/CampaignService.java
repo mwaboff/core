@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.request.CreateCampaignRequest;
@@ -30,7 +31,7 @@ import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.RoleHierarchyService;
 import com.aboff.core.service.UserService;
 import com.aboff.core.util.ExpandUtil;
-import com.aboff.core.util.MarkdownSanitizerUtil;
+import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,8 +45,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -232,8 +236,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse updateCampaign(Long id, UpdateCampaignRequest request, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + id));
+        Campaign campaign = lockCampaign(id);
 
         validateCreatorAccess(campaign, auth, "update");
         validateNotEnded(campaign, "update");
@@ -268,8 +271,7 @@ public class CampaignService {
      */
     @Transactional
     public void deleteCampaign(Long id, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + id));
+        Campaign campaign = lockCampaign(id);
 
         validateCreatorAccess(campaign, auth, "delete");
 
@@ -299,8 +301,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse addGameMaster(Long campaignId, Long userId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateCreatorAccess(campaign, auth, "add game master to");
         validateNotEnded(campaign, "add game master to");
@@ -335,8 +336,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse removeGameMaster(Long campaignId, Long userId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateCreatorAccess(campaign, auth, "remove game master from");
 
@@ -371,8 +371,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse addPlayer(Long campaignId, Long userId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "add player to");
         validateNotEnded(campaign, "add player to");
@@ -407,8 +406,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse kickPlayer(Long campaignId, Long userId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "kick player from");
 
@@ -450,10 +448,11 @@ public class CampaignService {
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         Long userId = userDetails.getUserId();
 
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        // Locked before the campaign, so that a sheet being deleted is not put on the roster.
+        Optional<CharacterSheet> lockedSheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId);
+        Campaign campaign = lockCampaign(campaignId);
 
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         // Must be the character sheet owner
@@ -503,8 +502,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse approveCharacterSheet(Long campaignId, Long characterSheetId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "approve character sheets in");
         validateNotEnded(campaign, "approve character sheets in");
@@ -544,8 +542,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse rejectCharacterSheet(Long campaignId, Long characterSheetId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "reject character sheets in");
 
@@ -580,13 +577,14 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse addNonPlayerCharacter(Long campaignId, Long characterSheetId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        // Locked before the campaign, so that a sheet being deleted is not put on the roster.
+        Optional<CharacterSheet> lockedSheet = characterSheetRepository.findActiveByIdForUpdate(characterSheetId);
+        Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "add NPCs to");
         validateNotEnded(campaign, "add NPCs to");
 
-        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
         // One-campaign constraint
@@ -623,8 +621,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse removeCharacterSheet(Long campaignId, Long characterSheetId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         // Allow GM/creator access OR character sheet owner
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
@@ -750,8 +747,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse endCampaign(Long id, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + id));
+        Campaign campaign = lockCampaign(id);
 
         validateCreatorAccess(campaign, auth, "end");
 
@@ -840,10 +836,7 @@ public class CampaignService {
             throw new IllegalStateException("Invite is expired or already used");
         }
 
-        Campaign campaign = invite.getCampaign();
-        if (campaign.isDeleted()) {
-            throw new EntityNotFoundException("Campaign not found");
-        }
+        Campaign campaign = lockCampaign(invite.getCampaign().getId());
         if (campaign.isEnded()) {
             throw new IllegalStateException("Cannot join an ended campaign");
         }
@@ -891,8 +884,7 @@ public class CampaignService {
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         Long userId = userDetails.getUserId();
 
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         if (!campaign.isPlayer(userId)) {
             throw new IllegalStateException("You are not a player in this campaign");
@@ -927,8 +919,7 @@ public class CampaignService {
      */
     @Transactional
     public CampaignResponse updateFear(Long campaignId, UpdateCampaignFearRequest request, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "update fear for");
         validateNotEnded(campaign, "update fear for");
@@ -948,8 +939,13 @@ public class CampaignService {
      * Updates the campaign's game master notes.
      * <p>
      * Only the campaign creator/GM or users with MODERATOR/ADMIN/OWNER role can change the notes.
-     * The submitted text is sanitized before persistence, so the stored value may differ from
-     * the request. An empty string clears the notes.
+     * The text is stored as typed, apart from {@link PlainTextUtil#tidy}. An empty string clears
+     * the notes.
+     * </p>
+     * <p>
+     * A request that names the version it started from is refused if the notes have changed since.
+     * Sending the text that is already stored always succeeds, so a client can repeat a save whose
+     * answer it never received.
      * </p>
      *
      * @param campaignId The campaign ID
@@ -959,16 +955,25 @@ public class CampaignService {
      * @throws EntityNotFoundException if the campaign is not found
      * @throws InsufficientPermissionsException if the user lacks permission
      * @throws IllegalStateException if the campaign is ended
+     * @throws EditConflictException if the notes have changed since the version the request names
      */
     @Transactional
     public CampaignResponse updateGmNotes(Long campaignId, UpdateCampaignGmNotesRequest request, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveById(campaignId)
-                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        Campaign campaign = lockCampaign(campaignId);
 
         validateGameMasterAccess(campaign, auth, "update GM notes for");
         validateNotEnded(campaign, "update GM notes for");
 
-        campaign.setGmNotes(MarkdownSanitizerUtil.sanitize(request.getGmNotes()));
+        String gmNotes = PlainTextUtil.tidy(request.getGmNotes());
+        boolean textChanged = !gmNotes.equals(Objects.requireNonNullElse(campaign.getGmNotes(), ""));
+        if (textChanged) {
+            Integer startedFrom = request.getGmNotesVersion();
+            if (startedFrom != null && !startedFrom.equals(campaign.getGmNotesVersion())) {
+                throw new EditConflictException("The GM notes were changed somewhere else");
+            }
+            campaign.setGmNotesVersion(campaign.getGmNotesVersion() + 1);
+        }
+        campaign.setGmNotes(gmNotes);
         Campaign updatedCampaign = campaignRepository.save(campaign);
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).build();
@@ -1023,7 +1028,7 @@ public class CampaignService {
         // deliberate exception to that rule because it is cleanup, not play.
         validateNotEnded(campaign, "update transformation access for");
 
-        CharacterSheet sheet = findCharacterSheetInCampaign(campaign, sheetId);
+        CharacterSheet sheet = lockCharacterSheetInCampaign(campaign, sheetId);
 
         sheet.setTransformationEnabled(Boolean.TRUE.equals(request.getEnabled()));
 
@@ -1081,7 +1086,7 @@ public class CampaignService {
         validateGameMasterAccess(campaign, auth, "update companion access for");
         validateNotEnded(campaign, "update companion access for");
 
-        CharacterSheet sheet = findCharacterSheetInCampaign(campaign, sheetId);
+        CharacterSheet sheet = lockCharacterSheetInCampaign(campaign, sheetId);
 
         sheet.setCompanionsEnabled(Boolean.TRUE.equals(request.getEnabled()));
 
@@ -1097,20 +1102,37 @@ public class CampaignService {
     }
 
     /**
-     * Finds a character sheet that belongs to the campaign, in any of its roster collections.
+     * Finds an active campaign that is about to be changed, and locks it until the transaction ends.
+     *
+     * @param campaignId The campaign ID
+     * @return The locked campaign
+     * @throws EntityNotFoundException if the campaign is not found or is deleted
+     */
+    private Campaign lockCampaign(Long campaignId) {
+        return campaignRepository.findActiveByIdForUpdate(campaignId)
+                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+    }
+
+    /**
+     * Finds a character sheet that belongs to the campaign, in any of its roster collections, and
+     * locks it until the transaction ends.
+     * <p>
+     * The lock comes before the rosters are read. Reading them loads the sheet, and a sheet that is
+     * already loaded keeps its old values when it is locked.
+     * </p>
      *
      * @param campaign The campaign to search
      * @param sheetId The character sheet ID
-     * @return The character sheet belonging to the campaign
+     * @return The locked character sheet belonging to the campaign
      * @throws EntityNotFoundException if the sheet is not part of the campaign
      */
-    private CharacterSheet findCharacterSheetInCampaign(Campaign campaign, Long sheetId) {
-        return Stream.of(campaign.getPlayerCharacters(),
-                        campaign.getNonPlayerCharacters(),
-                        campaign.getPendingCharacterSheets())
-                .flatMap(Set::stream)
-                .filter(sheet -> sheet.getId().equals(sheetId))
-                .findFirst()
+    private CharacterSheet lockCharacterSheetInCampaign(Campaign campaign, Long sheetId) {
+        return characterSheetRepository.findActiveByIdForUpdate(sheetId)
+                .filter(sheet -> Stream.of(campaign.getPlayerCharacters(),
+                                campaign.getNonPlayerCharacters(),
+                                campaign.getPendingCharacterSheets())
+                        .flatMap(Set::stream)
+                        .anyMatch(member -> member.getId().equals(sheetId)))
                 .orElseThrow(() -> new EntityNotFoundException(
                         "CharacterSheet not found with id: " + sheetId + " in campaign with id: " + campaign.getId()));
     }
@@ -1275,7 +1297,7 @@ public class CampaignService {
      * objects based on the expand set.
      * </p>
      * <p>
-     * This overload is the fail-closed default: it never emits {@code gmNotes}, so any
+     * This overload is the fail-closed default: it never emits the GM notes or their version, so any
      * response built through it is safe to hand to a player. Use
      * {@link #toResponse(Campaign, Set, Authentication)} on paths where the caller has
      * been identified and GM-only fields should be included when permitted.
@@ -1293,10 +1315,14 @@ public class CampaignService {
      * Converts a Campaign entity to CampaignResponse DTO, including GM-only fields when
      * the supplied authentication has game master-level access to the campaign.
      * <p>
-     * {@code gmNotes} is populated only for the campaign creator, its game masters, and
-     * MODERATOR/ADMIN/OWNER users. For anyone else it is left null and therefore omitted
-     * from the serialized JSON, since CampaignResponse is {@code @JsonInclude(NON_NULL)}.
-     * {@code fear} is always included: it is a table-visible shared resource.
+     * {@code gmNotes} and {@code gmNotesVersion} are populated only for the campaign creator, its
+     * game masters, and MODERATOR/ADMIN/OWNER users. For anyone else they are left null and
+     * therefore omitted from the serialized JSON, since CampaignResponse is
+     * {@code @JsonInclude(NON_NULL)}. {@code fear} is always included: it is a table-visible
+     * shared resource.
+     * </p>
+     * <p>
+     * Character sheets are always listed by name, so the party keeps its order between requests.
      * </p>
      *
      * @param campaign The campaign entity
@@ -1305,6 +1331,10 @@ public class CampaignService {
      * @return CampaignResponse DTO
      */
     private CampaignResponse toResponse(Campaign campaign, Set<String> expand, Authentication auth) {
+        List<CharacterSheet> pendingCharacterSheets = sortByName(campaign.getPendingCharacterSheets());
+        List<CharacterSheet> playerCharacters = sortByName(campaign.getPlayerCharacters());
+        List<CharacterSheet> nonPlayerCharacters = sortByName(campaign.getNonPlayerCharacters());
+
         CampaignResponse.CampaignResponseBuilder builder = CampaignResponse.builder()
                 .id(campaign.getId())
                 .name(campaign.getName())
@@ -1317,13 +1347,13 @@ public class CampaignService {
                 .playerIds(campaign.getPlayers().stream()
                         .map(User::getId)
                         .collect(Collectors.toList()))
-                .pendingCharacterSheetIds(campaign.getPendingCharacterSheets().stream()
+                .pendingCharacterSheetIds(pendingCharacterSheets.stream()
                         .map(CharacterSheet::getId)
                         .collect(Collectors.toList()))
-                .playerCharacterIds(campaign.getPlayerCharacters().stream()
+                .playerCharacterIds(playerCharacters.stream()
                         .map(CharacterSheet::getId)
                         .collect(Collectors.toList()))
-                .nonPlayerCharacterIds(campaign.getNonPlayerCharacters().stream()
+                .nonPlayerCharacterIds(nonPlayerCharacters.stream()
                         .map(CharacterSheet::getId)
                         .collect(Collectors.toList()))
                 .endedAt(campaign.getEndedAt())
@@ -1334,7 +1364,8 @@ public class CampaignService {
 
         // GM-only: never expose prep notes to players
         if (hasGameMasterAccess(campaign, auth)) {
-            builder.gmNotes(campaign.getGmNotes());
+            builder.gmNotes(campaign.getGmNotes())
+                    .gmNotesVersion(campaign.getGmNotesVersion());
         }
 
         // Expand creator/gameMasters/players if requested. Routed through
@@ -1359,21 +1390,21 @@ public class CampaignService {
 
         // Expand pending character sheets if requested
         if (ExpandUtil.shouldExpand(expand, "pendingCharacterSheets")) {
-            builder.pendingCharacterSheets(campaign.getPendingCharacterSheets().stream()
+            builder.pendingCharacterSheets(pendingCharacterSheets.stream()
                     .map(this::toCharacterSheetResponse)
                     .collect(Collectors.toList()));
         }
 
         // Expand player characters if requested
         if (ExpandUtil.shouldExpand(expand, "playerCharacters")) {
-            builder.playerCharacters(campaign.getPlayerCharacters().stream()
+            builder.playerCharacters(playerCharacters.stream()
                     .map(this::toCharacterSheetResponse)
                     .collect(Collectors.toList()));
         }
 
         // Expand non-player characters if requested
         if (ExpandUtil.shouldExpand(expand, "nonPlayerCharacters")) {
-            builder.nonPlayerCharacters(campaign.getNonPlayerCharacters().stream()
+            builder.nonPlayerCharacters(nonPlayerCharacters.stream()
                     .map(this::toCharacterSheetResponse)
                     .collect(Collectors.toList()));
         }
@@ -1382,19 +1413,33 @@ public class CampaignService {
         if (ExpandUtil.shouldExpand(expand, "characterSummaries")) {
             prefetchTransformationCards(campaign);
             List<CampaignCharacterSummaryResponse> summaries = new ArrayList<>();
-            for (CharacterSheet sheet : campaign.getPlayerCharacters()) {
+            for (CharacterSheet sheet : playerCharacters) {
                 summaries.add(toCampaignCharacterSummary(sheet));
             }
-            for (CharacterSheet sheet : campaign.getNonPlayerCharacters()) {
+            for (CharacterSheet sheet : nonPlayerCharacters) {
                 summaries.add(toCampaignCharacterSummary(sheet));
             }
-            for (CharacterSheet sheet : campaign.getPendingCharacterSheets()) {
+            for (CharacterSheet sheet : pendingCharacterSheets) {
                 summaries.add(toCampaignCharacterSummary(sheet));
             }
             builder.characterSummaries(summaries);
         }
 
         return builder.build();
+    }
+
+    /**
+     * Sorts character sheets by name, ignoring case, then by ID. Sheets without a name come last.
+     *
+     * @param sheets The character sheets to sort
+     * @return The sheets in the order the campaign response lists them
+     */
+    private List<CharacterSheet> sortByName(Set<CharacterSheet> sheets) {
+        return sheets.stream()
+                .sorted(Comparator.comparing(CharacterSheet::getName,
+                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                        .thenComparing(CharacterSheet::getId))
+                .toList();
     }
 
     /**

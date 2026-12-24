@@ -826,11 +826,9 @@ PATCH /api/dh/character-sheets/{id}/notes
 
 **Authorization:** Character sheet owner OR MODERATOR/ADMIN/OWNER role.
 
-Replaces the character sheet's notes field with the provided value. The server sanitizes the content before persisting:
+Replaces the character sheet's notes field with the provided value. The text is stored and returned as typed, including `<` and `&`. Line endings become `\n`, and control characters other than tab are removed.
 
-- **URI schemes:** Markdown links, images, autolinks, and reference definitions whose URL begins with `javascript:`, `data:`, `vbscript:`, or `file:` have the scheme rewritten to `unsafe:` (e.g. `[click](javascript:alert(1))` becomes `[click](unsafe:alert(1))`).
-- **Inline HTML allowlist:** All inline HTML is stripped except the following void/inline elements (with no attributes): `b`, `i`, `em`, `strong`, `u`, `s`, `del`, `ins`, `code`, `kbd`, `samp`, `var`, `mark`, `sub`, `sup`, `small`, `br`, `p`. Tags not in this list — including `<a>`, `<img>`, `<script>`, `<iframe>`, `<svg>`, `<math>`, `<div>`, `<table>`, and `<form>` — are stripped along with all attributes.
-- **Caveat:** Bare `<` characters outside backtick spans (e.g. `5 < 10`) may have the trailing text consumed by HTML parsing. Wrap comparisons and inline math in backticks (`` `5 < 10` ``) to avoid truncation.
+**Showing notes:** escape them. They are not cleaned, so a client that ever renders them as Markdown or HTML must clean the result itself.
 
 An empty string (`""`) is accepted and clears the notes. A `null` value is rejected with `400 Bad Request`.
 
@@ -842,7 +840,7 @@ An empty string (`""`) is accepted and clears the notes. A `null` value is rejec
 
 **Request Body:** `UpdateCharacterSheetNotesRequest` (JSON)
 
-**Response:** `200 OK` with `CharacterSheetResponse` (full character sheet, with sanitized `notes` field)
+**Response:** `200 OK` with `CharacterSheetResponse` (full character sheet, with the stored `notes`)
 
 **Example Requests:**
 
@@ -865,28 +863,6 @@ curl -X PATCH -b "AUTH_TOKEN=<token>" \
   -d '{"notes": ""}' \
   "http://localhost:8080/api/dh/character-sheets/1/notes"
 ```
-
-XSS attempt — `<script>` tag stripped by server:
-
-```bash
-curl -X PATCH -b "AUTH_TOKEN=<token>" \
-  -H "Content-Type: application/json" \
-  -d '{"notes": "Safe text <script>alert(1)</script> more text"}' \
-  "http://localhost:8080/api/dh/character-sheets/1/notes"
-```
-
-Response `notes` field will contain: `"Safe text  more text"` (script tag removed).
-
-`javascript:` URI neutralized:
-
-```bash
-curl -X PATCH -b "AUTH_TOKEN=<token>" \
-  -H "Content-Type: application/json" \
-  -d '{"notes": "[click here](javascript:alert(1))"}' \
-  "http://localhost:8080/api/dh/character-sheets/1/notes"
-```
-
-Response `notes` field will contain: `"[click here](unsafe:alert(1))"` (scheme rewritten).
 
 Oversize payload (exceeds 10,000 chars) — rejected with `400 Bad Request`:
 
@@ -1259,9 +1235,9 @@ Returned by `GET /api/dh/character-sheets/{id}/notes`.
 | `companionsEnabled`      | boolean                   | Yes            | Whether a GM has granted this character access to **creating new** companions. `false` by default. Unlike `transformationEnabled`, this never hides a companion that already exists — see `references/companions-api.md`. |
 | `companionGrantedHopeSlots` | integer                | Yes            | Bonus Hope slots granted by this character's active companions' "Light in the Dark" Training picks. Derived fresh on every read, never stored; `0` if none. |
 | `companions`             | CompanionResponse[]       | No             | Only with `?expand=companions`. Active (non-soft-deleted) companions only. See `references/companions-api.md`. |
-| `notes`                  | string                    | No             | Free-text markdown notes about the character. Server sanitizes embedded HTML and neutralizes dangerous URI schemes. **Private field**: omitted for a viewer who is neither the owner nor MODERATOR+, in addition to being omitted whenever the stored value is null. Max 10,000 chars. |
+| `notes`                  | string                    | No             | Free-text notes about the character, stored as typed: escape them when showing them. **Private field**: omitted for a viewer who is neither the owner nor MODERATOR+, in addition to being omitted whenever the stored value is null. Max 10,000 chars. |
 | `createdAt`              | datetime                  | Yes            | ISO 8601 format                            |
-| `lastModifiedAt`         | datetime                  | Yes            | ISO 8601 format                            |
+| `lastModifiedAt`         | datetime                  | Yes            | ISO 8601 format. Moves on any change to the sheet or to what belongs to it: its equipment, inventory, cards, Experiences, conditions and companions. Editing a custom item or card itself does not move it. |
 | `deletedAt`              | datetime                  | No             | Omitted if null (not soft-deleted)         |
 
 #### InventoryWeaponResponse

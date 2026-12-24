@@ -288,7 +288,7 @@ class CompanionServiceTest {
                 .stressMarked(0)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CompanionResponse result = companionService.createCompanion(request, authentication);
@@ -312,7 +312,7 @@ class CompanionServiceTest {
                 .damageDice(DiceType.D6)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CompanionResponse result = companionService.createCompanion(request, authentication);
@@ -333,7 +333,7 @@ class CompanionServiceTest {
                 .damageDice(DiceType.D6)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> companionService.createCompanion(request, authentication))
                 .isInstanceOf(InsufficientPermissionsException.class);
@@ -351,7 +351,7 @@ class CompanionServiceTest {
                 .damageDice(DiceType.D6)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> companionService.createCompanion(request, authentication))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -375,7 +375,7 @@ class CompanionServiceTest {
                 .stressMarked(5)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> companionService.createCompanion(request, authentication))
                 .isInstanceOf(IllegalStateException.class)
@@ -400,7 +400,7 @@ class CompanionServiceTest {
                 .damageType(DamageType.PHYSICAL)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CompanionResponse result = companionService.createCompanion(request, authentication);
@@ -424,7 +424,7 @@ class CompanionServiceTest {
                 .damageType(DamageType.MAGIC)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CompanionResponse result = companionService.createCompanion(request, authentication);
@@ -450,7 +450,7 @@ class CompanionServiceTest {
                 .build();
         request.setDamageType(null);
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CompanionResponse result = companionService.createCompanion(request, authentication);
@@ -472,7 +472,7 @@ class CompanionServiceTest {
                 .damageType(DamageType.PHYSICAL_AND_MAGIC)
                 .build();
 
-        when(characterSheetRepository.findActiveById(SHEET_ID)).thenReturn(Optional.of(sheet));
+        when(characterSheetRepository.findActiveByIdForUpdate(SHEET_ID)).thenReturn(Optional.of(sheet));
 
         assertThatThrownBy(() -> companionService.createCompanion(request, authentication))
                 .isInstanceOf(IllegalStateException.class)
@@ -493,6 +493,8 @@ class CompanionServiceTest {
 
         UpdateCompanionRequest request = UpdateCompanionRequest.builder().stressMarked(2).build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenReturn(companion);
 
@@ -512,6 +514,8 @@ class CompanionServiceTest {
 
         UpdateCompanionRequest request = UpdateCompanionRequest.builder().name("Shadow Wolf").build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -530,6 +534,8 @@ class CompanionServiceTest {
 
         UpdateCompanionRequest request = UpdateCompanionRequest.builder().stressMarked(2).build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.updateCompanion(COMPANION_ID, request, authentication))
@@ -547,6 +553,8 @@ class CompanionServiceTest {
 
         UpdateCompanionRequest request = UpdateCompanionRequest.builder().stressMarked(2).build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.updateCompanion(COMPANION_ID, request, authentication))
@@ -561,6 +569,8 @@ class CompanionServiceTest {
 
         UpdateCompanionRequest request = UpdateCompanionRequest.builder().stressMarked(10).build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.updateCompanion(COMPANION_ID, request, authentication))
@@ -581,6 +591,8 @@ class CompanionServiceTest {
 
         UpdateCompanionRequest request = UpdateCompanionRequest.builder().damageType(DamageType.MAGIC).build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -599,6 +611,8 @@ class CompanionServiceTest {
                 .damageType(DamageType.PHYSICAL_AND_MAGIC)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.updateCompanion(COMPANION_ID, request, authentication))
@@ -618,6 +632,8 @@ class CompanionServiceTest {
         when(userDetails.getUser()).thenReturn(owner);
         Companion companion = companion(sheet);
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenReturn(companion);
 
@@ -634,6 +650,8 @@ class CompanionServiceTest {
         asUser(OTHER_USER_ID, false);
         Companion companion = companion(sheet);
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.deleteCompanion(COMPANION_ID, authentication))
@@ -645,7 +663,7 @@ class CompanionServiceTest {
 
     @Test
     void deleteCompanion_WithInvalidId_ThrowsException() {
-        when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.empty());
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> companionService.deleteCompanion(COMPANION_ID, authentication))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -658,6 +676,8 @@ class CompanionServiceTest {
         Companion companion = companion(sheet(owner()));
         companion.softDelete();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.deleteCompanion(COMPANION_ID, authentication))
@@ -676,6 +696,8 @@ class CompanionServiceTest {
         companion.getTrainings().add(CompanionTraining.builder()
                 .id(400L).companion(companion).option(CompanionTrainingOption.LIGHT_IN_THE_DARK).acquiredAtLevel(1).build());
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenReturn(companion);
         // The deleted companion is gone, so no active companion still grants the bonus slot.
@@ -701,6 +723,8 @@ class CompanionServiceTest {
                 .option(CompanionTrainingOption.AWARE)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -731,6 +755,8 @@ class CompanionServiceTest {
                 .option(CompanionTrainingOption.LIGHT_IN_THE_DARK)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.addTraining(COMPANION_ID, request, authentication))
@@ -750,6 +776,8 @@ class CompanionServiceTest {
                 .option(CompanionTrainingOption.VICIOUS)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.addTraining(COMPANION_ID, request, authentication))
@@ -769,6 +797,8 @@ class CompanionServiceTest {
                 .viciousAxis(ViciousAxis.DAMAGE_DIE)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.addTraining(COMPANION_ID, request, authentication))
@@ -786,6 +816,8 @@ class CompanionServiceTest {
                 .option(CompanionTrainingOption.INTELLIGENT)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.addTraining(COMPANION_ID, request, authentication))
@@ -804,6 +836,8 @@ class CompanionServiceTest {
                 .targetExperienceId(999L)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.addTraining(COMPANION_ID, request, authentication))
@@ -826,6 +860,8 @@ class CompanionServiceTest {
                 .targetExperienceId(55L)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -845,6 +881,8 @@ class CompanionServiceTest {
                 .option(CompanionTrainingOption.AWARE)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.addTraining(COMPANION_ID, request, authentication))
@@ -862,6 +900,8 @@ class CompanionServiceTest {
                 .option(CompanionTrainingOption.AWARE)
                 .build();
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.addTraining(COMPANION_ID, request, authentication))
@@ -881,6 +921,8 @@ class CompanionServiceTest {
                 .id(300L).companion(companion).option(CompanionTrainingOption.AWARE).acquiredAtLevel(1).build();
         companion.getTrainings().add(training);
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -903,6 +945,8 @@ class CompanionServiceTest {
                 .id(300L).companion(companion).option(CompanionTrainingOption.RESILIENT).acquiredAtLevel(1).build();
         companion.getTrainings().add(training);
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -924,6 +968,8 @@ class CompanionServiceTest {
                 .id(300L).companion(companion).option(CompanionTrainingOption.LIGHT_IN_THE_DARK).acquiredAtLevel(1).build();
         companion.getTrainings().add(training);
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
         when(companionRepository.save(any(Companion.class))).thenAnswer(inv -> inv.getArgument(0));
         when(companionRepository.findActiveByCharacterSheetId(SHEET_ID)).thenReturn(List.of(companion));
@@ -940,6 +986,8 @@ class CompanionServiceTest {
         CustomUserDetails userDetails = asUser(OWNER_ID, false);
         Companion companion = companion(sheet);
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.removeTraining(COMPANION_ID, 999L, authentication))
@@ -956,6 +1004,8 @@ class CompanionServiceTest {
         companion.getTrainings().add(CompanionTraining.builder()
                 .id(300L).companion(companion).option(CompanionTrainingOption.AWARE).acquiredAtLevel(1).build());
 
+        when(characterSheetRepository.findActiveByCompanionIdForUpdate(COMPANION_ID))
+                .thenReturn(Optional.of(companion.getCharacterSheet()));
         when(companionRepository.findById(COMPANION_ID)).thenReturn(Optional.of(companion));
 
         assertThatThrownBy(() -> companionService.removeTraining(COMPANION_ID, 300L, authentication))

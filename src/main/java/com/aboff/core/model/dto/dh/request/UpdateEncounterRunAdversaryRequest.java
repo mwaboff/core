@@ -13,9 +13,8 @@ import lombok.NoArgsConstructor;
  * Partial update: a null field is left unchanged, matching {@code UpdateEncounterRequest}. Where
  * a field is provided it is applied as an <strong>absolute</strong> value, never a delta --
  * matching {@code UpdateCountdownValueRequest} and {@code UpdateCampaignFearRequest} -- so a
- * fast-clicking GM or two open tabs resolve to last-write-wins instead of compounding. There is
- * no optimistic locking anywhere in this codebase; this convention is how concurrency is handled
- * instead.
+ * fast-clicking GM or two open tabs resolve to last-write-wins instead of compounding. Unlike the
+ * GM notes, which carry a version, a save here is never refused because of another one.
  * </p>
  * <p>
  * {@code hitPointsMarked} and {@code stressMarked} are only floor-validated here (must not be
@@ -49,4 +48,11 @@ public class UpdateEncounterRunAdversaryRequest {
      */
     @Min(value = 0, message = "Tokens must be at least 0")
     private Integer tokens;
+
+    /**
+     * How many times this instance was spotlighted in the current GM turn. Absolute value, never a
+     * delta. Not clamped to any maximum.
+     */
+    @Min(value = 0, message = "Spotlights taken must be at least 0")
+    private Integer spotlightsTaken;
 }

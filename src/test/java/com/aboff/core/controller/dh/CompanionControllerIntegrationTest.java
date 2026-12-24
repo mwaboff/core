@@ -466,6 +466,20 @@ class CompanionControllerIntegrationTest {
     }
 
     @Test
+    void updateCompanion_OfDeletedSheet_Returns404() throws Exception {
+        Companion companion = createCompanion("Wolf", testSheet);
+        testSheet.softDelete();
+        characterSheetRepository.save(testSheet);
+        UpdateCompanionRequest request = UpdateCompanionRequest.builder().stressMarked(1).build();
+
+        mockMvc.perform(put("/api/dh/companions/{id}", companion.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", player1Token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void updateCompanion_WithDamageType_Returns200AndUpdatesDamageType() throws Exception {
         Companion companion = createCompanion("Wolf", testSheet);
         UpdateCompanionRequest request = UpdateCompanionRequest.builder().damageType(DamageType.MAGIC).build();

@@ -577,6 +577,20 @@ class ExperienceControllerIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void updateExperience_OfDeletedSheet_Returns404() throws Exception {
+        Experience experience = createExperience("Survived dragon attack", 2, testSheet, player1);
+        testSheet.softDelete();
+        characterSheetRepository.save(testSheet);
+        UpdateExperienceRequest request = UpdateExperienceRequest.builder().modifier(3).build();
+
+        mockMvc.perform(put("/api/dh/experiences/{id}", experience.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", player1Token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
     // ==================== DELETE EXPERIENCE TESTS ====================
 
     @Test

@@ -1,9 +1,11 @@
 package com.aboff.core.repository.dh;
 
 import com.aboff.core.model.entity.dh.Campaign;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -38,6 +40,21 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
      */
     @Query("SELECT c FROM Campaign c WHERE c.id = :id AND c.deletedAt IS NULL")
     Optional<Campaign> findActiveById(@Param("id") Long id);
+
+    /**
+     * Finds an active campaign and locks its row until the transaction ends, so that other callers
+     * of this method wait for it.
+     * <p>
+     * This must be the first time the campaign is loaded in the request; if it was loaded before,
+     * the old values come back. A request that also locks a character sheet locks the sheet first.
+     * </p>
+     *
+     * @param id the ID of the campaign
+     * @return the campaign if found and not deleted
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Campaign c WHERE c.id = :id AND c.deletedAt IS NULL")
+    Optional<Campaign> findActiveByIdForUpdate(@Param("id") Long id);
 
     /**
      * Finds all active campaigns created by a specific user.
@@ -114,6 +131,23 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
            "WHERE c.deletedAt IS NULL AND " +
            "(pcs.id = :characterSheetId OR pc.id = :characterSheetId OR npc.id = :characterSheetId)")
     List<Campaign> findActiveByCampaignCharacterSheetId(@Param("characterSheetId") Long characterSheetId);
+
+    /**
+     * Finds the IDs of all active campaigns that contain a specific character sheet in any
+     * collection, lowest first. It loads no campaign, so each can still be locked with
+     * {@link #findActiveByIdForUpdate} afterwards.
+     *
+     * @param characterSheetId the ID of the character sheet
+     * @return IDs of active campaigns containing the character sheet, in ascending order
+     */
+    @Query("SELECT DISTINCT c.id FROM Campaign c " +
+           "LEFT JOIN c.pendingCharacterSheets pcs " +
+           "LEFT JOIN c.playerCharacters pc " +
+           "LEFT JOIN c.nonPlayerCharacters npc " +
+           "WHERE c.deletedAt IS NULL AND " +
+           "(pcs.id = :characterSheetId OR pc.id = :characterSheetId OR npc.id = :characterSheetId) " +
+           "ORDER BY c.id")
+    List<Long> findActiveCampaignIdsByCharacterSheetId(@Param("characterSheetId") Long characterSheetId);
 
     /**
      * Finds all active campaigns with optional filters.

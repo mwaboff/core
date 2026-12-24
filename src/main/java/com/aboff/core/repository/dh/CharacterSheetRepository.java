@@ -60,8 +60,13 @@ public interface CharacterSheetRepository extends JpaRepository<CharacterSheet, 
 
     /**
      * Finds an active character sheet and locks its row until the transaction ends, so that other
-     * callers of this method wait for it. Level-up, undo and notes saves don't call it, so they
-     * don't wait.
+     * callers wait for it.
+     * <p>
+     * Every change to a sheet, or to something that belongs to it such as an Experience or a
+     * companion, starts with this method or one of the {@code ...ForUpdate} methods below. Call it
+     * before anything else loads the sheet or the thing to change: what is already loaded keeps its
+     * old values, and saving it would undo the change this method waited for.
+     * </p>
      *
      * @param id the ID of the character sheet
      * @return the character sheet if found and not deleted
@@ -69,6 +74,44 @@ public interface CharacterSheetRepository extends JpaRepository<CharacterSheet, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT cs FROM CharacterSheet cs WHERE cs.id = :id AND cs.deletedAt IS NULL")
     Optional<CharacterSheet> findActiveByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * Finds and locks the active character sheet a companion belongs to, like
+     * {@link #findActiveByIdForUpdate}.
+     *
+     * @param companionId the ID of the companion, which may be soft-deleted
+     * @return the character sheet if the companion exists and its sheet is not deleted
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT cs FROM CharacterSheet cs WHERE cs.deletedAt IS NULL AND cs.id = " +
+           "(SELECT c.characterSheet.id FROM Companion c WHERE c.id = :companionId)")
+    Optional<CharacterSheet> findActiveByCompanionIdForUpdate(@Param("companionId") Long companionId);
+
+    /**
+     * Finds and locks the active character sheet an Experience belongs to, directly or through a
+     * companion, like {@link #findActiveByIdForUpdate}.
+     *
+     * @param experienceId the ID of the Experience
+     * @return the character sheet if the Experience exists and its sheet is not deleted
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT cs FROM CharacterSheet cs WHERE cs.deletedAt IS NULL AND cs.id = " +
+           "(SELECT COALESCE(e.characterSheet.id, c.characterSheet.id) FROM Experience e " +
+           "LEFT JOIN e.companion c WHERE e.id = :experienceId)")
+    Optional<CharacterSheet> findActiveByExperienceIdForUpdate(@Param("experienceId") Long experienceId);
+
+    /**
+     * Finds and locks the active character sheet a condition instance is attached to, like
+     * {@link #findActiveByIdForUpdate}.
+     *
+     * @param conditionInstanceId the ID of the condition instance
+     * @return the character sheet if the condition instance exists and its sheet is not deleted
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT cs FROM CharacterSheet cs WHERE cs.deletedAt IS NULL AND cs.id = " +
+           "(SELECT csc.characterSheet.id FROM CharacterSheetCondition csc WHERE csc.id = :conditionInstanceId)")
+    Optional<CharacterSheet> findActiveByConditionInstanceIdForUpdate(
+            @Param("conditionInstanceId") Long conditionInstanceId);
 
     /**
      * Finds all active (non-deleted) character sheets.

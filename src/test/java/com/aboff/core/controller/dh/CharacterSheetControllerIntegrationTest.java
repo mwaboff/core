@@ -1390,9 +1390,9 @@ class CharacterSheetControllerIntegrationTest {
     }
 
     @Test
-    void updateNotes_XssPayload_StrippedFromResponse() throws Exception {
-        // Arrange — <script> tag is stripped entirely; safe text is preserved
-        String notesContent = "{\"notes\": \"<script>alert(1)</script>safe\"}";
+    void updateNotes_SpecialCharacters_ComeBackAsTyped() throws Exception {
+        // Arrange — text that looks like HTML, an entity and a script link is still only text
+        String notesContent = "{\"notes\": \"HP < 5 & <secret door> &lt; [x](javascript:alert(1))\"}";
 
         // Act & Assert
         mockMvc.perform(patch("/api/dh/character-sheets/{id}/notes", testSheet.getId())
@@ -1400,38 +1400,23 @@ class CharacterSheetControllerIntegrationTest {
                         .content(notesContent)
                         .cookie(new Cookie("AUTH_TOKEN", player1Token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.notes").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("<script>"))))
-                .andExpect(jsonPath("$.notes").value(org.hamcrest.Matchers.containsString("safe")));
+                .andExpect(jsonPath("$.notes").value("HP < 5 & <secret door> &lt; [x](javascript:alert(1))"));
     }
 
     @Test
-    void updateNotes_JavascriptUri_NeutralizedInResponse() throws Exception {
-        // Arrange — javascript: scheme in markdown link is rewritten to unsafe:
-        String notesContent = "{\"notes\": \"[x](javascript:alert(1))\"}";
+    void updateNotes_SpecialCharactersAtMaxLength_CanBeSavedAgain() throws Exception {
+        // Arrange — escaped, this text would be longer than the limit
+        String notesContent = "{\"notes\": \"" + "<&".repeat(5000) + "\"}";
 
         // Act & Assert
-        mockMvc.perform(patch("/api/dh/character-sheets/{id}/notes", testSheet.getId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(notesContent)
-                        .cookie(new Cookie("AUTH_TOKEN", player1Token)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.notes").value(org.hamcrest.Matchers.containsString("unsafe:")))
-                .andExpect(jsonPath("$.notes").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("javascript:"))));
-    }
-
-    @Test
-    void updateNotes_ImgOnerror_Stripped() throws Exception {
-        // Arrange — <img> with onerror attribute is stripped; surrounding text is preserved
-        String notesContent = "{\"notes\": \"<img src=x onerror=alert(1)>caption\"}";
-
-        // Act & Assert
-        mockMvc.perform(patch("/api/dh/character-sheets/{id}/notes", testSheet.getId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(notesContent)
-                        .cookie(new Cookie("AUTH_TOKEN", player1Token)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.notes").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("<img"))))
-                .andExpect(jsonPath("$.notes").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("onerror"))));
+        for (int save = 1; save <= 2; save++) {
+            mockMvc.perform(patch("/api/dh/character-sheets/{id}/notes", testSheet.getId())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(notesContent)
+                            .cookie(new Cookie("AUTH_TOKEN", player1Token)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.notes").value("<&".repeat(5000)));
+        }
     }
 
     // ==================== CROSS-ENDPOINT NOTES TESTS ====================

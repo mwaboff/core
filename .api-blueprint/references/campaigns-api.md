@@ -213,7 +213,7 @@ Retrieves a single campaign. Only campaign participants (creator, GM, or player)
 
 ### Response: `200 OK`
 
-Shown as returned to a **player**: `fear` is present, `gmNotes` is absent. A creator/GM/MODERATOR+ receives the same body plus a `gmNotes` field -- see the [`gmNotes` visibility rule](#gmnotes-visibility-rule).
+Shown as returned to a **player**: `fear` is present, `gmNotes` is absent. A creator/GM/MODERATOR+ receives the same body plus `gmNotes` and `gmNotesVersion` -- see the [`gmNotes` visibility rule](#gmnotes-visibility-rule).
 
 ```json
 {
@@ -1085,7 +1085,7 @@ The submitted value is absolute, not a delta.
 
 ### Response: `200 OK`
 
-Returns the updated CampaignResponse. `gmNotes` is included because the caller necessarily has GM-level access.
+Returns the updated CampaignResponse. `gmNotes` and `gmNotesVersion` are included because the caller necessarily has GM-level access.
 
 ```json
 {
@@ -1094,6 +1094,7 @@ Returns the updated CampaignResponse. `gmNotes` is included because the caller n
   "description": "A test campaign",
   "fear": 5,
   "gmNotes": "Session 3: the bridge collapses.",
+  "gmNotesVersion": 4,
   "creatorId": 1,
   "gameMasterIds": [1],
   "playerIds": [3],
@@ -1133,7 +1134,14 @@ curl -s -X PATCH http://localhost:8080/api/dh/campaigns/1/fear \
 
 Replaces the campaign's game master notes. Send an empty string to clear them.
 
-The submitted text is sanitized before storage (HTML tags outside a small safe-formatting allowlist are stripped, and dangerous URI schemes in markdown links are neutralized), so the stored and returned value may differ from what was sent.
+The text is stored and returned as typed, including `<` and `&`, so escape it when showing it. Line endings become `\n`, and control characters other than tab are removed.
+
+Send the `gmNotesVersion` that came with the text the GM started from. If the notes have changed since, the answer is `409` and nothing is saved. Two cases never give a `409`:
+
+- The text is the same as the stored text, so repeating a save whose answer was lost succeeds.
+- No `gmNotesVersion` is sent. The save then overwrites whatever is stored.
+
+The version goes up by one when the text changes. Fear and other campaign changes do not move it.
 
 - **Method:** `PATCH`
 - **Path:** `/api/dh/campaigns/{id}/gm-notes`
@@ -1147,21 +1155,23 @@ The submitted text is sanitized before storage (HTML tags outside a small safe-f
 
 ### Request Body
 
-| Field   | Type   | Required | Constraints                        |
-|---------|--------|----------|------------------------------------|
-| gmNotes | string | Yes      | `@NotNull`, max 50000 characters   |
+| Field          | Type    | Required | Constraints                                     |
+|----------------|---------|----------|-------------------------------------------------|
+| gmNotes        | string  | Yes      | `@NotNull`, max 50000 characters                |
+| gmNotesVersion | integer | No       | The version the text was edited from            |
 
 ### Request Example
 
 ```json
 {
-  "gmNotes": "Session 3: the bridge collapses."
+  "gmNotes": "Session 3: the bridge collapses.",
+  "gmNotesVersion": 3
 }
 ```
 
 ### Response: `200 OK`
 
-Returns the updated CampaignResponse, including the sanitized `gmNotes`.
+Returns the updated CampaignResponse, including the stored `gmNotes` and the `gmNotesVersion` to send with the next save.
 
 ```json
 {
@@ -1170,6 +1180,7 @@ Returns the updated CampaignResponse, including the sanitized `gmNotes`.
   "description": "A test campaign",
   "fear": 5,
   "gmNotes": "Session 3: the bridge collapses.",
+  "gmNotesVersion": 4,
   "creatorId": 1,
   "gameMasterIds": [1],
   "playerIds": [3],
@@ -1193,6 +1204,21 @@ Returns the updated CampaignResponse, including the sanitized `gmNotes`.
 | 401    | No AUTH_TOKEN cookie                                   | ErrorResponse   |
 | 403    | User is not a creator/GM and not MODERATOR+            | ErrorResponse   |
 | 404    | Campaign not found or soft-deleted                     | ErrorResponse   |
+| 409    | `gmNotesVersion` is not the stored version and the text differs | ErrorResponse |
+
+### Error Example: Notes Changed Somewhere Else (`409`)
+
+```json
+{
+  "status": 409,
+  "error": "Edit Conflict",
+  "message": "The GM notes were changed somewhere else",
+  "path": "/api/dh/campaigns/1/gm-notes",
+  "timestamp": "2026-12-23T12:00:00"
+}
+```
+
+The body does not carry the other text. To show it, request `GET /api/dh/campaigns/{id}`: `gmNotes` and `gmNotesVersion` in that answer belong together. To save after the GM has chosen, send that `gmNotesVersion`.
 
 ### curl Examples
 
@@ -1406,6 +1432,7 @@ Null fields are omitted from the JSON response (`@JsonInclude(NON_NULL)`).
 | description               | string                    | No             | Campaign description (max 2000 chars)                |
 | fear                      | integer                   | Yes            | Current Fear counter (0-12), visible to all participants |
 | gmNotes                   | string                    | No             | **GM-only.** See visibility rule below               |
+| gmNotesVersion            | integer                   | No             | **GM-only.** Starts at 0. Send it back with a notes save |
 | creatorId                 | long                      | Yes            | ID of the campaign creator                           |
 | creator                   | UserResponse              | No             | Expanded when `?expand=creator`. See redaction note below. |
 | gameMasterIds             | long[]                    | Yes            | IDs of all game masters                              |
@@ -1429,9 +1456,15 @@ Null fields are omitted from the JSON response (`@JsonInclude(NON_NULL)`).
 
 `gmNotes` is returned **only** when the requesting user is the campaign creator, one of its game masters, or has a MODERATOR/ADMIN/OWNER role. For every other caller -- including players in the campaign -- the field is left null and, because of `@JsonInclude(NON_NULL)`, is absent from the JSON entirely. Clients must treat a missing `gmNotes` as "not authorized to see it", not as "no notes set"; an empty string means the notes were explicitly cleared.
 
+`gmNotesVersion` follows the same rule. A GM always receives it, even before any notes were written.
+
 This applies uniformly to every endpoint that returns a CampaignResponse: `GET /api/dh/campaigns/{id}`, `GET /api/dh/campaigns/mine`, `GET /api/dh/campaigns`, `GET /api/users/{userId}/campaigns`, and the two GM Screen PATCH endpoints.
 
 `fear`, by contrast, is always present -- it is a table-visible shared resource in Daggerheart and is returned to players as well.
+
+#### Order of characters
+
+Pending sheets, player characters and NPCs are each listed by name, ignoring case, then by ID. This holds for the ID lists, the expanded sheets and `characterSummaries`, which lists player characters first, then NPCs, then pending sheets.
 
 #### `creator`/`gameMasters`/`players` redaction rule
 
@@ -1466,8 +1499,9 @@ Supports partial updates. Only non-null fields are applied. Blank name values ar
 | Field   | Type   | Required | Constraints                      |
 |---------|--------|----------|----------------------------------|
 | gmNotes | string | Yes      | `@NotNull`, max 50000 characters |
+| gmNotesVersion | integer | No | The version the text was edited from; see [Update GM Notes](#21-update-gm-notes) |
 
-Send `""` to clear the notes. The value is sanitized before storage.
+Send `""` to clear the notes. The text is stored as typed.
 
 ### UpdateTransformationAccessRequest
 

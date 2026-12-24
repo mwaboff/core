@@ -70,6 +70,14 @@ public class CampaignResponse {
      */
     private String gmNotes;
 
+    /**
+     * The version of {@link #gmNotes}, to send back with a notes save.
+     * <p>
+     * GM-only, under the same rule as the notes. Present even when no notes were written yet.
+     * </p>
+     */
+    private Integer gmNotesVersion;
+
     // ========== Ownership ==========
 
     /**

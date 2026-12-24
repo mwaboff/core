@@ -395,7 +395,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -419,7 +419,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
 
@@ -443,7 +443,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.updateCampaign(1L, request, authentication))
@@ -463,7 +463,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -484,7 +484,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act
         campaignService.deleteCampaign(1L, authentication);
@@ -503,7 +503,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(moderator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(roleHierarchyService.hasModeratorOrHigher(any(CustomUserDetails.class))).thenReturn(true);
 
         // Act
@@ -523,7 +523,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.deleteCampaign(1L, authentication))
@@ -543,7 +543,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(userRepository.findById(2L)).thenReturn(Optional.of(newGM));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -564,7 +564,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(gm);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.addGameMaster(1L, 3L, authentication))
@@ -581,7 +581,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -599,7 +599,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.removeGameMaster(1L, 1L, authentication))
@@ -618,7 +618,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(gm);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(userRepository.findById(3L)).thenReturn(Optional.of(newPlayer));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -639,7 +639,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.addPlayer(1L, 3L, authentication))
@@ -660,7 +660,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -689,8 +689,8 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(characterSheet));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(characterSheet));
         when(campaignRepository.isCharacterSheetInActiveCampaign(1L)).thenReturn(false);
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -718,8 +718,8 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(characterSheet));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(characterSheet));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.submitCharacterSheet(1L, 1L, authentication))
@@ -742,8 +742,8 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(nonPlayer);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(characterSheet));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(characterSheet));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.submitCharacterSheet(1L, 1L, authentication))
@@ -766,7 +766,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -785,7 +785,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.approveCharacterSheet(1L, 999L, authentication))
@@ -803,7 +803,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.approveCharacterSheet(1L, 1L, authentication))
@@ -825,7 +825,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -843,7 +843,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.rejectCharacterSheet(1L, 999L, authentication))
@@ -864,8 +864,8 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(characterSheet));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(characterSheet));
         when(campaignRepository.isCharacterSheetInActiveCampaign(1L)).thenReturn(false);
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -886,7 +886,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.addNonPlayerCharacter(1L, 1L, authentication))
@@ -907,7 +907,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -931,7 +931,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -957,7 +957,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherPlayer);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert - otherPlayer is not the sheet owner and not a GM
         assertThatThrownBy(() -> campaignService.removeCharacterSheet(1L, 5L, authentication))
@@ -1092,7 +1092,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -1113,7 +1113,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(otherUser);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.endCampaign(1L, authentication))
@@ -1129,7 +1129,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.endCampaign(1L, authentication))
@@ -1202,6 +1202,7 @@ class CampaignServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(joiner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(campaignInviteRepository.findByToken("valid-token")).thenReturn(Optional.of(invite));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(userRepository.findById(2L)).thenReturn(Optional.of(joiner));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1283,6 +1284,7 @@ class CampaignServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(joiner);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(campaignInviteRepository.findByToken("ended-campaign-token")).thenReturn(Optional.of(invite));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.joinViaInvite("ended-campaign-token", authentication))
@@ -1308,6 +1310,7 @@ class CampaignServiceTest {
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(campaignInviteRepository.findByToken("member-token")).thenReturn(Optional.of(invite));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.joinViaInvite("member-token", authentication))
@@ -1327,7 +1330,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -1348,7 +1351,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(nonPlayer);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.leaveCampaign(1L, authentication))
@@ -1374,8 +1377,8 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(player);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
-        when(characterSheetRepository.findActiveById(1L)).thenReturn(Optional.of(characterSheet));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(characterSheet));
         when(campaignRepository.isCharacterSheetInActiveCampaign(1L)).thenReturn(true);
 
         // Act & Assert
@@ -1397,7 +1400,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.updateCampaign(1L, request, authentication))
@@ -1414,7 +1417,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.addPlayer(1L, 2L, authentication))
@@ -1431,7 +1434,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
 
         // Act & Assert
         assertThatThrownBy(() -> campaignService.addGameMaster(1L, 2L, authentication))
@@ -1454,7 +1457,7 @@ class CampaignServiceTest {
 
         CustomUserDetails userDetails = new CustomUserDetails(creator);
         when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(campaign));
         when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
@@ -1463,6 +1466,26 @@ class CampaignServiceTest {
         // Assert
         assertThat(result.getPlayerCharacterIds()).doesNotContain(1L);
         verify(campaignRepository).save(any(Campaign.class));
+    }
+
+    // ==================== CHARACTER ORDER TESTS ====================
+
+    @Test
+    void getCampaignById_ListsSheetsByNameThenId_UnnamedLast() {
+        User creator = User.builder().id(1L).username("gm1").role(Role.USER).build();
+        Campaign campaign = createTestCampaign(1L, "Test Campaign", creator);
+        campaign.getPlayerCharacters().add(createTestCharacterSheet(15L, null, creator));
+        campaign.getPlayerCharacters().add(createTestCharacterSheet(14L, "Zed", creator));
+        campaign.getPlayerCharacters().add(createTestCharacterSheet(13L, "bram", creator));
+        campaign.getPlayerCharacters().add(createTestCharacterSheet(12L, "Bram", creator));
+        campaign.getPlayerCharacters().add(createTestCharacterSheet(11L, "anna", creator));
+
+        mockAuthenticatedUser(creator);
+        when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+
+        CampaignResponse result = campaignService.getCampaignById(1L, null, authentication);
+
+        assertThat(result.getPlayerCharacterIds()).containsExactly(11L, 12L, 13L, 14L, 15L);
     }
 
     // ==================== TRANSFORMATION ACCESS TESTS ====================
@@ -1476,6 +1499,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
                 .thenReturn(CharacterSheetResponse.builder().id(10L).transformationEnabled(true).build());
@@ -1523,6 +1547,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
                 .thenReturn(CharacterSheetResponse.builder().id(10L).build());
@@ -1549,6 +1574,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(transformationCardRepository.findByIdAndDeletedAtIsNull(5L)).thenReturn(Optional.of(card));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
@@ -1577,6 +1603,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
                 .thenReturn(CharacterSheetResponse.builder().id(10L).build());
@@ -1604,6 +1631,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(transformationCardRepository.findByIdAndDeletedAtIsNull(999L)).thenReturn(Optional.empty());
 
         UpdateTransformationAccessRequest request = UpdateTransformationAccessRequest.builder()
@@ -1677,6 +1705,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
                 .thenReturn(CharacterSheetResponse.builder().id(10L).companionsEnabled(true).build());
@@ -1702,6 +1731,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(gm2);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
                 .thenReturn(CharacterSheetResponse.builder().id(10L).companionsEnabled(true).build());
@@ -1724,6 +1754,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
                 .thenReturn(CharacterSheetResponse.builder().id(10L).companionsEnabled(true).build());
@@ -1751,6 +1782,7 @@ class CampaignServiceTest {
 
         mockAuthenticatedUser(creator);
         when(campaignRepository.findActiveById(1L)).thenReturn(Optional.of(campaign));
+        when(characterSheetRepository.findActiveByIdForUpdate(10L)).thenReturn(Optional.of(sheet));
         when(characterSheetRepository.save(any(CharacterSheet.class))).thenAnswer(inv -> inv.getArgument(0));
         when(characterSheetService.toResponse(any(CharacterSheet.class), anySet(), any()))
                 .thenReturn(CharacterSheetResponse.builder().id(10L).companionsEnabled(false).build());

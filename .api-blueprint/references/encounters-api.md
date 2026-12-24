@@ -11,6 +11,8 @@ Encounters represent groups of adversaries designed for combat scenarios in the 
 **Access Control:**
 - GET endpoints: All authenticated users (filtered by visibility -- official, public, or user's own)
 - POST (create/copy): All authenticated users (creator is set to current user)
+- Attaching an encounter to a campaign (`campaignId` on create or PUT): also requires being a GM of that campaign, or MODERATOR+
+- Putting an adversary or environment in an encounter: only one the caller can view (official, public, their own, or MODERATOR+), otherwise `404`. What an encounter already holds stays usable in it: whoever can view the encounter can run and copy it with everything in it, and a PUT may send those IDs again
 - PUT/DELETE: Creator OR MODERATOR+ for non-official; OWNER only for official encounters
 - POST restore: ADMIN or OWNER only (`@PreAuthorize`)
 
@@ -87,6 +89,9 @@ Retrieves a paginated list of encounters. Returns encounters that are official, 
       "adjustmentHarder": false,
       "suggestedBattlePoints": 14,
       "spentBattlePoints": 12,
+      "lowestTier": 1,
+      "highestTier": 1,
+      "adversaryTypeCounts": {"BRUISER": 1, "SKULK": 2},
       "createdAt": "2026-03-13T10:00:00",
       "lastModifiedAt": "2026-03-13T10:00:00"
     }
@@ -185,6 +190,9 @@ Retrieves a single encounter by ID. Access is restricted to official, public, or
   "adjustmentHarder": false,
   "suggestedBattlePoints": 14,
   "spentBattlePoints": 4,
+  "lowestTier": 1,
+  "highestTier": 1,
+  "adversaryTypeCounts": {"BRUISER": 1},
   "createdAt": "2026-03-13T10:00:00",
   "lastModifiedAt": "2026-03-13T10:00:00"
 }
@@ -201,6 +209,7 @@ Retrieves a single encounter by ID. Access is restricted to official, public, or
     "name": "Collapsing Bridge",
     "tier": 1,
     "environmentType": "TRAVERSAL",
+    "featureIds": [12, 13],
     ...
   },
   "adversaries": [
@@ -262,16 +271,14 @@ Creates a new encounter. The authenticated user becomes the creator.
 | name                     | String                  | Yes      | -       | Not blank, max 200 characters                    |
 | description              | String                  | No       | -       | -                                                 |
 | tier                     | Integer                 | No       | -       | 1-4 (null if multi-tier)                         |
-| campaignId               | Long                    | No       | -       | Must reference existing campaign                 |
+| campaignId               | Long                    | No       | -       | Must reference existing campaign. The caller must be a GM of it (or MODERATOR+) |
 | environmentId            | Long                    | No       | -       | Must reference existing environment              |
 | isPublic                 | Boolean                 | No       | false   | -                                                 |
 | srd                      | Boolean                 | No       | -       | SRD-licensed content flag; silently coerced to false for non-ADMIN callers. Currently inert -- see [Content Gating](#content-gating) |
 | partySize                | Integer                 | No       | -       | 1-12; manually entered, never derived from a campaign roster |
 | adjustmentEasier         | Boolean                 | No       | false   | -1 Battle Point                                   |
-| adjustmentTwoPlusSolos   | Boolean                 | No       | false   | -2 Battle Points                                  |
 | adjustmentBonusDamage    | Boolean                 | No       | false   | -2 Battle Points                                  |
 | adjustmentLowerTier      | Boolean                 | No       | false   | +1 Battle Point                                   |
-| adjustmentNoElites       | Boolean                 | No       | false   | +1 Battle Point                                   |
 | adjustmentHarder         | Boolean                 | No       | false   | +2 Battle Points                                  |
 | adversaries              | List\<AdversaryEntry\>  | No       | -       | Preferred over `adversaryIds` (see below)         |
 | adversaryIds             | List\<Long\>            | No       | -       | **Deprecated** -- see below                       |
@@ -283,6 +290,8 @@ Creates a new encounter. The authenticated user becomes the creator.
 | adversaryId  | Long    | Yes      | Must reference existing adversary   |
 | label        | String  | No       | Max 100 characters, e.g. "Archer A" |
 | tierOverride | Integer | No       | 1-4; retiers this instance          |
+
+`adjustmentTwoPlusSolos` and `adjustmentNoElites` are not request fields: the server works them out from the roster (see [Battle Points](#battle-points)). A client that still sends them gets no error and the values are ignored.
 
 **Note on `adversaries` vs. `adversaryIds`:** Each entry represents a single adversary instance; to include 2 Goblin Scouts (adversary ID 5), add two entries with `adversaryId: 5`. `adversaries` is preferred -- it also carries a per-instance GM `label` and `tierOverride`. The bare `adversaryIds` list (`[5, 5, 7]`) is kept **only** for backward compatibility with existing clients; if both fields are provided, `adversaries` wins and `adversaryIds` is ignored. Instances get a `displayOrder` assigned in list order starting at 0.
 
@@ -309,15 +318,19 @@ Creates a new encounter. The authenticated user becomes the creator.
   "adjustmentHarder": true,
   "suggestedBattlePoints": 16,
   "spentBattlePoints": 6,
+  "lowestTier": 1,
+  "highestTier": 3,
+  "adversaryTypeCounts": {"SKULK": 2, "STANDARD": 1},
   "createdAt": "2026-03-13T10:00:00",
   "lastModifiedAt": "2026-03-13T10:00:00"
 }
 ```
 
 **Error Responses:**
-- `400 Bad Request` -- Missing name, invalid tier, or partySize outside 1-12
+- `400 Bad Request` -- Missing name, invalid tier, partySize outside 1-12, or a `null` in `adversaries`
 - `401 Unauthorized` -- Missing or invalid JWT token
-- `404 Not Found` -- Referenced campaign, environment, or adversary does not exist
+- `403 Forbidden` -- Caller is not a GM of the campaign
+- `404 Not Found` -- Referenced campaign, environment, or adversary does not exist, or the caller cannot view the environment or adversary
 
 ---
 
@@ -389,6 +402,8 @@ Updates an existing encounter. Supports partial updates.
 }
 ```
 
+As on create, `adjustmentTwoPlusSolos` and `adjustmentNoElites` are ignored if sent.
+
 **Note on `adversaries` / `adversaryIds`:** If either is provided, it completely replaces the existing adversary list (same preference rule as create: `adversaries` wins if both are sent). The deprecated bare `adversaryIds` list still works for backward compatibility.
 
 **Field Validation:**
@@ -398,24 +413,25 @@ Updates an existing encounter. Supports partial updates.
 | name                     | String                  | Max 200 characters                                |
 | description              | String                  | -                                                  |
 | tier                     | Integer                 | 1-4                                                |
-| campaignId               | Long                    | Valid campaign ID or null                          |
-| environmentId            | Long                    | Valid environment ID or null                        |
+| campaignId               | Long                    | Valid campaign ID or null. The caller must be a GM of it (or MODERATOR+). Null or omitted leaves it unchanged |
+| environmentId            | Long                    | Valid environment ID or null. Null or omitted leaves it unchanged |
+| clearCampaign            | Boolean                 | `true` removes the campaign; wins over `campaignId` |
+| clearEnvironment         | Boolean                 | `true` removes the environment; wins over `environmentId` |
 | isPublic                 | Boolean                 | -                                                  |
 | partySize                | Integer                 | 1-12                                               |
 | adjustmentEasier         | Boolean                 | -1 Battle Point when true                          |
-| adjustmentTwoPlusSolos   | Boolean                 | -2 Battle Points when true                         |
 | adjustmentBonusDamage    | Boolean                 | -2 Battle Points when true                         |
 | adjustmentLowerTier      | Boolean                 | +1 Battle Point when true                          |
-| adjustmentNoElites       | Boolean                 | +1 Battle Point when true                          |
 | adjustmentHarder         | Boolean                 | +2 Battle Points when true                         |
 | adversaries              | List\<AdversaryEntry\>  | Replaces all if provided; see AdversaryEntry above |
 | adversaryIds             | List\<Long\>            | **Deprecated**; replaces all if provided           |
 
-**Response:** `200 OK` -- Updated `EncounterResponse`
+**Response:** `200 OK` -- Updated `EncounterResponse`, with the new [`lastModifiedAt`](#lastmodifiedat) if the save changed something
 
 **Error Responses:**
+- `400 Bad Request` -- Invalid tier or partySize, or a `null` in `adversaries`
 - `401 Unauthorized` -- Missing or invalid JWT token
-- `403 Forbidden` -- Insufficient permissions
+- `403 Forbidden` -- Insufficient permissions, or not a GM of the campaign being set
 - `404 Not Found` -- Encounter with given ID does not exist
 
 ---
@@ -482,7 +498,7 @@ Adds a single adversary instance to an encounter.
 **Error Responses:**
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Insufficient permissions
-- `404 Not Found` -- Encounter or adversary does not exist
+- `404 Not Found` -- Encounter or adversary does not exist, or the caller cannot view the adversary
 
 ---
 
@@ -548,6 +564,9 @@ Removes a specific adversary instance from an encounter.
   "adjustmentHarder": false,
   "suggestedBattlePoints": 2,
   "spentBattlePoints": 2,
+  "lowestTier": 1,
+  "highestTier": 1,
+  "adversaryTypeCounts": {"STANDARD": 1},
   "createdAt": "2026-03-13T10:00:00",
   "lastModifiedAt": "2026-03-13T10:00:00",
   "deletedAt": null
@@ -555,6 +574,16 @@ Removes a specific adversary instance from an encounter.
 ```
 
 `null` fields are omitted from JSON output (`@JsonInclude(NON_NULL)`). `suggestedBattlePoints` and `spentBattlePoints` are always present -- see [Battle Points](#battle-points) below.
+
+### lastModifiedAt
+
+When the encounter was last changed. It moves when a save changes one of the encounter's own fields (including which campaign and environment it has), and when its adversaries change: one added or removed, a different order, label or `tierOverride`. A save that changes nothing leaves it, and leaves the adversary instances their IDs.
+
+Fights never move it: starting, playing, restarting or ending one. Nor does an edit of an adversary or environment the encounter uses.
+
+A fight takes its adversaries from the encounter when it starts or is reset, so a `lastModifiedAt` later than the run's `startedAt` means the encounter has changed since.
+
+---
 
 ### EncounterAdversaryResponse (nested)
 
@@ -602,14 +631,16 @@ Computed on read from the static retier table (`ImprovisedTierStatistics`) -- ne
 | environment_id              | BIGINT       | Yes      | FK to environments (SET NULL on delete) |
 | party_size                  | INTEGER      | Yes      | 1-12; manually entered, drives Battle Point math |
 | adjustment_easier           | BOOLEAN      | No       | Default false; -1 Battle Point          |
-| adjustment_two_plus_solos   | BOOLEAN      | No       | Default false; -2 Battle Points         |
+| adjustment_two_plus_solos   | BOOLEAN      | No       | Unused, default false (see below)       |
 | adjustment_bonus_damage     | BOOLEAN      | No       | Default false; -2 Battle Points         |
 | adjustment_lower_tier       | BOOLEAN      | No       | Default false; +1 Battle Point          |
-| adjustment_no_elites        | BOOLEAN      | No       | Default false; +1 Battle Point          |
+| adjustment_no_elites        | BOOLEAN      | No       | Unused, default false (see below)       |
 | adjustment_harder           | BOOLEAN      | No       | Default false; +2 Battle Points         |
 | deleted_at                  | TIMESTAMP    | Yes      | Null = active                           |
 | created_at                  | TIMESTAMP    | No       | Auto-set                                |
 | last_modified_at            | TIMESTAMP    | No       | Auto-set                                |
+
+`adjustment_two_plus_solos` and `adjustment_no_elites` stay for now because the previous version still writes them, so they go in a later release.
 
 **Check Constraints:**
 - `check_encounter_tier_valid` -- tier IS NULL OR (tier >= 1 AND tier <= 4)
@@ -636,12 +667,30 @@ Computed on read from the static retier table (`ImprovisedTierStatistics`) -- ne
 
 ## Battle Points
 
-Two values are calculated server-side and returned read-only:
+These values are calculated server-side and returned read-only:
 
-- **`suggestedBattlePoints`** -- the budget: `(3 * partySize) + 2`, adjusted by whichever of the six `adjustment*` flags are set (`easier` -1, `twoPlusSolos` -2, `bonusDamage` -2, `lowerTier` +1, `noElites` +1, `harder` +2). A null or unset `partySize` is treated as 0.
+- **`suggestedBattlePoints`** -- the budget: `(3 * partySize) + 2`, plus the adjustments below. A null or unset `partySize` is treated as 0.
 - **`spentBattlePoints`** -- what the encounter's adversary instances actually cost. Every non-Minion instance costs its `adversaryType`'s fixed Battle Point value (1 for Social/Support, 2 for Horde/Ranged/Skulk/Standard, 3 for Leader, 4 for Bruiser, 5 for Solo). **Minions are billed per group**, not individually: `ceil(minionCount / partySize)`, so a party of 4 facing 8 Minions spends 2 points, not 8. A null or non-positive `partySize` is treated as 1 for this grouping, so it never divides by zero.
 
-Both are computed by `BattlePointCalculator`, the single place this math lives (mirrored in the frontend for instant feedback, but the server value always wins on save).
+| Adjustment               | Points | Decided by |
+|--------------------------|--------|------------|
+| adjustmentEasier         | -1     | The GM (request field) |
+| adjustmentTwoPlusSolos   | -2     | The roster: two or more Solo instances |
+| adjustmentBonusDamage    | -2     | The GM (request field) |
+| adjustmentLowerTier      | +1     | The GM (request field) |
+| adjustmentNoElites       | +1     | The roster: at least one adversary, and no Bruiser, Horde, Leader or Solo |
+| adjustmentHarder         | +2     | The GM (request field) |
+
+The two roster adjustments are worked out each time an encounter is read, and the response says what applies. A value sent in a request is ignored, even when it disagrees with the roster. This also applies to encounters saved before the server did this: when opened again they show the corrected flags and budget, which may differ from what was shown when they were saved. Nothing needs to be saved again.
+
+### Roster summary
+
+- **`lowestTier`, `highestTier`** -- the range of adversary tiers, using `tierOverride` where set. Omitted when there is nothing to count. The environment is not counted.
+- **`adversaryTypeCounts`** -- instances per `adversaryType`, for example `{"LEADER": 1, "MINION": 4}`. `{}` for an empty roster. Types with none are absent.
+
+Restricted adversaries (see [Content Gating](#content-gating)) are left out of the roster summary. They still count towards the Battle Points.
+
+All of the rules are in `BattlePointCalculator` (mirrored in the frontend for instant feedback, but the server value always wins on save).
 
 ---
 

@@ -12,6 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -43,6 +44,7 @@ import java.util.Set;
  * </p>
  */
 @Entity
+@BatchSize(size = 25)
 @SearchIndexed(type = SearchableEntityType.ENVIRONMENT)
 @Table(name = "environments")
 @Data
@@ -146,8 +148,15 @@ public class Environment extends BaseEntity {
     private User createdBy;
 
     /**
-     * Features associated with this environment (feature_type = ENVIRONMENT).
+     * Features associated with this environment (feature_type = ENVIRONMENT), in ID order.
+     * <p>
+     * Every environment response reads this collection, so it and the environments themselves are
+     * loaded in batches: a list of encounters with their environments reads the environments in
+     * one query and their features in another, not one of each per encounter.
+     * </p>
      */
+    @OrderBy("id")
+    @BatchSize(size = 25)
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
         name = "environment_features",

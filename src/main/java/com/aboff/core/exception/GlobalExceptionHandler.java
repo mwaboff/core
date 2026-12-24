@@ -119,6 +119,28 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles EditConflictException.
+     * Returns 409 Conflict.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the error response entity
+     */
+    @ExceptionHandler(EditConflictException.class)
+    public ResponseEntity<ErrorResponse> handleEditConflict(
+            EditConflictException ex,
+            HttpServletRequest request) {
+        ErrorResponse error = ErrorResponse.builder()
+                .status(HttpStatus.CONFLICT.value())
+                .error("Edit Conflict")
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    /**
      * Handles a database constraint violation.
      * Returns 409 Conflict.
      * <p>

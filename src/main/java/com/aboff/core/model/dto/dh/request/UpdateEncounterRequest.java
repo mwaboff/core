@@ -3,6 +3,7 @@ package com.aboff.core.model.dto.dh.request;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -50,6 +51,17 @@ public class UpdateEncounterRequest {
     private Long environmentId;
 
     /**
+     * Removes the campaign. Wins over {@link #campaignId}. A null ID leaves the campaign
+     * unchanged, so clearing it needs its own flag.
+     */
+    private Boolean clearCampaign;
+
+    /**
+     * Removes the environment. Wins over {@link #environmentId}.
+     */
+    private Boolean clearEnvironment;
+
+    /**
      * Whether this encounter is publicly visible to other users.
      */
     private Boolean isPublic;
@@ -75,11 +87,6 @@ public class UpdateEncounterRequest {
     private Boolean adjustmentEasier;
 
     /**
-     * Battle Point adjustment: -2, using 2 or more Solo adversaries.
-     */
-    private Boolean adjustmentTwoPlusSolos;
-
-    /**
      * Battle Point adjustment: -2, adding +1d4 (or a static +2) to all adversaries' damage rolls.
      */
     private Boolean adjustmentBonusDamage;
@@ -88,11 +95,6 @@ public class UpdateEncounterRequest {
      * Battle Point adjustment: +1, choosing an adversary from a lower tier.
      */
     private Boolean adjustmentLowerTier;
-
-    /**
-     * Battle Point adjustment: +1, including no Bruisers, Hordes, Leaders, or Solos.
-     */
-    private Boolean adjustmentNoElites;
 
     /**
      * Battle Point adjustment: +2, the fight should be more dangerous or last longer.
@@ -111,7 +113,7 @@ public class UpdateEncounterRequest {
      * </p>
      */
     @Valid
-    private List<CreateEncounterRequest.AdversaryEntry> adversaries;
+    private List<CreateEncounterRequest.@NotNull(message = "Adversary must not be null") AdversaryEntry> adversaries;
 
     /**
      * Deprecated: list of bare adversary IDs to replace the current adversaries in the

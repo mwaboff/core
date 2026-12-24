@@ -32,8 +32,6 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -228,13 +226,13 @@ class CountdownControllerIntegrationTest {
     }
 
     @Test
-    void createCountdown_StripsScriptFromNote() throws Exception {
+    void createCountdown_ReturnsNoteAsTyped() throws Exception {
         CreateCountdownRequest request = createRequest("With note", 4);
-        request.setNote("<script>alert('xss')</script>The gate opens");
+        request.setNote("HP < 5 & <secret door>");
 
         mockMvc.perform(postCountdown(request, creatorToken))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.note").value(not(containsString("<script>"))));
+                .andExpect(jsonPath("$.note").value("HP < 5 & <secret door>"));
     }
 
     // ==================== TICK ====================

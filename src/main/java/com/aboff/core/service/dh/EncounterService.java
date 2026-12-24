@@ -1,13 +1,11 @@
 package com.aboff.core.service.dh;
 
 import com.aboff.core.exception.InsufficientPermissionsException;
-import com.aboff.core.model.dh.ImprovisedTierStatistics;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.dto.dh.response.AdversaryResponse;
 import com.aboff.core.model.dto.dh.response.CampaignResponse;
 import com.aboff.core.model.dto.dh.response.EncounterResponse;
-import com.aboff.core.model.dto.dh.response.EnvironmentResponse;
 import com.aboff.core.model.dto.response.PagedResponse;
 import com.aboff.core.model.dto.response.UserResponse;
 import com.aboff.core.model.entity.User;
@@ -47,7 +45,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.IntSummaryStatistics;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -63,6 +66,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>Official encounters: Only OWNER role can modify</li>
  *   <li>Non-official encounters: Creator OR MODERATOR+ can modify</li>
+ *   <li>Attaching a campaign: only its game masters, see {@link CampaignService#hasGameMasterAccess}</li>
  * </ul>
  */
 @Service
@@ -73,8 +77,11 @@ public class EncounterService {
     private final EncounterRepository encounterRepository;
     private final EncounterAdversaryRepository encounterAdversaryRepository;
     private final AdversaryRepository adversaryRepository;
+    private final AdversaryService adversaryService;
     private final CampaignRepository campaignRepository;
+    private final CampaignService campaignService;
     private final EnvironmentRepository environmentRepository;
+    private final EnvironmentService environmentService;
     private final EncounterRunRepository encounterRunRepository;
     private final RoleHierarchyService roleHierarchyService;
     private final ApplicationEventPublisher eventPublisher;
@@ -171,6 +178,7 @@ public class EncounterService {
      * @param auth Authentication context
      * @return EncounterResponse containing the created encounter
      * @throws EntityNotFoundException if referenced entities are not found
+     * @throws InsufficientPermissionsException if the user is not a game master of the campaign
      */
     @Transactional
     public EncounterResponse createEncounter(CreateEncounterRequest request, Authentication auth) {
@@ -187,47 +195,26 @@ public class EncounterService {
                 .isPublic(request.getIsPublic() != null ? request.getIsPublic() : false)
                 .partySize(request.getPartySize())
                 .adjustmentEasier(nullToFalse(request.getAdjustmentEasier()))
-                .adjustmentTwoPlusSolos(nullToFalse(request.getAdjustmentTwoPlusSolos()))
                 .adjustmentBonusDamage(nullToFalse(request.getAdjustmentBonusDamage()))
                 .adjustmentLowerTier(nullToFalse(request.getAdjustmentLowerTier()))
-                .adjustmentNoElites(nullToFalse(request.getAdjustmentNoElites()))
                 .adjustmentHarder(nullToFalse(request.getAdjustmentHarder()))
                 .encounterAdversaries(new ArrayList<>())
                 .build();
 
         // Set optional campaign
         if (request.getCampaignId() != null) {
-            Campaign campaign = campaignRepository.findActiveById(request.getCampaignId())
-                    .orElseThrow(() -> new EntityNotFoundException(
-                            "Campaign not found with id: " + request.getCampaignId()));
-            encounter.setCampaign(campaign);
+            encounter.setCampaign(findCampaignToAttach(request.getCampaignId(), auth));
         }
 
         // Set optional environment
         if (request.getEnvironmentId() != null) {
-            encounter.setEnvironment(findActiveEnvironment(request.getEnvironmentId()));
+            encounter.setEnvironment(findViewableEnvironment(request.getEnvironmentId(), auth));
         }
 
         // Add adversaries if provided (richer `adversaries` entries preferred; falls back to
         // the deprecated bare `adversaryIds` list for backward compatibility)
-        List<CreateEncounterRequest.AdversaryEntry> entries = resolveAdversaryEntries(
-                request.getAdversaries(), request.getAdversaryIds());
-        int displayOrder = 0;
-        for (CreateEncounterRequest.AdversaryEntry entry : entries) {
-            Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(entry.getAdversaryId())
-                    .orElseThrow(() -> new EntityNotFoundException(
-                            "Adversary not found with id: " + entry.getAdversaryId()));
-
-            EncounterAdversary encounterAdversary = EncounterAdversary.builder()
-                    .encounter(encounter)
-                    .adversary(adversary)
-                    .label(entry.getLabel())
-                    .tierOverride(entry.getTierOverride())
-                    .displayOrder(displayOrder++)
-                    .build();
-
-            encounter.getEncounterAdversaries().add(encounterAdversary);
-        }
+        replaceAdversaries(encounter,
+                resolveAdversaryEntries(request.getAdversaries(), request.getAdversaryIds()), auth);
 
         Encounter savedEncounter = encounterRepository.save(encounter);
         eventPublisher.publishEvent(new EntityChangeEvent(this, savedEncounter, EntityChangeEvent.ChangeType.CREATED));
@@ -249,7 +236,8 @@ public class EncounterService {
      */
     @Transactional
     public EncounterResponse updateEncounter(Long id, UpdateEncounterRequest request, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(id)
+        // Locked, so that two saves of one encounter don't both replace the same adversaries
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + id));
 
         validateModifyPermission(encounter, auth);
@@ -261,7 +249,9 @@ public class EncounterService {
         if (request.getName() != null) {
             encounter.setName(request.getName());
         }
-        if (request.getDescription() != null) {
+        // An empty description over none is no change
+        if (request.getDescription() != null
+                && !request.getDescription().equals(Objects.toString(encounter.getDescription(), ""))) {
             encounter.setDescription(request.getDescription());
         }
         if (request.getTier() != null) {
@@ -279,61 +269,40 @@ public class EncounterService {
         if (request.getAdjustmentEasier() != null) {
             encounter.setAdjustmentEasier(request.getAdjustmentEasier());
         }
-        if (request.getAdjustmentTwoPlusSolos() != null) {
-            encounter.setAdjustmentTwoPlusSolos(request.getAdjustmentTwoPlusSolos());
-        }
         if (request.getAdjustmentBonusDamage() != null) {
             encounter.setAdjustmentBonusDamage(request.getAdjustmentBonusDamage());
         }
         if (request.getAdjustmentLowerTier() != null) {
             encounter.setAdjustmentLowerTier(request.getAdjustmentLowerTier());
         }
-        if (request.getAdjustmentNoElites() != null) {
-            encounter.setAdjustmentNoElites(request.getAdjustmentNoElites());
-        }
         if (request.getAdjustmentHarder() != null) {
             encounter.setAdjustmentHarder(request.getAdjustmentHarder());
         }
 
-        // Update campaign if provided
-        if (request.getCampaignId() != null) {
-            Campaign campaign = campaignRepository.findActiveById(request.getCampaignId())
-                    .orElseThrow(() -> new EntityNotFoundException(
-                            "Campaign not found with id: " + request.getCampaignId()));
-            encounter.setCampaign(campaign);
+        // Clear flags win over IDs: a null ID only means "leave unchanged"
+        if (Boolean.TRUE.equals(request.getClearCampaign())) {
+            encounter.setCampaign(null);
+        } else if (request.getCampaignId() != null) {
+            encounter.setCampaign(findCampaignToAttach(request.getCampaignId(), auth));
         }
-
-        // Update environment if provided
-        if (request.getEnvironmentId() != null) {
-            encounter.setEnvironment(findActiveEnvironment(request.getEnvironmentId()));
+        if (Boolean.TRUE.equals(request.getClearEnvironment())) {
+            encounter.setEnvironment(null);
+        } else if (request.getEnvironmentId() != null && !isEnvironmentOf(encounter, request.getEnvironmentId())) {
+            encounter.setEnvironment(findViewableEnvironment(request.getEnvironmentId(), auth));
         }
 
         // Replace adversaries if provided (richer `adversaries` entries preferred; falls back
         // to the deprecated bare `adversaryIds` list for backward compatibility)
         List<CreateEncounterRequest.AdversaryEntry> entries = resolveAdversaryEntries(
                 request.getAdversaries(), request.getAdversaryIds());
-        if (!entries.isEmpty() || request.getAdversaries() != null || request.getAdversaryIds() != null) {
-            encounter.getEncounterAdversaries().clear();
-
-            int displayOrder = 0;
-            for (CreateEncounterRequest.AdversaryEntry entry : entries) {
-                Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(entry.getAdversaryId())
-                        .orElseThrow(() -> new EntityNotFoundException(
-                                "Adversary not found with id: " + entry.getAdversaryId()));
-
-                EncounterAdversary encounterAdversary = EncounterAdversary.builder()
-                        .encounter(encounter)
-                        .adversary(adversary)
-                        .label(entry.getLabel())
-                        .tierOverride(entry.getTierOverride())
-                        .displayOrder(displayOrder++)
-                        .build();
-
-                encounter.getEncounterAdversaries().add(encounterAdversary);
-            }
+        if ((request.getAdversaries() != null || request.getAdversaryIds() != null)
+                && !entries.equals(toAdversaryEntries(encounter))) {
+            replaceAdversaries(encounter, entries, auth);
+            encounter.touch();
         }
 
-        Encounter updatedEncounter = encounterRepository.save(encounter);
+        // Flushed, so that the response carries the new lastModifiedAt
+        Encounter updatedEncounter = encounterRepository.saveAndFlush(encounter);
         eventPublisher.publishEvent(new EntityChangeEvent(this, updatedEncounter, EntityChangeEvent.ChangeType.UPDATED));
         auditLogger.log(AuditAction.ENCOUNTER_UPDATED, AuditContext.forUser(auth).build(),
                 "encounter_id: " + updatedEncounter.getId());
@@ -364,7 +333,8 @@ public class EncounterService {
      */
     @Transactional
     public void deleteEncounter(Long id, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(id)
+        // Locked, so that no run of this encounter is started or changed while its runs are discarded.
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + id));
 
         validateModifyPermission(encounter, auth);
@@ -455,10 +425,8 @@ public class EncounterService {
                 .environment(original.getEnvironment())
                 .partySize(original.getPartySize())
                 .adjustmentEasier(original.getAdjustmentEasier())
-                .adjustmentTwoPlusSolos(original.getAdjustmentTwoPlusSolos())
                 .adjustmentBonusDamage(original.getAdjustmentBonusDamage())
                 .adjustmentLowerTier(original.getAdjustmentLowerTier())
-                .adjustmentNoElites(original.getAdjustmentNoElites())
                 .adjustmentHarder(original.getAdjustmentHarder())
                 .encounterAdversaries(new ArrayList<>())
                 .build();
@@ -490,16 +458,17 @@ public class EncounterService {
      * @param adversaryId The adversary ID to add
      * @param auth Authentication context
      * @return EncounterResponse containing the updated encounter
+     * @throws EntityNotFoundException if the encounter or adversary is not found, or the caller
+     *                                 cannot view the adversary
      */
     @Transactional
     public EncounterResponse addAdversaryToEncounter(Long encounterId, Long adversaryId, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(encounterId)
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(encounterId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + encounterId));
 
         validateModifyPermission(encounter, auth);
 
-        Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(adversaryId)
-                .orElseThrow(() -> new EntityNotFoundException("Adversary not found with id: " + adversaryId));
+        Adversary adversary = findViewableAdversary(adversaryId, auth);
 
         EncounterAdversary encounterAdversary = EncounterAdversary.builder()
                 .encounter(encounter)
@@ -507,7 +476,8 @@ public class EncounterService {
                 .displayOrder(nextDisplayOrder(encounter))
                 .build();
         encounter.getEncounterAdversaries().add(encounterAdversary);
-        encounterRepository.save(encounter);
+        encounter.touch();
+        encounterRepository.saveAndFlush(encounter);
         auditLogger.log(AuditAction.ENCOUNTER_ADVERSARY_ADDED, AuditContext.forUser(auth).build(),
                 "adversary_id: " + adversaryId + " → encounter_id: " + encounterId);
 
@@ -524,7 +494,7 @@ public class EncounterService {
      */
     @Transactional
     public EncounterResponse removeAdversaryFromEncounter(Long encounterId, Long encounterAdversaryId, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(encounterId)
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(encounterId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + encounterId));
 
         validateModifyPermission(encounter, auth);
@@ -540,6 +510,7 @@ public class EncounterService {
 
         encounter.getEncounterAdversaries().remove(encounterAdversary);
         encounterAdversaryRepository.delete(encounterAdversary);
+        encounter.touch();
         auditLogger.log(AuditAction.ENCOUNTER_ADVERSARY_REMOVED, AuditContext.forUser(auth).build(),
                 "encounter_adversary_id: " + encounterAdversaryId + " → encounter_id: " + encounterId);
 
@@ -620,6 +591,9 @@ public class EncounterService {
             return ContentRedaction.stub(EncounterResponse::new, encounter.getId(), null);
         }
 
+        List<AdversaryType> roster = toAdversaryTypes(encounter);
+        BattlePointCalculator.Adjustments adjustments = toAdjustments(encounter).forRoster(roster);
+
         EncounterResponse.EncounterResponseBuilder builder = EncounterResponse.builder()
                 .id(encounter.getId())
                 .name(encounter.getName())
@@ -631,18 +605,18 @@ public class EncounterService {
                 .creatorId(encounter.getCreatedBy().getId())
                 .partySize(encounter.getPartySize())
                 .adjustmentEasier(encounter.getAdjustmentEasier())
-                .adjustmentTwoPlusSolos(encounter.getAdjustmentTwoPlusSolos())
+                .adjustmentTwoPlusSolos(adjustments.twoPlusSolos())
                 .adjustmentBonusDamage(encounter.getAdjustmentBonusDamage())
                 .adjustmentLowerTier(encounter.getAdjustmentLowerTier())
-                .adjustmentNoElites(encounter.getAdjustmentNoElites())
+                .adjustmentNoElites(adjustments.noElites())
                 .adjustmentHarder(encounter.getAdjustmentHarder())
-                .suggestedBattlePoints(BattlePointCalculator.suggestedBudget(
-                        encounter.getPartySize(), toAdjustments(encounter)))
-                .spentBattlePoints(BattlePointCalculator.spentPoints(
-                        toAdversaryTypes(encounter), encounter.getPartySize()))
+                .suggestedBattlePoints(BattlePointCalculator.suggestedBudget(encounter.getPartySize(), adjustments))
+                .spentBattlePoints(BattlePointCalculator.spentPoints(roster, encounter.getPartySize()))
                 .createdAt(encounter.getCreatedAt())
                 .lastModifiedAt(encounter.getLastModifiedAt())
                 .deletedAt(encounter.getDeletedAt());
+
+        addRosterSummary(builder, encounter);
 
         // Campaign ID
         if (encounter.getCampaign() != null) {
@@ -692,7 +666,7 @@ public class EncounterService {
         }
 
         if (ExpandUtil.shouldExpand(expand, "environment") && encounter.getEnvironment() != null) {
-            builder.environment(toEnvironmentResponse(encounter.getEnvironment()));
+            builder.environment(environmentService.toResponse(encounter.getEnvironment(), Set.of()));
         }
 
         if (ExpandUtil.shouldExpand(expand, "originalEncounter") && encounter.getOriginalEncounter() != null) {
@@ -738,67 +712,45 @@ public class EncounterService {
         }
 
         // Derived retiered statistics, computed on read rather than stored
-        ImprovisedTierStatistics.forTier(ea.getTierOverride()).ifPresent(stats ->
-                builder.retieredStatistics(EncounterResponse.RetieredStatisticsResponse.builder()
-                        .tier(stats.tier())
-                        .attackModifier(stats.attackModifier())
-                        .difficulty(stats.difficulty())
-                        .majorThreshold(stats.majorThreshold())
-                        .severeThreshold(stats.severeThreshold())
-                        .damageDiceRange(stats.damageDiceRange())
-                        .build()));
+        builder.retieredStatistics(EncounterResponse.RetieredStatisticsResponse.forTier(ea.getTierOverride()));
 
         return builder.build();
     }
 
     /**
-     * Converts an Environment entity to EnvironmentResponse DTO (unexpanded).
-     * <p>
-     * A restricted environment redacts here rather than leaking its full stat block -- this is
-     * a separate code path from {@code EnvironmentService#toResponse} (an encounter embeds its
-     * environment rather than expanding it through that service), so the gating check has to be
-     * repeated rather than inherited for free.
-     * </p>
+     * Tier range and count per type of the adversaries the caller may see. A restricted one is
+     * left out, so the summary does not give away what its stub hides.
      */
-    private EnvironmentResponse toEnvironmentResponse(Environment environment) {
-        if (!contentAccessService.mayView(environment.getIsOfficial(), environment.getSrd())) {
-            return ContentRedaction.stub(EnvironmentResponse::new, environment.getId(),
-                    environment.getExpansion() != null ? environment.getExpansion().getName() : null);
+    private void addRosterSummary(EncounterResponse.EncounterResponseBuilder builder, Encounter encounter) {
+        Map<AdversaryType, Integer> typeCounts = new EnumMap<>(AdversaryType.class);
+        IntSummaryStatistics tiers = new IntSummaryStatistics();
+
+        for (EncounterAdversary instance : encounter.getEncounterAdversaries()) {
+            Adversary adversary = instance.getAdversary();
+            if (!contentAccessService.mayView(adversary.getIsOfficial(), adversary.getSrd())) {
+                continue;
+            }
+            typeCounts.merge(adversary.getAdversaryType(), 1, Integer::sum);
+            tiers.accept(instance.getTierOverride() != null ? instance.getTierOverride() : adversary.getTier());
         }
 
-        return EnvironmentResponse.builder()
-                .id(environment.getId())
-                .name(environment.getName())
-                .tier(environment.getTier())
-                .environmentType(environment.getEnvironmentType())
-                .description(environment.getDescription())
-                .impulses(environment.getImpulses())
-                .difficulty(environment.getDifficulty())
-                .difficultySpecial(environment.getDifficultySpecial())
-                .potentialAdversaries(environment.getPotentialAdversaries())
-                .isOfficial(environment.getIsOfficial())
-                .srd(environment.getSrd())
-                .isPublic(environment.getIsPublic())
-                .expansionId(environment.getExpansion().getId())
-                .expansionName(environment.getExpansion().getName())
-                .creatorId(environment.getCreatedBy().getId())
-                .createdAt(environment.getCreatedAt())
-                .lastModifiedAt(environment.getLastModifiedAt())
-                .deletedAt(environment.getDeletedAt())
-                .build();
+        builder.adversaryTypeCounts(typeCounts);
+        if (tiers.getCount() > 0) {
+            builder.lowestTier(tiers.getMin()).highestTier(tiers.getMax());
+        }
     }
 
     /**
-     * Builds the {@link BattlePointCalculator.Adjustments} record from an encounter's six
-     * adjustment flags.
+     * Builds the {@link BattlePointCalculator.Adjustments} record from the four adjustments the GM
+     * chooses. {@link BattlePointCalculator.Adjustments#forRoster} sets the other two.
      */
     private BattlePointCalculator.Adjustments toAdjustments(Encounter encounter) {
         return new BattlePointCalculator.Adjustments(
                 Boolean.TRUE.equals(encounter.getAdjustmentEasier()),
-                Boolean.TRUE.equals(encounter.getAdjustmentTwoPlusSolos()),
+                false, // two or more Solos: set by forRoster
                 Boolean.TRUE.equals(encounter.getAdjustmentBonusDamage()),
                 Boolean.TRUE.equals(encounter.getAdjustmentLowerTier()),
-                Boolean.TRUE.equals(encounter.getAdjustmentNoElites()),
+                false, // no Bruisers, Hordes, Leaders or Solos: set by forRoster
                 Boolean.TRUE.equals(encounter.getAdjustmentHarder()));
     }
 
@@ -839,16 +791,103 @@ public class EncounterService {
     }
 
     /**
-     * Looks up an active (non-deleted) environment by ID.
-     *
-     * @param environmentId The environment ID to look up
-     * @return The environment entity
-     * @throws EntityNotFoundException if no active environment exists with that ID
+     * The adversaries an encounter holds now, in order, as a request would list them.
      */
-    private Environment findActiveEnvironment(Long environmentId) {
-        return environmentRepository.findByIdAndDeletedAtIsNull(environmentId)
+    private List<CreateEncounterRequest.AdversaryEntry> toAdversaryEntries(Encounter encounter) {
+        return encounter.getEncounterAdversaries().stream()
+                .sorted(Comparator.comparing(EncounterAdversary::getDisplayOrder))
+                .map(instance -> new CreateEncounterRequest.AdversaryEntry(
+                        instance.getAdversary().getId(), instance.getLabel(), instance.getTierOverride()))
+                .toList();
+    }
+
+    /**
+     * Looks up an active campaign that the user may put an encounter in.
+     *
+     * @throws EntityNotFoundException if no active campaign exists with that ID
+     * @throws InsufficientPermissionsException if the user is not a game master of it
+     */
+    private Campaign findCampaignToAttach(Long campaignId, Authentication auth) {
+        Campaign campaign = campaignRepository.findActiveById(campaignId)
+                .orElseThrow(() -> new EntityNotFoundException("Campaign not found with id: " + campaignId));
+        campaignService.validateGameMasterAccess(campaign, auth, "add encounters to");
+        return campaign;
+    }
+
+    /**
+     * Replaces an encounter's adversaries with the given entries, in that order.
+     * <p>
+     * The caller must be able to view every adversary the encounter does not hold yet. One that it
+     * already holds can stay, and be used more often, whoever may view it: a copy of a public
+     * encounter would be impossible to save otherwise.
+     * </p>
+     *
+     * @param encounter The encounter to change
+     * @param entries The adversaries it should hold
+     * @param auth Authentication context
+     * @throws EntityNotFoundException if a new adversary does not exist or the caller cannot view it
+     */
+    private void replaceAdversaries(
+            Encounter encounter, List<CreateEncounterRequest.AdversaryEntry> entries, Authentication auth) {
+        Map<Long, Adversary> alreadyHeld = encounter.getEncounterAdversaries().stream()
+                .map(EncounterAdversary::getAdversary)
+                .collect(Collectors.toMap(Adversary::getId, adversary -> adversary, (first, same) -> first));
+        encounter.getEncounterAdversaries().clear();
+
+        int displayOrder = 0;
+        for (CreateEncounterRequest.AdversaryEntry entry : entries) {
+            Adversary held = alreadyHeld.get(entry.getAdversaryId());
+            encounter.getEncounterAdversaries().add(EncounterAdversary.builder()
+                    .encounter(encounter)
+                    .adversary(held != null ? held : findViewableAdversary(entry.getAdversaryId(), auth))
+                    .label(entry.getLabel())
+                    .tierOverride(entry.getTierOverride())
+                    .displayOrder(displayOrder++)
+                    .build());
+        }
+    }
+
+    /**
+     * Looks up an adversary that the user may put in an encounter.
+     *
+     * @param adversaryId The adversary ID
+     * @param auth Authentication context
+     * @return The adversary
+     * @throws EntityNotFoundException if no active adversary has that ID or the user cannot view it
+     */
+    private Adversary findViewableAdversary(Long adversaryId, Authentication auth) {
+        Adversary adversary = adversaryRepository.findByIdAndDeletedAtIsNull(adversaryId)
+                .orElseThrow(() -> new EntityNotFoundException("Adversary not found with id: " + adversaryId));
+        adversaryService.validateViewPermission(adversary, auth);
+        return adversary;
+    }
+
+    /**
+     * Looks up an environment that the user may put in an encounter.
+     *
+     * @param environmentId The environment ID
+     * @param auth Authentication context
+     * @return The environment
+     * @throws EntityNotFoundException if no active environment has that ID or the user cannot view it
+     */
+    private Environment findViewableEnvironment(Long environmentId, Authentication auth) {
+        Environment environment = environmentRepository.findByIdAndDeletedAtIsNull(environmentId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Environment not found with id: " + environmentId));
+        environmentService.validateViewPermission(environment, auth);
+        return environment;
+    }
+
+    /**
+     * Whether an encounter already takes place in the given environment. If so, a save that sends it
+     * again may keep it, whoever may view it.
+     *
+     * @param encounter The encounter
+     * @param environmentId The environment ID sent
+     * @return true if it is the encounter's environment
+     */
+    private boolean isEnvironmentOf(Encounter encounter, Long environmentId) {
+        return encounter.getEnvironment() != null && encounter.getEnvironment().getId().equals(environmentId);
     }
 
     /**

@@ -151,13 +151,6 @@ public class Encounter extends BaseEntity {
     private Boolean adjustmentEasier = false;
 
     /**
-     * Battle Point adjustment: -2, using 2 or more Solo adversaries.
-     */
-    @Column(name = "adjustment_two_plus_solos", nullable = false)
-    @lombok.Builder.Default
-    private Boolean adjustmentTwoPlusSolos = false;
-
-    /**
      * Battle Point adjustment: -2, adding +1d4 (or a static +2) to all adversaries' damage rolls.
      */
     @Column(name = "adjustment_bonus_damage", nullable = false)
@@ -170,13 +163,6 @@ public class Encounter extends BaseEntity {
     @Column(name = "adjustment_lower_tier", nullable = false)
     @lombok.Builder.Default
     private Boolean adjustmentLowerTier = false;
-
-    /**
-     * Battle Point adjustment: +1, including no Bruisers, Hordes, Leaders, or Solos.
-     */
-    @Column(name = "adjustment_no_elites", nullable = false)
-    @lombok.Builder.Default
-    private Boolean adjustmentNoElites = false;
 
     /**
      * Battle Point adjustment: +2, the fight should be more dangerous or last longer.
@@ -214,6 +200,14 @@ public class Encounter extends BaseEntity {
      */
     public boolean isDeleted() {
         return deletedAt != null;
+    }
+
+    /**
+     * Marks the encounter as changed now. Hibernate moves {@code lastModifiedAt} by itself only when a
+     * column of the encounter changes, so call this after a change to its adversaries.
+     */
+    public void touch() {
+        setLastModifiedAt(LocalDateTime.now());
     }
 
     /**

@@ -5,38 +5,61 @@ import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
+import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.Encounter;
+import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.Environment;
 import com.aboff.core.model.entity.dh.Expansion;
+import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.enums.AdversaryType;
 import com.aboff.core.model.enums.EncounterRunStatus;
 import com.aboff.core.model.enums.EnvironmentType;
+import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.repository.ActiveTokenRepository;
 import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.AdversaryRepository;
+import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.EncounterRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.repository.dh.EnvironmentRepository;
 import com.aboff.core.repository.dh.ExpansionRepository;
+import com.aboff.core.repository.dh.FeatureRepository;
+import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.security.JwtTokenProvider;
+import com.aboff.core.service.dh.ContentAccessService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.Cookie;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -45,7 +68,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Integration tests for EncounterController.
  * <p>
  * EncounterController had no integration test coverage before this Battle Point / encounter
- * model work. Focuses on what changed: party size and the six Battle Point adjustment flags,
+ * model work. Focuses on what changed: party size and the Battle Point adjustments,
  * the richer per-instance adversary entries (label / tierOverride) alongside the deprecated
  * bare {@code adversaryIds} list, and the optional environment relation -- exercised against a
  * real Postgres so the new CHECK constraints and FK are actually validated, not just mocked.
@@ -61,6 +84,15 @@ class EncounterControllerIntegrationTest {
     private MockMvc mockMvc;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Autowired
+    private ContentAccessService contentAccessService;
+
+    @Autowired
+    private FeatureRepository featureRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -79,6 +111,9 @@ class EncounterControllerIntegrationTest {
 
     @Autowired
     private EnvironmentRepository environmentRepository;
+
+    @Autowired
+    private CampaignRepository campaignRepository;
 
     @Autowired
     private EncounterRunRepository encounterRunRepository;
@@ -109,6 +144,35 @@ class EncounterControllerIntegrationTest {
         storeTokenInDatabase(adminUser.getId(), adminToken);
 
         testExpansion = expansionRepository.save(Expansion.builder().name("Core Rulebook").isPublished(true).build());
+    }
+
+    @AfterEach
+    void switchTheGateOff() {
+        // The service is shared by every test that uses this application context
+        ReflectionTestUtils.setField(contentAccessService, "srdGatingEnabled", false);
+    }
+
+    // ==================== NULL ADVERSARY ====================
+
+    @Test
+    void createEncounter_WithNullAdversary_Returns400() throws Exception {
+        mockMvc.perform(post("/api/dh/encounters")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Example\", \"adversaries\": [null]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateEncounter_WithNullAdversary_Returns400() throws Exception {
+        Encounter encounter = encounterRepository.save(Encounter.builder()
+                .name("Example").createdBy(regularUser).isOfficial(false).isPublic(false).build());
+
+        mockMvc.perform(put("/api/dh/encounters/{id}", encounter.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"adversaries\": [null]}"))
+                .andExpect(status().isBadRequest());
     }
 
     // ==================== CREATE: BATTLE POINTS ====================
@@ -155,25 +219,121 @@ class EncounterControllerIntegrationTest {
                 .andExpect(jsonPath("$.adversaries.length()").value(8));
     }
 
-    @Test
-    void createEncounter_HarderThenTwoPlusSolosAdjustments_NetsBackToBaseBudget() throws Exception {
-        // Arrange - manual QA script: toggle "more dangerous" -> 16, then "2+ Solos" -> 14
-        CreateEncounterRequest request = CreateEncounterRequest.builder()
-                .name("Adjusted Fight")
-                .partySize(4)
-                .adjustmentHarder(true)
-                .adjustmentTwoPlusSolos(true)
-                .build();
+    // ==================== ADJUSTMENTS THAT FOLLOW FROM THE ROSTER ====================
 
-        // Act & Assert
-        mockMvc.perform(post("/api/dh/encounters")
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            SOLO SOLO            | true  | false | 12
+            SOLO SOLO SOLO       | true  | false | 12
+            SOLO                 | false | false | 14
+            STANDARD RANGED      | false | true  | 15
+            MINION SOCIAL SKULK  | false | true  | 15
+            STANDARD BRUISER     | false | false | 14
+            STANDARD HORDE       | false | false | 14
+            STANDARD LEADER      | false | false | 14
+            """)
+    void createEncounter_WithoutRosterAdjustmentsSent_WorksThemOutFromTheRoster(
+            String roster, boolean twoPlusSolos, boolean noElites, int budget) throws Exception {
+        postEncounter(roster, "")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(twoPlusSolos))
+                .andExpect(jsonPath("$.adjustmentNoElites").value(noElites))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(budget));
+    }
+
+    @Test
+    void createEncounter_RosterAdjustmentsSentThatDisagreeWithTheRoster_RosterWins() throws Exception {
+        postEncounter("BRUISER", ",\"adjustmentTwoPlusSolos\":true,\"adjustmentNoElites\":true")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(false))
+                .andExpect(jsonPath("$.adjustmentNoElites").value(false))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(14));
+        postEncounter("SOLO SOLO", ",\"adjustmentTwoPlusSolos\":false,\"adjustmentHarder\":true")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
+                .andExpect(jsonPath("$.adjustmentHarder").value(true))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(14));
+    }
+
+    @Test
+    void updateEncounter_RosterAdjustmentsSentThatDisagreeWithTheRoster_RosterWins() throws Exception {
+        Adversary solo = createAdversary("Dragon", AdversaryType.SOLO, 1);
+        Encounter encounter = createEncounter("Fight", regularUser, false, false);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .partySize(4)
+                .adversaryIds(List.of(solo.getId(), solo.getId()))
+                .build();
+        String body = objectMapper.writeValueAsString(request)
+                .replaceFirst("\\{", "{\"adjustmentTwoPlusSolos\":false,\"adjustmentNoElites\":true,");
+
+        mockMvc.perform(put("/api/dh/encounters/{id}", encounter.getId())
                         .cookie(new Cookie("AUTH_TOKEN", userToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.adjustmentHarder").value(true))
+                        .content(body))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
-                .andExpect(jsonPath("$.suggestedBattlePoints").value(14));
+                .andExpect(jsonPath("$.adjustmentNoElites").value(false))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(12));
+    }
+
+    @Test
+    void createEncounter_EmptyRoster_HasNoRosterAdjustmentsTiersOrCounts() throws Exception {
+        postEncounter("", "")
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(false))
+                .andExpect(jsonPath("$.adjustmentNoElites").value(false))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(14))
+                .andExpect(jsonPath("$.lowestTier").doesNotExist())
+                .andExpect(jsonPath("$.highestTier").doesNotExist())
+                .andExpect(jsonPath("$.adversaryTypeCounts").isEmpty());
+    }
+
+    @Test
+    void createEncounter_MixedRoster_ReturnsTierRangeAndCountPerType() throws Exception {
+        Adversary minion = createAdversary("Rat", AdversaryType.MINION, 2);
+        Adversary leader = createAdversary("Captain", AdversaryType.LEADER, 2);
+        String body = """
+                {"name":"Mixed","partySize":4,"adversaries":[
+                  {"adversaryId":%d},{"adversaryId":%d},
+                  {"adversaryId":%d,"tierOverride":4},{"adversaryId":%d,"tierOverride":1}]}
+                """.formatted(minion.getId(), minion.getId(), leader.getId(), leader.getId());
+
+        postJson(body)
+                .andExpect(jsonPath("$.lowestTier").value(1))
+                .andExpect(jsonPath("$.highestTier").value(4))
+                .andExpect(jsonPath("$.adversaryTypeCounts.MINION").value(2))
+                .andExpect(jsonPath("$.adversaryTypeCounts.LEADER").value(2));
+    }
+
+    @Test
+    void getEncounter_SavedWithOutdatedRosterAdjustments_ShowsTheCorrectedBudget() throws Exception {
+        Adversary solo = createAdversary("Dragon", AdversaryType.SOLO, 1);
+        Encounter encounter = createEncounter("Old Fight", regularUser, false, false);
+        encounter.setPartySize(4);
+        for (int order = 0; order < 2; order++) {
+            encounter.getEncounterAdversaries().add(EncounterAdversary.builder()
+                    .encounter(encounter).adversary(solo).displayOrder(order).build());
+        }
+        encounterRepository.saveAndFlush(encounter);
+
+        mockMvc.perform(get("/api/dh/encounters/{id}", encounter.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adjustmentTwoPlusSolos").value(true))
+                .andExpect(jsonPath("$.suggestedBattlePoints").value(12));
+    }
+
+    private ResultActions postEncounter(String roster, String extraFields) throws Exception {
+        String entries = Arrays.stream(roster.split(" "))
+                .filter(type -> !type.isBlank())
+                .map(type -> "{\"adversaryId\":"
+                        + createAdversary(type, AdversaryType.valueOf(type), 1).getId() + "}")
+                .collect(Collectors.joining(","));
+        return postJson("{\"name\":\"Fight\",\"partySize\":4,\"adversaries\":[" + entries + "]" + extraFields + "}");
+    }
+
+    private ResultActions postJson(String body) throws Exception {
+        return mockMvc.perform(post("/api/dh/encounters")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -285,6 +445,66 @@ class EncounterControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isNotFound());
+    }
+
+    // ==================== READ: ENVIRONMENT ====================
+
+    @Test
+    void getEncounter_EnvironmentSwitchedOffByTheGate_ReturnsOnlyAStub() throws Exception {
+        ReflectionTestUtils.setField(contentAccessService, "srdGatingEnabled", true);
+        Environment environment = createEnvironmentWithFeature("Collapsing Bridge");
+        Encounter encounter = createEncounter(null, environment);
+
+        mockMvc.perform(get("/api/dh/encounters/{id}", encounter.getId())
+                        .param("expand", "environment")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Ambush"))
+                .andExpect(jsonPath("$.environment.restricted").value(true))
+                .andExpect(jsonPath("$.environment.id").value(environment.getId()))
+                .andExpect(jsonPath("$.environment.expansionName").value("Core Rulebook"))
+                .andExpect(jsonPath("$.environment.name").doesNotExist())
+                .andExpect(jsonPath("$.environment.difficulty").doesNotExist())
+                .andExpect(jsonPath("$.environment.featureIds").doesNotExist());
+    }
+
+    @Test
+    void getAllEncounters_WithEnvironments_ReadsThemAllAtOnce() throws Exception {
+        for (int i = 1; i <= 5; i++) {
+            createEncounter(null, createEnvironmentWithFeature("Scene " + i));
+        }
+
+        long withoutEnvironments = statementsToList("");
+        long withEnvironments = statementsToList("environment");
+
+        // One each for the environments, their expansion and their features, however many there are
+        assertThat(withEnvironments - withoutEnvironments).isEqualTo(3);
+    }
+
+    private long statementsToList(String expand) throws Exception {
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            mockMvc.perform(get("/api/dh/encounters")
+                            .param("expand", expand)
+                            .with(user(new CustomUserDetails(regularUser))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content.length()").value(5));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    private Environment createEnvironmentWithFeature(String name) {
+        Feature feature = featureRepository.save(Feature.builder()
+                .name("Example").featureType(FeatureType.ENVIRONMENT).isOfficial(false).build());
+        Environment environment = createEnvironment(name);
+        environment.setFeatures(new HashSet<>(Set.of(feature)));
+        return environmentRepository.save(environment);
     }
 
     // ==================== GET ALL: creatorId FILTER ====================
@@ -606,7 +826,245 @@ class EncounterControllerIntegrationTest {
         assertThat(encounterRunRepository.findById(run.getId())).isEmpty();
     }
 
+    // ==================== CAMPAIGN ACCESS ====================
+
+    @Test
+    void createEncounter_WithCampaignTheCallerRuns_SetsCampaign() throws Exception {
+        Campaign campaign = createCampaign(otherUser, regularUser);
+        CreateEncounterRequest request = CreateEncounterRequest.builder()
+                .name("Ambush")
+                .campaignId(campaign.getId())
+                .build();
+
+        mockMvc.perform(post("/api/dh/encounters")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.campaignId").value(campaign.getId()));
+    }
+
+    @Test
+    void createEncounter_WithCampaignTheCallerDoesNotRun_Returns403() throws Exception {
+        Campaign campaign = createCampaign(otherUser);
+        CreateEncounterRequest request = CreateEncounterRequest.builder()
+                .name("Ambush")
+                .campaignId(campaign.getId())
+                .build();
+
+        mockMvc.perform(post("/api/dh/encounters")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        assertThat(encounterRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void updateEncounter_ToCampaignTheCallerDoesNotRun_Returns403() throws Exception {
+        Encounter encounter = createEncounter(null, null);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .campaignId(createCampaign(otherUser).getId())
+                .build();
+
+        updateEncounter(encounter, request, userToken).andExpect(status().isForbidden());
+
+        assertThat(encounter.getCampaign()).isNull();
+    }
+
+    @Test
+    void updateEncounter_ByModerator_CanSetAnyCampaign() throws Exception {
+        Encounter encounter = createEncounter(null, null);
+        Campaign campaign = createCampaign(otherUser);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .campaignId(campaign.getId())
+                .build();
+
+        updateEncounter(encounter, request, adminToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.campaignId").value(campaign.getId()));
+    }
+
+    // ==================== UPDATE: CAMPAIGN AND ENVIRONMENT ====================
+
+    @Test
+    void updateEncounter_WithoutCampaignOrEnvironment_LeavesBothAlone() throws Exception {
+        // The owner does not run this campaign, and must still be able to edit the encounter
+        Campaign campaign = createCampaign(otherUser);
+        Environment environment = createEnvironment("Collapsing Bridge");
+        Encounter encounter = createEncounter(campaign, environment);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder().name("Renamed").build();
+
+        updateEncounter(encounter, request, userToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Renamed"))
+                .andExpect(jsonPath("$.campaignId").value(campaign.getId()))
+                .andExpect(jsonPath("$.environmentId").value(environment.getId()));
+    }
+
+    @Test
+    void updateEncounter_WithClearFlags_RemovesCampaignAndEnvironment() throws Exception {
+        Encounter encounter = createEncounter(createCampaign(otherUser), createEnvironment("Collapsing Bridge"));
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .clearCampaign(true)
+                .clearEnvironment(true)
+                .build();
+
+        updateEncounter(encounter, request, userToken).andExpect(status().isOk());
+
+        assertThat(encounter.getCampaign()).isNull();
+        assertThat(encounter.getEnvironment()).isNull();
+    }
+
+    @Test
+    void updateEncounter_WithClearFlagAndValue_Clears() throws Exception {
+        Campaign campaign = createCampaign(otherUser);
+        Environment environment = createEnvironment("Collapsing Bridge");
+        Encounter encounter = createEncounter(campaign, environment);
+        UpdateEncounterRequest request = UpdateEncounterRequest.builder()
+                .campaignId(campaign.getId())
+                .clearCampaign(true)
+                .environmentId(environment.getId())
+                .clearEnvironment(true)
+                .build();
+
+        updateEncounter(encounter, request, userToken).andExpect(status().isOk());
+
+        assertThat(encounter.getCampaign()).isNull();
+        assertThat(encounter.getEnvironment()).isNull();
+    }
+
     // ==================== HELPER METHODS ====================
+
+    // ==================== WHAT MAY BE PUT IN AN ENCOUNTER ====================
+
+    @Test
+    void createEncounter_WithAnotherUsersPrivateAdversaryOrEnvironment_Returns404() throws Exception {
+        Adversary adversary = createPrivateAdversary(otherUser);
+        Environment environment = createPrivateEnvironment(otherUser);
+
+        for (String field : List.of(
+                "\"adversaries\":[{\"adversaryId\":" + adversary.getId() + "}]",
+                "\"adversaryIds\":[" + adversary.getId() + "]",
+                "\"environmentId\":" + environment.getId())) {
+            mockMvc.perform(post("/api/dh/encounters")
+                            .cookie(new Cookie("AUTH_TOKEN", userToken))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Ambush\"," + field + "}"))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void createEncounter_WithOwnPrivateAdversaryAndEnvironment_Returns201() throws Exception {
+        Adversary adversary = createPrivateAdversary(regularUser);
+        Environment environment = createPrivateEnvironment(regularUser);
+
+        postJson("{\"name\":\"Ambush\",\"adversaryIds\":[" + adversary.getId() + "],\"environmentId\":"
+                + environment.getId() + "}");
+    }
+
+    @Test
+    void addAdversaryToEncounter_AnotherUsersPrivateOne_Returns404() throws Exception {
+        Encounter encounter = createEncounter("Ambush", regularUser, false, false);
+        Long adversaryId = createPrivateAdversary(otherUser).getId();
+
+        mockMvc.perform(post("/api/dh/encounters/{id}/adversaries", encounter.getId())
+                        .param("adversaryId", adversaryId.toString())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/dh/encounters/{id}/adversaries", encounter.getId())
+                        .param("adversaryId", adversaryId.toString())
+                        .cookie(new Cookie("AUTH_TOKEN", adminToken)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void updateEncounter_BringingInAnotherUsersPrivateAdversaryOrEnvironment_Returns404() throws Exception {
+        Encounter encounter = createEncounter("Ambush", regularUser, false, false);
+
+        updateEncounter(encounter, UpdateEncounterRequest.builder()
+                .adversaryIds(List.of(createPrivateAdversary(otherUser).getId())).build(), userToken)
+                .andExpect(status().isNotFound());
+        updateEncounter(encounter, UpdateEncounterRequest.builder()
+                .environmentId(createPrivateEnvironment(otherUser).getId()).build(), userToken)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void copyOfAPublicEncounter_WithItsCreatorsPrivateContent_CanBeSavedAndPlayed() throws Exception {
+        Adversary adversary = createPrivateAdversary(otherUser);
+        Environment environment = createPrivateEnvironment(otherUser);
+        Encounter shared = createEncounter("Shared", otherUser, false, true);
+        shared.setEnvironment(environment);
+        shared.getEncounterAdversaries().add(
+                EncounterAdversary.builder().encounter(shared).adversary(adversary).displayOrder(0).build());
+        encounterRepository.save(shared);
+
+        String copy = mockMvc.perform(post("/api/dh/encounters/{id}/copy", shared.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long copyId = objectMapper.readTree(copy).get("id").asLong();
+        UpdateEncounterRequest save = UpdateEncounterRequest.builder()
+                .name("Mine now")
+                .environmentId(environment.getId())
+                .clearEnvironment(false)
+                .adversaries(Collections.nCopies(2,
+                        CreateEncounterRequest.AdversaryEntry.builder().adversaryId(adversary.getId()).build()))
+                .build();
+
+        updateEncounter(encounterRepository.findById(copyId).orElseThrow(), save, userToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Mine now"))
+                .andExpect(jsonPath("$.environmentId").value(environment.getId()))
+                .andExpect(jsonPath("$.adversaries.length()").value(2));
+        mockMvc.perform(post("/api/dh/encounters/{id}/runs", copyId).cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.adversaries[0].adversary.name").value(adversary.getName()))
+                .andExpect(jsonPath("$.environment.name").value(environment.getName()));
+    }
+
+    @Test
+    void updateEncounter_AfterItsPrivateAdversaryWasTakenOut_CannotBringItBack() throws Exception {
+        Adversary adversary = createPrivateAdversary(otherUser);
+        Encounter encounter = createEncounter("Ambush", regularUser, false, false);
+        encounter.getEncounterAdversaries().add(
+                EncounterAdversary.builder().encounter(encounter).adversary(adversary).displayOrder(0).build());
+        encounterRepository.save(encounter);
+
+        updateEncounter(encounter, UpdateEncounterRequest.builder().adversaryIds(List.of()).build(), userToken)
+                .andExpect(status().isOk());
+        updateEncounter(encounter,
+                UpdateEncounterRequest.builder().adversaryIds(List.of(adversary.getId())).build(), userToken)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateEncounter_WithClearEnvironment_RemovesOneTheCallerMayNotView() throws Exception {
+        Encounter encounter = createEncounter(null, createPrivateEnvironment(otherUser));
+
+        updateEncounter(encounter, UpdateEncounterRequest.builder().clearEnvironment(true).build(), userToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.environmentId").doesNotExist());
+    }
+
+    private Adversary createPrivateAdversary(User creator) {
+        Adversary adversary = createAdversary("Homemade Horror", AdversaryType.STANDARD, 1);
+        adversary.setIsOfficial(false);
+        adversary.setIsPublic(false);
+        adversary.setCreatedBy(creator);
+        return adversaryRepository.save(adversary);
+    }
+
+    private Environment createPrivateEnvironment(User creator) {
+        Environment environment = createEnvironment("Homemade Hollow");
+        environment.setIsOfficial(false);
+        environment.setIsPublic(false);
+        environment.setCreatedBy(creator);
+        return environmentRepository.save(environment);
+    }
 
     private User createUserWithRole(String username, String email, Role role) {
         User user = User.builder().username(username).email(email).role(role).build();
@@ -644,6 +1102,33 @@ class EncounterControllerIntegrationTest {
                 .stressMarked(0)
                 .build();
         return adversaryRepository.save(adversary);
+    }
+
+    private Campaign createCampaign(User creator, User... gameMasters) {
+        return campaignRepository.save(Campaign.builder()
+                .name("The Long Road")
+                .creator(creator)
+                .gameMasters(new HashSet<>(List.of(gameMasters)))
+                .build());
+    }
+
+    private Encounter createEncounter(Campaign campaign, Environment environment) {
+        return encounterRepository.save(Encounter.builder()
+                .name("Ambush")
+                .createdBy(regularUser)
+                .isOfficial(false)
+                .isPublic(false)
+                .campaign(campaign)
+                .environment(environment)
+                .build());
+    }
+
+    private ResultActions updateEncounter(Encounter encounter, UpdateEncounterRequest request, String token)
+            throws Exception {
+        return mockMvc.perform(put("/api/dh/encounters/" + encounter.getId())
+                .cookie(new Cookie("AUTH_TOKEN", token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)));
     }
 
     private Environment createEnvironment(String name) {

@@ -199,8 +199,7 @@ public class CharacterSheetController {
      * Updates the notes for a character sheet.
      * <p>
      * Only the character sheet owner or users with MODERATOR/ADMIN/OWNER role can update notes.
-     * Notes are sanitized server-side to remove XSS vectors before persistence. An empty string
-     * is accepted and clears any existing notes.
+     * The text is stored as typed. An empty string is accepted and clears any existing notes.
      * </p>
      *
      * @param id The character sheet ID to update

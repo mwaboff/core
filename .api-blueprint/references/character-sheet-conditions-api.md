@@ -134,7 +134,7 @@ Updates the magnitude of an existing condition instance.
 **Error Responses:**
 - `401 Unauthorized`
 - `403 Forbidden` — user is not the sheet owner and does not have MODERATOR+ role
-- `404 Not Found`
+- `404 Not Found` — condition instance does not exist, or its character sheet is deleted
 
 ---
 
@@ -149,7 +149,7 @@ Removes a condition instance from a character sheet (hard delete).
 **Error Responses:**
 - `401 Unauthorized`
 - `403 Forbidden`
-- `404 Not Found`
+- `404 Not Found` — condition instance does not exist, or its character sheet is deleted
 
 ---
 

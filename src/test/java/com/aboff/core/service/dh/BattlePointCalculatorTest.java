@@ -316,6 +316,25 @@ class BattlePointCalculatorTest {
         assertThat(spent).isEqualTo(10);
     }
 
+    // ==================== ADJUSTMENTS THAT FOLLOW FROM THE ROSTER ====================
+
+    @Test
+    void forRoster_ReplacesTheTwoRosterFlagsAndKeepsTheChosenOnes() {
+        BattlePointCalculator.Adjustments chosen =
+                new BattlePointCalculator.Adjustments(true, true, true, true, false, true);
+
+        BattlePointCalculator.Adjustments result = chosen.forRoster(List.of(AdversaryType.SKULK));
+
+        assertThat(result).isEqualTo(
+                new BattlePointCalculator.Adjustments(true, false, true, true, true, true));
+    }
+
+    @Test
+    void forRoster_EmptyRoster_GetsNeitherRosterFlag() {
+        assertThat(BattlePointCalculator.Adjustments.NONE.forRoster(List.of()))
+                .isEqualTo(BattlePointCalculator.Adjustments.NONE);
+    }
+
     /**
      * Builds a list of {@code count} MINION type entries, mirroring one row per instance
      * as encounters actually store them.
