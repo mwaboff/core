@@ -1,13 +1,11 @@
 package com.aboff.core.service.dh;
 
 import com.aboff.core.exception.InsufficientPermissionsException;
-import com.aboff.core.model.dh.ImprovisedTierStatistics;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.dto.dh.response.AdversaryResponse;
 import com.aboff.core.model.dto.dh.response.CampaignResponse;
 import com.aboff.core.model.dto.dh.response.EncounterResponse;
-import com.aboff.core.model.dto.dh.response.EnvironmentResponse;
 import com.aboff.core.model.dto.response.PagedResponse;
 import com.aboff.core.model.dto.response.UserResponse;
 import com.aboff.core.model.entity.User;
@@ -668,7 +666,7 @@ public class EncounterService {
         }
 
         if (ExpandUtil.shouldExpand(expand, "environment") && encounter.getEnvironment() != null) {
-            builder.environment(toEnvironmentResponse(encounter.getEnvironment()));
+            builder.environment(environmentService.toResponse(encounter.getEnvironment(), Set.of()));
         }
 
         if (ExpandUtil.shouldExpand(expand, "originalEncounter") && encounter.getOriginalEncounter() != null) {
@@ -714,54 +712,9 @@ public class EncounterService {
         }
 
         // Derived retiered statistics, computed on read rather than stored
-        ImprovisedTierStatistics.forTier(ea.getTierOverride()).ifPresent(stats ->
-                builder.retieredStatistics(EncounterResponse.RetieredStatisticsResponse.builder()
-                        .tier(stats.tier())
-                        .attackModifier(stats.attackModifier())
-                        .difficulty(stats.difficulty())
-                        .majorThreshold(stats.majorThreshold())
-                        .severeThreshold(stats.severeThreshold())
-                        .damageDiceRange(stats.damageDiceRange())
-                        .build()));
+        builder.retieredStatistics(EncounterResponse.RetieredStatisticsResponse.forTier(ea.getTierOverride()));
 
         return builder.build();
-    }
-
-    /**
-     * Converts an Environment entity to EnvironmentResponse DTO (unexpanded).
-     * <p>
-     * A restricted environment redacts here rather than leaking its full stat block -- this is
-     * a separate code path from {@code EnvironmentService#toResponse} (an encounter embeds its
-     * environment rather than expanding it through that service), so the gating check has to be
-     * repeated rather than inherited for free.
-     * </p>
-     */
-    private EnvironmentResponse toEnvironmentResponse(Environment environment) {
-        if (!contentAccessService.mayView(environment.getIsOfficial(), environment.getSrd())) {
-            return ContentRedaction.stub(EnvironmentResponse::new, environment.getId(),
-                    environment.getExpansion() != null ? environment.getExpansion().getName() : null);
-        }
-
-        return EnvironmentResponse.builder()
-                .id(environment.getId())
-                .name(environment.getName())
-                .tier(environment.getTier())
-                .environmentType(environment.getEnvironmentType())
-                .description(environment.getDescription())
-                .impulses(environment.getImpulses())
-                .difficulty(environment.getDifficulty())
-                .difficultySpecial(environment.getDifficultySpecial())
-                .potentialAdversaries(environment.getPotentialAdversaries())
-                .isOfficial(environment.getIsOfficial())
-                .srd(environment.getSrd())
-                .isPublic(environment.getIsPublic())
-                .expansionId(environment.getExpansion().getId())
-                .expansionName(environment.getExpansion().getName())
-                .creatorId(environment.getCreatedBy().getId())
-                .createdAt(environment.getCreatedAt())
-                .lastModifiedAt(environment.getLastModifiedAt())
-                .deletedAt(environment.getDeletedAt())
-                .build();
     }
 
     /**

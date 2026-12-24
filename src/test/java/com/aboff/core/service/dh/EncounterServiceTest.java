@@ -4,6 +4,7 @@ import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateEncounterRequest;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
 import com.aboff.core.model.dto.dh.response.EncounterResponse;
+import com.aboff.core.model.dto.dh.response.EnvironmentResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
 import com.aboff.core.model.entity.dh.Campaign;
@@ -43,6 +44,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
@@ -406,25 +408,20 @@ class EncounterServiceTest {
     }
 
     @Test
-    void getEncounterById_RestrictedEmbeddedEnvironment_RedactsEnvironmentOnly() {
-        // Arrange -- same principle as the adversary case above, for the embedded environment
+    void getEncounterById_ExpandEnvironment_TakesItFromTheEnvironmentService() {
+        // Arrange -- the environment service is the one place that redacts an environment
         setupAuthenticationWith(regularUserDetails);
         Environment environment = testEnvironment(9L);
-        environment.setSrd(false);
         Encounter encounter = baseEncounterBuilder().environment(environment).build();
         when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(contentAccessService.mayView(true, false)).thenReturn(false);
+        EnvironmentResponse fromService = EnvironmentResponse.builder().id(9L).build();
+        when(environmentService.toResponse(environment, Set.of())).thenReturn(fromService);
 
         // Act
         EncounterResponse response = encounterService.getEncounterById(1L, "environment", authentication);
 
         // Assert
-        assertThat(response.getRestricted()).isNull();
-        assertThat(response.getName()).isEqualTo("Test Encounter");
-        assertThat(response.getEnvironment().getRestricted()).isTrue();
-        assertThat(response.getEnvironment().getId()).isEqualTo(9L);
-        assertThat(response.getEnvironment().getExpansionName()).isEqualTo("Core");
-        assertThat(response.getEnvironment().getName()).isNull();
+        assertThat(response.getEnvironment()).isSameAs(fromService);
     }
 
     @Test

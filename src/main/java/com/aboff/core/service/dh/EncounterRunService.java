@@ -627,16 +627,8 @@ public class EncounterRunService {
      */
     @Transactional
     public EncounterRunResponse resetRun(Long runId, Authentication auth) {
-        EncounterRun run = loadRunForLifecycleChange(runId);
-        validateRunAccess(run, auth, "reset");
-
-        if (run.getStatus() == EncounterRunStatus.COMPLETED) {
-            throw new IllegalStateException("Cannot reset a completed encounter run");
-        }
+        EncounterRun run = loadRunInPlay(runId, auth, "reset");
         validateEncounterNotDeleted(run, "reset");
-        if (run.getCampaign() != null) {
-            campaignService.validateNotEnded(run.getCampaign(), "reset encounter runs for");
-        }
 
         run.getEncounterRunAdversaries().clear();
         copyFromEncounter(run);
