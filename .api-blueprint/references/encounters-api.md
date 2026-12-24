@@ -326,7 +326,7 @@ Creates a new encounter. The authenticated user becomes the creator.
 ```
 
 **Error Responses:**
-- `400 Bad Request` -- Missing name, invalid tier, or partySize outside 1-12
+- `400 Bad Request` -- Missing name, invalid tier, partySize outside 1-12, or a `null` in `adversaries`
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Caller is not a GM of the campaign
 - `404 Not Found` -- Referenced campaign, environment, or adversary does not exist, or the caller cannot view the environment or adversary
@@ -425,9 +425,10 @@ As on create, `adjustmentTwoPlusSolos` and `adjustmentNoElites` are ignored if s
 | adversaries              | List\<AdversaryEntry\>  | Replaces all if provided; see AdversaryEntry above |
 | adversaryIds             | List\<Long\>            | **Deprecated**; replaces all if provided           |
 
-**Response:** `200 OK` -- Updated `EncounterResponse`
+**Response:** `200 OK` -- Updated `EncounterResponse`, with the new [`lastModifiedAt`](#lastmodifiedat) if the save changed something
 
 **Error Responses:**
+- `400 Bad Request` -- Invalid tier or partySize, or a `null` in `adversaries`
 - `401 Unauthorized` -- Missing or invalid JWT token
 - `403 Forbidden` -- Insufficient permissions, or not a GM of the campaign being set
 - `404 Not Found` -- Encounter with given ID does not exist
@@ -572,6 +573,16 @@ Removes a specific adversary instance from an encounter.
 ```
 
 `null` fields are omitted from JSON output (`@JsonInclude(NON_NULL)`). `suggestedBattlePoints` and `spentBattlePoints` are always present -- see [Battle Points](#battle-points) below.
+
+### lastModifiedAt
+
+When the encounter was last changed. It moves when a save changes one of the encounter's own fields (including which campaign and environment it has), and when its adversaries change: one added or removed, a different order, label or `tierOverride`. A save that changes nothing leaves it, and leaves the adversary instances their IDs.
+
+Fights never move it: starting, playing, restarting or ending one. Nor does an edit of an adversary or environment the encounter uses.
+
+A fight takes its adversaries from the encounter when it starts or is reset, so a `lastModifiedAt` later than the run's `startedAt` means the encounter has changed since.
+
+---
 
 ### EncounterAdversaryResponse (nested)
 

@@ -203,6 +203,14 @@ public class Encounter extends BaseEntity {
     }
 
     /**
+     * Marks the encounter as changed now. Hibernate moves {@code lastModifiedAt} by itself only when a
+     * column of the encounter changes, so call this after a change to its adversaries.
+     */
+    public void touch() {
+        setLastModifiedAt(LocalDateTime.now());
+    }
+
+    /**
      * Soft deletes the encounter by setting the deleted_at timestamp to the current time.
      * The encounter remains in the database but is filtered out from normal queries.
      * This preserves data integrity and relationships.

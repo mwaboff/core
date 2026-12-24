@@ -124,6 +124,29 @@ class EncounterControllerIntegrationTest {
         testExpansion = expansionRepository.save(Expansion.builder().name("Core Rulebook").isPublished(true).build());
     }
 
+    // ==================== NULL ADVERSARY ====================
+
+    @Test
+    void createEncounter_WithNullAdversary_Returns400() throws Exception {
+        mockMvc.perform(post("/api/dh/encounters")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Example\", \"adversaries\": [null]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateEncounter_WithNullAdversary_Returns400() throws Exception {
+        Encounter encounter = encounterRepository.save(Encounter.builder()
+                .name("Example").createdBy(regularUser).isOfficial(false).isPublic(false).build());
+
+        mockMvc.perform(put("/api/dh/encounters/{id}", encounter.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", userToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"adversaries\": [null]}"))
+                .andExpect(status().isBadRequest());
+    }
+
     // ==================== CREATE: BATTLE POINTS ====================
 
     @Test

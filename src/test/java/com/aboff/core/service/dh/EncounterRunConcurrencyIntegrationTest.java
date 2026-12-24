@@ -2,6 +2,9 @@ package com.aboff.core.service.dh;
 
 import com.aboff.core.model.dto.dh.request.AddEncounterRunAdversaryRequest;
 import com.aboff.core.model.dto.dh.request.AddEncounterRunConditionRequest;
+import com.aboff.core.model.dto.dh.request.CreateEncounterRequest;
+import com.aboff.core.model.dto.dh.request.UpdateEncounterRequest;
+import com.aboff.core.model.dto.dh.response.EncounterResponse;
 import com.aboff.core.model.dto.dh.request.UpdateEncounterRunAdversaryRequest;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Adversary;
@@ -19,6 +22,7 @@ import com.aboff.core.repository.dh.EncounterRunAdversaryRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.repository.dh.ExpansionRepository;
 import com.aboff.core.security.CustomUserDetails;
+import com.aboff.core.service.SearchIndexService;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,9 +33,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -41,8 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Integration tests for what happens when two requests change the same fight at once, and when a
- * reset fails halfway.
+ * Integration tests for what happens when two requests change the same fight or saved encounter at
+ * once, and when a reset fails halfway.
  * <p>
  * Not {@code @Transactional}, unlike the other integration tests: each request needs a transaction
  * of its own here, so the test removes its own data instead.
@@ -55,6 +61,13 @@ class EncounterRunConcurrencyIntegrationTest {
 
     @Autowired
     private EncounterRunService encounterRunService;
+
+    @Autowired
+    private EncounterService encounterService;
+
+    /** A committed encounter save writes to the search index, a table the test database does not have. */
+    @MockitoBean
+    private SearchIndexService searchIndexService;
 
     @Autowired
     private EncounterRunRepository encounterRunRepository;
@@ -277,6 +290,34 @@ class EncounterRunConcurrencyIntegrationTest {
                 .satisfies(instance -> assertThat(instance.getHitPointsMarked()).isEqualTo(3));
     }
 
+    @Test
+    void updateEncounter_WhileItsAdversariesAreBeingSaved_AppliesTheLaterSave() {
+        duringUnfinishedRequest(() -> saveAdversaries(2), () -> saveAdversaries(3));
+
+        assertThat(savedEncounter().getAdversaries()).hasSize(3);
+    }
+
+    @Test
+    void updateEncounter_OfAdversariesWhileItIsBeingRenamed_KeepsBothChanges() {
+        duringUnfinishedRequest(
+                () -> saveEncounter(UpdateEncounterRequest.builder().name("Renamed").build()),
+                () -> saveAdversaries(2));
+
+        assertThat(savedEncounter().getName()).isEqualTo("Renamed");
+        assertThat(savedEncounter().getAdversaries()).hasSize(2);
+    }
+
+    @Test
+    void addAdversaryToEncounter_WhileAnotherAddIsUnfinished_GivesEachItsOwnPlace() {
+        Supplier<Long> addOne = () ->
+                encounterService.addAdversaryToEncounter(encounter.getId(), adversary.getId(), auth).getId();
+
+        duringUnfinishedRequest(addOne, addOne);
+
+        assertThat(savedEncounter().getAdversaries())
+                .extracting("displayOrder").containsExactlyInAnyOrder(0, 1, 2);
+    }
+
     /**
      * Runs one request, sends a second before the first has committed, then lets both finish.
      *
@@ -328,6 +369,21 @@ class EncounterRunConcurrencyIntegrationTest {
 
     private Long remove(Long runId, Long instanceId) {
         return encounterRunService.removeRunAdversary(runId, instanceId, auth).getId();
+    }
+
+    private Long saveAdversaries(int count) {
+        return saveEncounter(UpdateEncounterRequest.builder()
+                .adversaries(Collections.nCopies(count,
+                        CreateEncounterRequest.AdversaryEntry.builder().adversaryId(adversary.getId()).build()))
+                .build());
+    }
+
+    private Long saveEncounter(UpdateEncounterRequest request) {
+        return encounterService.updateEncounter(encounter.getId(), request, auth).getId();
+    }
+
+    private EncounterResponse savedEncounter() {
+        return encounterService.getEncounterById(encounter.getId(), null, auth);
     }
 
     private Long instanceIdOf(Long runId) {

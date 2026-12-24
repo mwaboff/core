@@ -618,8 +618,8 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().description("Original description").build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.saveAndFlush(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UpdateEncounterRequest request = UpdateEncounterRequest.builder().partySize(5).build();
 
@@ -637,8 +637,8 @@ class EncounterServiceTest {
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
         encounter.setEncounterAdversaries(new ArrayList<>(List.of(instanceOf(encounter, AdversaryType.MINION, 0))));
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.saveAndFlush(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Adversary replacement = testAdversary(8L, AdversaryType.LEADER, 2);
         when(adversaryRepository.findByIdAndDeletedAtIsNull(8L)).thenReturn(Optional.of(replacement));
@@ -663,7 +663,7 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().createdBy(otherUser).build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         when(roleHierarchyService.hasRoleOrHigher(regularUser, Role.MODERATOR)).thenReturn(false);
 
         UpdateEncounterRequest request = UpdateEncounterRequest.builder().name("Hacked").build();
@@ -678,7 +678,7 @@ class EncounterServiceTest {
         // Arrange
         setupAuthenticationWith(adminUserDetails);
         Encounter encounter = baseEncounterBuilder().createdBy(ownerUser).isOfficial(true).build();
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
 
         UpdateEncounterRequest request = UpdateEncounterRequest.builder().name("Hacked").build();
 
@@ -691,7 +691,7 @@ class EncounterServiceTest {
     void updateEncounter_NotFound_ThrowsEntityNotFoundException() {
         // Arrange
         setupAuthenticationWith(regularUserDetails);
-        when(encounterRepository.findByIdAndDeletedAtIsNull(99L)).thenReturn(Optional.empty());
+        when(encounterRepository.findActiveByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         // Act & Assert
         assertThatThrownBy(() -> encounterService.updateEncounter(99L,
@@ -842,8 +842,8 @@ class EncounterServiceTest {
         setupAuthenticationWith(regularUserDetails);
         Encounter encounter = baseEncounterBuilder().build();
         encounter.setEncounterAdversaries(new ArrayList<>(List.of(instanceOf(encounter, AdversaryType.MINION, 0))));
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
-        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.saveAndFlush(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Adversary newAdversary = testAdversary(6L, AdversaryType.RANGED, 1);
         when(adversaryRepository.findByIdAndDeletedAtIsNull(6L)).thenReturn(Optional.of(newAdversary));
@@ -864,7 +864,7 @@ class EncounterServiceTest {
         EncounterAdversary instance = instanceOf(encounter, AdversaryType.MINION, 0);
         instance.setId(42L);
         encounter.setEncounterAdversaries(new ArrayList<>(List.of(instance)));
-        when(encounterRepository.findByIdAndDeletedAtIsNull(1L)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.findActiveByIdForUpdate(1L)).thenReturn(Optional.of(encounter));
         when(encounterAdversaryRepository.findById(42L)).thenReturn(Optional.of(instance));
 
         // Act
