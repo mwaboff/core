@@ -11,9 +11,11 @@ import com.aboff.core.model.entity.dh.EncounterAdversary;
 import com.aboff.core.model.entity.dh.EncounterRun;
 import com.aboff.core.model.entity.dh.Environment;
 import com.aboff.core.model.entity.dh.Expansion;
+import com.aboff.core.model.entity.dh.Feature;
 import com.aboff.core.model.enums.AdversaryType;
 import com.aboff.core.model.enums.EncounterRunStatus;
 import com.aboff.core.model.enums.EnvironmentType;
+import com.aboff.core.model.enums.FeatureType;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.repository.ActiveTokenRepository;
 import com.aboff.core.repository.UserRepository;
@@ -23,9 +25,17 @@ import com.aboff.core.repository.dh.EncounterRepository;
 import com.aboff.core.repository.dh.EncounterRunRepository;
 import com.aboff.core.repository.dh.EnvironmentRepository;
 import com.aboff.core.repository.dh.ExpansionRepository;
+import com.aboff.core.repository.dh.FeatureRepository;
+import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.security.JwtTokenProvider;
+import com.aboff.core.service.dh.ContentAccessService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.Cookie;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,6 +45,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,9 +55,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -71,6 +84,15 @@ class EncounterControllerIntegrationTest {
     private MockMvc mockMvc;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Autowired
+    private ContentAccessService contentAccessService;
+
+    @Autowired
+    private FeatureRepository featureRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -122,6 +144,12 @@ class EncounterControllerIntegrationTest {
         storeTokenInDatabase(adminUser.getId(), adminToken);
 
         testExpansion = expansionRepository.save(Expansion.builder().name("Core Rulebook").isPublished(true).build());
+    }
+
+    @AfterEach
+    void switchTheGateOff() {
+        // The service is shared by every test that uses this application context
+        ReflectionTestUtils.setField(contentAccessService, "srdGatingEnabled", false);
     }
 
     // ==================== NULL ADVERSARY ====================
@@ -417,6 +445,66 @@ class EncounterControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isNotFound());
+    }
+
+    // ==================== READ: ENVIRONMENT ====================
+
+    @Test
+    void getEncounter_EnvironmentSwitchedOffByTheGate_ReturnsOnlyAStub() throws Exception {
+        ReflectionTestUtils.setField(contentAccessService, "srdGatingEnabled", true);
+        Environment environment = createEnvironmentWithFeature("Collapsing Bridge");
+        Encounter encounter = createEncounter(null, environment);
+
+        mockMvc.perform(get("/api/dh/encounters/{id}", encounter.getId())
+                        .param("expand", "environment")
+                        .cookie(new Cookie("AUTH_TOKEN", userToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Ambush"))
+                .andExpect(jsonPath("$.environment.restricted").value(true))
+                .andExpect(jsonPath("$.environment.id").value(environment.getId()))
+                .andExpect(jsonPath("$.environment.expansionName").value("Core Rulebook"))
+                .andExpect(jsonPath("$.environment.name").doesNotExist())
+                .andExpect(jsonPath("$.environment.difficulty").doesNotExist())
+                .andExpect(jsonPath("$.environment.featureIds").doesNotExist());
+    }
+
+    @Test
+    void getAllEncounters_WithEnvironments_ReadsThemAllAtOnce() throws Exception {
+        for (int i = 1; i <= 5; i++) {
+            createEncounter(null, createEnvironmentWithFeature("Scene " + i));
+        }
+
+        long withoutEnvironments = statementsToList("");
+        long withEnvironments = statementsToList("environment");
+
+        // One each for the environments, their expansion and their features, however many there are
+        assertThat(withEnvironments - withoutEnvironments).isEqualTo(3);
+    }
+
+    private long statementsToList(String expand) throws Exception {
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            mockMvc.perform(get("/api/dh/encounters")
+                            .param("expand", expand)
+                            .with(user(new CustomUserDetails(regularUser))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content.length()").value(5));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    private Environment createEnvironmentWithFeature(String name) {
+        Feature feature = featureRepository.save(Feature.builder()
+                .name("Example").featureType(FeatureType.ENVIRONMENT).isOfficial(false).build());
+        Environment environment = createEnvironment(name);
+        environment.setFeatures(new HashSet<>(Set.of(feature)));
+        return environmentRepository.save(environment);
     }
 
     // ==================== GET ALL: creatorId FILTER ====================

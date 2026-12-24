@@ -209,6 +209,7 @@ Retrieves a single encounter by ID. Access is restricted to official, public, or
     "name": "Collapsing Bridge",
     "tier": 1,
     "environmentType": "TRAVERSAL",
+    "featureIds": [12, 13],
     ...
   },
   "adversaries": [

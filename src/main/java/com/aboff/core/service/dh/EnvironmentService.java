@@ -444,8 +444,8 @@ public class EnvironmentService {
     /**
      * Converts an Environment entity to EnvironmentResponse DTO.
      * <p>
-     * Package-private rather than private: a fight's answer includes the stat block of its
-     * environment.
+     * Package-private rather than private: the answers for encounters and fights include the stat
+     * block of their environment.
      * </p>
      */
     EnvironmentResponse toResponse(Environment environment, Set<String> expand) {

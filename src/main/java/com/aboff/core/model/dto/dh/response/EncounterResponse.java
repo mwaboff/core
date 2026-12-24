@@ -1,5 +1,6 @@
 package com.aboff.core.model.dto.dh.response;
 
+import com.aboff.core.model.dh.ImprovisedTierStatistics;
 import com.aboff.core.model.dto.response.UserResponse;
 import com.aboff.core.model.enums.AdversaryType;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -306,5 +307,24 @@ public class EncounterResponse implements Restrictable {
          * The printed damage dice range for this tier, as display text (e.g. "1d6+2 - 1d12+4").
          */
         private String damageDiceRange;
+
+        /**
+         * The statistics of an adversary moved to another tier.
+         *
+         * @param tierOverride The tier it was moved to, or null if it keeps its own
+         * @return The statistics for that tier, or null without one
+         */
+        public static RetieredStatisticsResponse forTier(Integer tierOverride) {
+            return ImprovisedTierStatistics.forTier(tierOverride)
+                    .map(stats -> RetieredStatisticsResponse.builder()
+                            .tier(stats.tier())
+                            .attackModifier(stats.attackModifier())
+                            .difficulty(stats.difficulty())
+                            .majorThreshold(stats.majorThreshold())
+                            .severeThreshold(stats.severeThreshold())
+                            .damageDiceRange(stats.damageDiceRange())
+                            .build())
+                    .orElse(null);
+        }
     }
 }

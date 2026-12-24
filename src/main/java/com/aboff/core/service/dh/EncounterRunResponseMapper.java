@@ -1,6 +1,5 @@
 package com.aboff.core.service.dh;
 
-import com.aboff.core.model.dh.ImprovisedTierStatistics;
 import com.aboff.core.model.dto.dh.response.AdversaryResponse;
 import com.aboff.core.model.dto.dh.response.EncounterResponse;
 import com.aboff.core.model.dto.dh.response.EncounterRunResponse;
@@ -163,15 +162,7 @@ class EncounterRunResponseMapper {
                     experiencesByAdversaryId.getOrDefault(adversary.getId(), Set.of())));
         }
 
-        ImprovisedTierStatistics.forTier(instance.getTierOverride()).ifPresent(stats ->
-                builder.retieredStatistics(EncounterResponse.RetieredStatisticsResponse.builder()
-                        .tier(stats.tier())
-                        .attackModifier(stats.attackModifier())
-                        .difficulty(stats.difficulty())
-                        .majorThreshold(stats.majorThreshold())
-                        .severeThreshold(stats.severeThreshold())
-                        .damageDiceRange(stats.damageDiceRange())
-                        .build()));
+        builder.retieredStatistics(EncounterResponse.RetieredStatisticsResponse.forTier(instance.getTierOverride()));
 
         return builder.build();
     }
@@ -208,10 +199,10 @@ class EncounterRunResponseMapper {
      * </p>
      * <p>
      * Gated the same way {@code AdversaryService#toResponse} gates its own adversaries -- a run
-     * is visible to any GM tagged to its campaign or any MODERATOR (see the class javadoc on
-     * authorization), neither of which implies ADMIN/OWNER or an SRD grant, so a licensing-gated
-     * adversary must still redact to a stub here rather than leaking its full stat block to
-     * whoever can merely see the run.
+     * is visible to any GM tagged to its campaign or any MODERATOR (see
+     * {@link EncounterRunService} on authorization), neither of which implies ADMIN/OWNER or an
+     * SRD grant, so a licensing-gated adversary must still redact to a stub here rather than
+     * leaking its full stat block to whoever can merely see the run.
      * </p>
      *
      * @param adversary The catalog adversary
