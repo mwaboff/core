@@ -3,6 +3,7 @@ package com.aboff.core.model.dto.dh.request;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -112,7 +113,7 @@ public class UpdateEncounterRequest {
      * </p>
      */
     @Valid
-    private List<CreateEncounterRequest.AdversaryEntry> adversaries;
+    private List<CreateEncounterRequest.@NotNull(message = "Adversary must not be null") AdversaryEntry> adversaries;
 
     /**
      * Deprecated: list of bare adversary IDs to replace the current adversaries in the

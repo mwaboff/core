@@ -108,7 +108,7 @@ public class CreateEncounterRequest {
      * </p>
      */
     @Valid
-    private List<AdversaryEntry> adversaries;
+    private List<@NotNull(message = "Adversary must not be null") AdversaryEntry> adversaries;
 
     /**
      * Deprecated: list of bare adversary IDs to include in the encounter.

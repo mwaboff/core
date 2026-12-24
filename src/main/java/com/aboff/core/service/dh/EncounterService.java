@@ -47,10 +47,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.IntSummaryStatistics;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -236,7 +238,8 @@ public class EncounterService {
      */
     @Transactional
     public EncounterResponse updateEncounter(Long id, UpdateEncounterRequest request, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(id)
+        // Locked, so that two saves of one encounter don't both replace the same adversaries
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + id));
 
         validateModifyPermission(encounter, auth);
@@ -248,7 +251,9 @@ public class EncounterService {
         if (request.getName() != null) {
             encounter.setName(request.getName());
         }
-        if (request.getDescription() != null) {
+        // An empty description over none is no change
+        if (request.getDescription() != null
+                && !request.getDescription().equals(Objects.toString(encounter.getDescription(), ""))) {
             encounter.setDescription(request.getDescription());
         }
         if (request.getTier() != null) {
@@ -292,11 +297,14 @@ public class EncounterService {
         // to the deprecated bare `adversaryIds` list for backward compatibility)
         List<CreateEncounterRequest.AdversaryEntry> entries = resolveAdversaryEntries(
                 request.getAdversaries(), request.getAdversaryIds());
-        if (!entries.isEmpty() || request.getAdversaries() != null || request.getAdversaryIds() != null) {
+        if ((request.getAdversaries() != null || request.getAdversaryIds() != null)
+                && !entries.equals(toAdversaryEntries(encounter))) {
             replaceAdversaries(encounter, entries, auth);
+            encounter.touch();
         }
 
-        Encounter updatedEncounter = encounterRepository.save(encounter);
+        // Flushed, so that the response carries the new lastModifiedAt
+        Encounter updatedEncounter = encounterRepository.saveAndFlush(encounter);
         eventPublisher.publishEvent(new EntityChangeEvent(this, updatedEncounter, EntityChangeEvent.ChangeType.UPDATED));
         auditLogger.log(AuditAction.ENCOUNTER_UPDATED, AuditContext.forUser(auth).build(),
                 "encounter_id: " + updatedEncounter.getId());
@@ -457,7 +465,7 @@ public class EncounterService {
      */
     @Transactional
     public EncounterResponse addAdversaryToEncounter(Long encounterId, Long adversaryId, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(encounterId)
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(encounterId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + encounterId));
 
         validateModifyPermission(encounter, auth);
@@ -470,7 +478,8 @@ public class EncounterService {
                 .displayOrder(nextDisplayOrder(encounter))
                 .build();
         encounter.getEncounterAdversaries().add(encounterAdversary);
-        encounterRepository.save(encounter);
+        encounter.touch();
+        encounterRepository.saveAndFlush(encounter);
         auditLogger.log(AuditAction.ENCOUNTER_ADVERSARY_ADDED, AuditContext.forUser(auth).build(),
                 "adversary_id: " + adversaryId + " → encounter_id: " + encounterId);
 
@@ -487,7 +496,7 @@ public class EncounterService {
      */
     @Transactional
     public EncounterResponse removeAdversaryFromEncounter(Long encounterId, Long encounterAdversaryId, Authentication auth) {
-        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(encounterId)
+        Encounter encounter = encounterRepository.findActiveByIdForUpdate(encounterId)
                 .orElseThrow(() -> new EntityNotFoundException("Encounter not found with id: " + encounterId));
 
         validateModifyPermission(encounter, auth);
@@ -503,6 +512,7 @@ public class EncounterService {
 
         encounter.getEncounterAdversaries().remove(encounterAdversary);
         encounterAdversaryRepository.delete(encounterAdversary);
+        encounter.touch();
         auditLogger.log(AuditAction.ENCOUNTER_ADVERSARY_REMOVED, AuditContext.forUser(auth).build(),
                 "encounter_adversary_id: " + encounterAdversaryId + " → encounter_id: " + encounterId);
 
@@ -825,6 +835,17 @@ public class EncounterService {
                     .collect(Collectors.toList());
         }
         return List.of();
+    }
+
+    /**
+     * The adversaries an encounter holds now, in order, as a request would list them.
+     */
+    private List<CreateEncounterRequest.AdversaryEntry> toAdversaryEntries(Encounter encounter) {
+        return encounter.getEncounterAdversaries().stream()
+                .sorted(Comparator.comparing(EncounterAdversary::getDisplayOrder))
+                .map(instance -> new CreateEncounterRequest.AdversaryEntry(
+                        instance.getAdversary().getId(), instance.getLabel(), instance.getTierOverride()))
+                .toList();
     }
 
     /**
