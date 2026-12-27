@@ -213,7 +213,7 @@ Retrieves a single campaign. Only campaign participants (creator, GM, or player)
 
 ### Response: `200 OK`
 
-Shown as returned to a **player**: `fear` is present, `gmNotes` is absent and there are no NPCs. A creator/GM/MODERATOR+ also receives `gmNotes`, `gmNotesVersion`, the NPCs and every pending sheet -- see the [`gmNotes` visibility rule](#gmnotes-visibility-rule) and [which characters are listed](#which-characters-are-listed).
+Shown as returned to a **player** with whom the GM shares the Fear: `gmNotes` is absent and there are no NPCs. A creator/GM/MODERATOR+ always receives `fear`, and also `gmNotes`, `gmNotesVersion`, the NPCs and every pending sheet -- see the [`gmNotes` visibility rule](#gmnotes-visibility-rule) and [which characters are listed](#which-characters-are-listed).
 
 ```json
 {
@@ -1055,7 +1055,7 @@ curl -s -X DELETE http://localhost:8080/api/dh/campaigns/1/character-sheets/10 \
 
 ## 20. Update Fear
 
-Sets the campaign's Fear counter. Fear is a shared, table-visible resource: any campaign participant can read it, but only the GM side of the table can change it.
+Sets the campaign's Fear counter. Whether players see it is set with `PUT /api/dh/campaigns/{campaignId}/journal/gm/fear`, see `journal-api.md`.
 
 The submitted value is absolute, not a delta.
 
@@ -1430,7 +1430,7 @@ Null fields are omitted from the JSON response (`@JsonInclude(NON_NULL)`).
 | id                        | long                      | Yes            | Campaign ID                                          |
 | name                      | string                    | Yes            | Campaign name (max 200 chars)                        |
 | description               | string                    | No             | Campaign description (max 2000 chars)                |
-| fear                      | integer                   | Yes            | Current Fear counter (0-12), visible to all participants |
+| fear                      | integer                   | For GMs        | Current Fear counter (0-12). Left out for players unless the GM shares it |
 | gmNotes                   | string                    | No             | **GM-only.** See visibility rule below               |
 | gmNotesVersion            | integer                   | No             | **GM-only.** Starts at 0. Send it back with a notes save |
 | creatorId                 | long                      | Yes            | ID of the campaign creator                           |
@@ -1460,7 +1460,7 @@ Null fields are omitted from the JSON response (`@JsonInclude(NON_NULL)`).
 
 This applies uniformly to every endpoint that returns a CampaignResponse, including those that change the campaign.
 
-`fear`, by contrast, is always present -- it is a table-visible shared resource in Daggerheart and is returned to players as well.
+`fear` follows the same rule until a GM shares it with the players; then everyone receives it. A missing `fear` means "not shared", not 0.
 
 #### Which characters are listed
 

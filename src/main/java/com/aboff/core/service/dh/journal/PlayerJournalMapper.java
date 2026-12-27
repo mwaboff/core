@@ -1,9 +1,12 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.model.dto.dh.response.journal.JournalFearResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalPageRefResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalTableResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalHitResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalPageResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalResponse;
+import com.aboff.core.model.entity.dh.Campaign;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -19,6 +22,7 @@ import static java.util.stream.Collectors.toSet;
 class PlayerJournalMapper {
 
     private static final int MAX_NEWS = 3;
+    private static final int LINES_ON_TABLE = 3;
 
     /**
      * Makes the start of the journal.
@@ -36,7 +40,9 @@ class PlayerJournalMapper {
                 journal.pages().stream().map(page -> toEntry(page, newPageIds.contains(page.id()))).toList(),
                 journal.characters(),
                 news.stream().limit(MAX_NEWS).map(this::toNews).toList(),
-                journal.lastSession().map(this::toLastTime).orElse(null));
+                journal.lastSession().map(this::toLastTime).orElse(null),
+                journal.toTableNote(),
+                toFear(journal.fear()));
     }
 
     /**
@@ -62,12 +68,28 @@ class PlayerJournalMapper {
      * @return the answer
      */
     PlayerJournalPageResponse toPage(VisiblePage page, VisibleJournal journal) {
+        return toPageMentionedIn(page, journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList());
+    }
+
+    /**
+     * Makes the table.
+     *
+     * @param journal what {@link JournalVisibility#forTable} left of the player's journal
+     * @return the answer
+     */
+    JournalTableResponse toTable(VisibleJournal journal) {
+        List<VisibleLine> lines = journal.runningSession().map(VisiblePage::lines).orElse(List.of());
+        VisiblePage page = journal.table() == null ? null : journal.page(journal.table().pageId()).orElseThrow();
+        return new JournalTableResponse(
+                page == null ? null : toPageMentionedIn(page, null),
+                lines.stream().skip(Math.max(0, lines.size() - LINES_ON_TABLE)).map(this::toLine).toList(),
+                toFear(journal.fear()));
+    }
+
+    private PlayerJournalPageResponse toPageMentionedIn(VisiblePage page, List<JournalPageRefResponse> mentionedIn) {
         List<PlayerJournalPageResponse.Part> parts = page.parts().stream()
                 .map(part -> new PlayerJournalPageResponse.Part(
                         part.id(), part.heading(), part.text(), part.audience().isForSome()))
-                .toList();
-        List<JournalPageRefResponse> mentionedIn = journal.pagesMentioning(page.id()).stream()
-                .map(VisiblePage::toRef)
                 .toList();
         return new PlayerJournalPageResponse(
                 page.id(),
@@ -78,7 +100,17 @@ class PlayerJournalMapper {
                 page.character(),
                 page.audience().isForSome(),
                 parts,
+                page.lines().stream().map(this::toLine).toList(),
                 mentionedIn);
+    }
+
+    private PlayerJournalPageResponse.Line toLine(VisibleLine line) {
+        return new PlayerJournalPageResponse.Line(line.part().id(), line.part().text(), line.at(),
+                line.isLive() ? true : null, line.part().audience().isForSome());
+    }
+
+    private JournalFearResponse toFear(VisibleFear fear) {
+        return fear == null ? null : new JournalFearResponse(fear.value(), Campaign.MAX_FEAR);
     }
 
     private PlayerJournalResponse.PageEntry toEntry(VisiblePage page, boolean isNew) {
@@ -108,7 +140,7 @@ class PlayerJournalMapper {
         if (session.summary() != null) {
             return session.summary();
         }
-        return session.parts().stream()
+        return session.texts().stream()
                 .map(part -> JournalText.plain(part.text()))
                 .filter(text -> !text.isEmpty())
                 .findFirst()

@@ -71,7 +71,7 @@ final class JournalSearch {
         if (missingIn(comparable(summary), notInTitle).isEmpty()) {
             return Optional.of(new Hit(page, null, snippet(summary), Place.SUMMARY));
         }
-        return page.parts().stream()
+        return page.texts().stream()
                 .flatMap(part -> findIn(page, part, notInTitle))
                 .min(Comparator.comparing(Hit::place));
     }

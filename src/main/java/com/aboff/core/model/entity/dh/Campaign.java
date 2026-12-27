@@ -44,6 +44,9 @@ import java.util.Set;
 @AllArgsConstructor
 public class Campaign extends BaseEntity {
 
+    /** The most Fear there can be. */
+    public static final int MAX_FEAR = 12;
+
     // ========== Basic Information ==========
 
     /**
@@ -67,12 +70,19 @@ public class Campaign extends BaseEntity {
     /**
      * The campaign's current Fear counter.
      * Fear is a shared resource the GM spends to make moves against the party.
-     * It is table-visible, so it is exposed to every campaign participant.
+     * Players see it only while {@link #fearShared} is set.
      * Valid values are 0 through 12; the range is enforced at the request layer.
      */
     @Column(nullable = false)
     @Builder.Default
     private Integer fear = 0;
+
+    /**
+     * Whether players see the Fear.
+     */
+    @Column(name = "fear_shared", nullable = false)
+    @Builder.Default
+    private boolean fearShared = false;
 
     /**
      * Free-text preparation notes kept by the game master.

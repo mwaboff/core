@@ -401,12 +401,14 @@ class JournalAudienceIntegrationTest {
     void whoeverLeavesAndComesBackHasNothingLeft() throws Exception {
         fixture.partFor(harbor, null, "For Sam", sam);
         fixture.grant(fixture.openPage(campaign, JournalPageKind.OTHER, "For Sam, then for everyone"), sam);
+        succeed(send(put(CAMPAIGN + "/journal/pages/{pageId}/seen", campaign.getId(), harbor.getId()), sam));
 
         succeed(send(post(CAMPAIGN + "/leave", campaign.getId()), sam));
         succeed(send(post(CAMPAIGN + "/players/{userId}", campaign.getId(), sam.getId()), gameMaster));
 
         assertThat(partsSeenBy(sam)).isNull();
         assertThat(grantsOf(sam)).isEmpty();
+        assertThat(entityManager.createQuery("SELECT s FROM JournalSeen s").getResultList()).isEmpty();
     }
 
     @Test
@@ -424,10 +426,12 @@ class JournalAudienceIntegrationTest {
     void anotherCampaignIsNotTouchedWhenAPlayerLeaves() throws Exception {
         Campaign elsewhere = fixture.campaign("Beta", gameMaster, sam);
         JournalPage other = fixture.pageFor(elsewhere, JournalPageKind.OTHER, "Elsewhere", sam);
+        succeed(send(put(CAMPAIGN + "/journal/pages/{pageId}/seen", elsewhere.getId(), other.getId()), sam));
 
         succeed(send(post(CAMPAIGN + "/leave", campaign.getId()), sam));
 
         assertThat(grantsOn(other)).hasSize(1);
+        assertThat(entityManager.createQuery("SELECT s FROM JournalSeen s").getResultList()).hasSize(1);
     }
 
     @Test

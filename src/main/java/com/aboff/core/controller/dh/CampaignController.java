@@ -335,7 +335,8 @@ public class CampaignController {
      * Updates the campaign's Fear counter.
      * <p>
      * Only the campaign creator/GM or users with MODERATOR/ADMIN/OWNER role can update Fear.
-     * The value is absolute (0-12), not a delta. Fear is returned to all participants.
+     * The value is absolute (0-12), not a delta. Players see it only if a GM shares it, see
+     * {@link JournalTableController}.
      * </p>
      *
      * @param id The campaign ID

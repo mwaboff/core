@@ -110,7 +110,7 @@ class JournalPageIntegrationTest {
                         { "campaignName": "Alpha", "revision": "%8$s", "isEnded": false,
                           "pages": [
                             { "id": "%1$s", "kind": "SESSION", "title": "The flood",
-                              "session": { "number": 6, "date": "2026-12-20" }, "audience": { "kind": "ALL" } },
+                              "session": { "number": 6, "date": "2026-12-20", "running": false }, "audience": { "kind": "ALL" } },
                             { "id": "%2$s", "kind": "CHARACTER", "title": "Maren", "audience": { "kind": "GM" } },
                             { "id": "%3$s", "kind": "PERSON", "title": "Silas", "summary": "Runs the forge",
                               "npc": { "sheetId": %4$d, "name": "Silas the smith" },
@@ -120,7 +120,7 @@ class JournalPageIntegrationTest {
                           "players": [
                             { "userId": %7$d, "name": "pages-kim", "characterNames": [] },
                             { "userId": %5$d, "name": "pages-sam", "characterNames": ["Maren"] } ],
-                          "nextSessionNumber": 7 }
+                          "nextSessionNumber": 7, "fear": { "value": 0, "max": 12, "shared": false } }
                         """.formatted(session.getId(), ofMaren.getId(), silas.getId(), npc.getId(), sam.getId(),
                         maren.getId(), kim.getId(), revision), JsonCompareMode.STRICT));
     }
@@ -146,7 +146,7 @@ class JournalPageIntegrationTest {
                             { "id": "%s", "heading": "Rooms", "text": "See [nobody](page:zzzzzzzzzzzz)",
                               "audience": { "kind": "ALL" } },
                             { "id": "%s", "text": "A cellar", "audience": { "kind": "GM" } } ],
-                          "mentionedIn": [] }
+                          "lines": [], "mentionedIn": [] }
                         """.formatted(page.getId(), open.getId(), hidden.getId()), JsonCompareMode.STRICT));
     }
 
@@ -326,7 +326,33 @@ class JournalPageIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.audience.kind").value("ALL"))
-                .andExpect(jsonPath("$.parts[0].audience.kind").value("GM"));
+                .andExpect(jsonPath("$.parts[0].audience.kind").value("GM"))
+                .andExpect(jsonPath("$.change.now[0].audience.kind").value("GM"))
+                .andExpect(jsonPath("$.change.before[0].audience.kind").value("ALL"));
+    }
+
+    /** What the answer says about the change is all that is needed to undo it. */
+    @Test
+    void aSaveSaysWhichPartsItGaveToSomebody() throws Exception {
+        JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
+        String old = fixture.part(page, ALL, null, "old").getId();
+        String given = fixture.part(page, GM, null, "given").getId();
+
+        String answer = save(page, 0, """
+                { "id": "%s", "text": "old, but longer" }, { "text": "hidden" },
+                { "id": "%s", "text": "given", "audience": { "kind": "ALL" } },
+                { "text": "new", "audience": { "kind": "SOME", "userIds": [%d] } }
+                """.formatted(old, given, sam.getId()))
+                .andExpect(jsonPath("$.change.now[*].audience.kind", contains("ALL", "SOME")))
+                .andExpect(jsonPath("$.change.before[*].audience.kind", contains("GM", "GM")))
+                .andExpect(jsonPath("$.change.now[0].id").value(given))
+                .andReturn().getResponse().getContentAsString();
+
+        String change = answer.substring(answer.indexOf("\"change\":") + 9, answer.length() - 1);
+        send(put(JOURNAL + "/audience/undo", campaign.getId()), change).andExpect(status().isOk());
+        send(get(PAGE, campaign.getId(), page.getId()))
+                .andExpect(jsonPath("$.change").doesNotExist())
+                .andExpect(jsonPath("$.parts[*].audience.kind", contains("ALL", "GM", "GM", "GM")));
     }
 
     /** The editor cut a part in two; who sees it was changed on another screen in the meantime. */
@@ -378,8 +404,9 @@ class JournalPageIntegrationTest {
         String answer = save(page, 0, parts).andExpect(jsonPath("$.version").value(1))
                 .andReturn().getResponse().getContentAsString();
 
-        save(page, 0, parts).andExpect(status().isOk()).andExpect(content().json(answer, JsonCompareMode.STRICT));
-        save(page, 1, parts).andExpect(status().isOk()).andExpect(content().json(answer, JsonCompareMode.STRICT));
+        String withoutChange = withoutChange(answer);
+        save(page, 0, parts).andExpect(status().isOk()).andExpect(content().json(withoutChange, JsonCompareMode.STRICT));
+        save(page, 1, parts).andExpect(status().isOk()).andExpect(content().json(withoutChange, JsonCompareMode.STRICT));
     }
 
     /** The first save changes or deletes the part the new one is like, so it can't be compared again. */
@@ -398,7 +425,8 @@ class JournalPageIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(answer).contains("\"version\":1");
-        save(page, 0, parts).andExpect(status().isOk()).andExpect(content().json(answer, JsonCompareMode.STRICT));
+        save(page, 0, parts).andExpect(status().isOk())
+                .andExpect(content().json(withoutChange(answer), JsonCompareMode.STRICT));
         save(page, 0, parts.replace("\"c\"", "\"d\"")).andExpect(status().isConflict());
     }
 
@@ -560,6 +588,11 @@ class JournalPageIntegrationTest {
     private void leave() throws Exception {
         perform(delete("/api/dh/campaigns/{campaignId}/character-sheets/{sheetId}", campaign.getId(), maren.getId()), sam)
                 .andExpect(status().isOk());
+    }
+
+    /** The repeat of a save changes nothing any more. */
+    private static String withoutChange(String answer) {
+        return answer.replaceFirst("\"now\":\\[.*],\"before\":\\[.*],\"state\"", "\"now\":[],\"before\":[],\"state\"");
     }
 
     private void assertRefused(String body, String field) throws Exception {

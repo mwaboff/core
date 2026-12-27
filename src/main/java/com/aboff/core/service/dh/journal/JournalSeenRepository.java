@@ -27,6 +27,17 @@ interface JournalSeenRepository extends JpaRepository<JournalSeen, JournalSeen.K
     List<JournalSeen> findOfPlayer(@Param("campaignId") Long campaignId, @Param("userId") Long userId);
 
     /**
+     * Forgets which pages of a campaign's journal a player has opened.
+     *
+     * @param campaignId the ID of the campaign
+     * @param userId the ID of the player
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM JournalSeen s WHERE s.user.id = :userId "
+            + "AND s.page.id IN (SELECT p.id FROM JournalPage p WHERE p.campaign.id = :campaignId)")
+    void deleteOfPlayer(@Param("campaignId") Long campaignId, @Param("userId") Long userId);
+
+    /**
      * Changes when a player last opened a page.
      *
      * @param userId the ID of the player

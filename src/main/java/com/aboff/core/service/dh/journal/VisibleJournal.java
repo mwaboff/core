@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalTableNoteResponse;
 import com.aboff.core.model.enums.JournalPageKind;
 
 import java.util.Comparator;
@@ -17,9 +18,11 @@ import java.util.Optional;
  * @param characters the player characters of the campaign by name, each with the ID of its page if
  *                   the viewer may see that page
  * @param npcs the NPCs of the campaign by name; always empty in a player's journal
+ * @param table what is on the table, or null
+ * @param fear the Fear, null if the viewer may not see it
  */
 record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> characters,
-                      List<JournalNpcResponse> npcs) {
+                      List<JournalNpcResponse> npcs, VisibleTable table, VisibleFear fear) {
 
     /**
      * Finds a page.
@@ -32,12 +35,34 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
     }
 
     /**
-     * Finds the page of the latest session.
+     * Finds the page of the session that is being played.
+     *
+     * @return the session, empty if none runs or the viewer may not see it
+     */
+    Optional<VisiblePage> runningSession() {
+        return pages.stream().filter(VisiblePage::isRunning).findFirst();
+    }
+
+    /**
+     * Finds the page of the latest session before the running one.
      *
      * @return the session with the highest number the viewer may see, empty if there is none
      */
     Optional<VisiblePage> lastSession() {
-        return pages.stream().filter(page -> page.kind() == JournalPageKind.SESSION).findFirst();
+        return pages.stream().filter(page -> page.kind() == JournalPageKind.SESSION && !page.isRunning()).findFirst();
+    }
+
+    /**
+     * Says what is on the table.
+     *
+     * @return just enough to name it and to notice when it is shown again, or null if nothing is
+     */
+    JournalTableNoteResponse toTableNote() {
+        return table == null
+                ? null
+                : page(table.pageId())
+                        .map(page -> new JournalTableNoteResponse(page.id(), page.kind(), page.title(), table.since()))
+                        .orElse(null);
     }
 
     /**
@@ -54,8 +79,8 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
     }
 
     /**
-     * Finds the other pages that link to a page from the text of a part. Titles, headings and
-     * summaries are plain text and don't count.
+     * Finds the other pages that link to a page from the text of a part or line. Titles, headings
+     * and summaries are plain text and don't count.
      *
      * @param pageId the ID of the page
      * @return the pages with a link in a text the viewer may see
@@ -63,7 +88,7 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
     List<VisiblePage> pagesMentioning(String pageId) {
         return pages.stream()
                 .filter(page -> !page.id().equals(pageId))
-                .filter(page -> page.parts().stream().anyMatch(part -> JournalText.mentions(part.text(), pageId)))
+                .filter(page -> page.texts().stream().anyMatch(part -> JournalText.mentions(part.text(), pageId)))
                 .toList();
     }
 }

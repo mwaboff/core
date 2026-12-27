@@ -14,7 +14,9 @@ import java.util.List;
  *              title
  * @param characters every player character of the campaign, with or without a page
  * @param news the latest things that are new to the player, three at most and each page once
- * @param lastTime the latest session the player may see
+ * @param lastTime the latest session the player may see, not counting the running one
+ * @param table what is on the table, left out if there is nothing
+ * @param fear the Fear, left out unless the game master shares it
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PlayerJournalResponse(
@@ -23,7 +25,9 @@ public record PlayerJournalResponse(
         List<PageEntry> pages,
         List<JournalCharacterResponse> characters,
         List<News> news,
-        LastTime lastTime) {
+        LastTime lastTime,
+        JournalTableNoteResponse table,
+        JournalFearResponse fear) {
 
     /**
      * A page in the list.

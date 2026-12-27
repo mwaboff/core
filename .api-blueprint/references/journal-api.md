@@ -4,7 +4,9 @@ Base URL: `http://localhost:8080`
 
 ## Overview
 
-A campaign's journal is made of **pages**, and a page of **parts**. Those who run the campaign decide
+A campaign's journal is made of **pages**, and a page of **parts**. The page of a session also has
+**lines**, short parts written while it is played. A page can lie on the **table**, where all players see
+the same. Those who run the campaign decide
 for each page and each part who may see it. An answer holds only what its reader may see; it never
 says that there is more.
 
@@ -31,7 +33,8 @@ Nobody else has access. The role a user has on the site (MODERATOR, ADMIN, OWNER
 | `ALL` | Every player. On a part: everyone who has its page |
 | `SOME` | The players named for it |
 
-A player sees a part only if they see its page as well.
+A player sees a part or line only if they see its page as well. On the table is only what is `ALL`, on a page
+that is `ALL`: a page that no longer is leaves the table at once and doesn't come back by itself.
 
 Whoever leaves the campaign or is kicked loses everything they were given by name, and doesn't get it
 back by joining again.
@@ -46,7 +49,8 @@ back by joining again.
 | `404` | `Entity Not Found` | Always with the message `Not found`: the campaign or page doesn't exist, or the user may not see or do this. The two can't be told apart |
 | `409` | `Edit Conflict` | What the request is based on has changed since |
 
-An ended campaign can still be read.
+An ended campaign can still be read. Nothing goes on in it: no session runs, no line is live and the table is
+empty.
 
 ---
 
@@ -59,10 +63,31 @@ An ended campaign can still be read.
 ### Session
 
 ```json
-{ "number": 6, "date": "2026-12-20" }
+{ "number": 6, "date": "2026-12-20", "running": true }
 ```
 
-Only on `SESSION` pages. Both fields are left out if unknown.
+Only on `SESSION` pages. `number` and `date` are left out if unknown. `running`: the session is being played.
+At most one is.
+
+### Line
+
+```json
+{ "id": "m2qp7d4wk3x9", "text": "The river runs backwards.", "at": "2026-12-20T20:14:00", "live": true, "forYou": false }
+```
+
+- `at`: when it was written (UTC).
+- `live`: `true` while a game master is writing it and everyone reads along, otherwise left out. At most one
+  line is live, and only for 30 seconds after its last change. Its text can be empty.
+- For game masters `audience` instead of `forYou`, and `step`, the number of its last change.
+
+### TableNote
+
+```json
+{ "pageId": "k3x9m2qp7d4w", "kind": "PLACE", "title": "The harbor", "since": "2026-12-20T20:30:00" }
+```
+
+What is on the table. `since` is a new time whenever the page is shown again after it was taken away. Left out if
+nothing is on the table.
 
 ### Character
 
@@ -87,7 +112,8 @@ campaign's list of players; `SOME` without anybody is stored as `GM`.
 
 `revision` is a short text made from everything its reader may see. It is a new one when something of that
 changes, and stays the same when only something hidden changes. The start of the journal and the status
-give the same reader the same one.
+give the same reader the same one. The table and, for whom it is visible, the Fear are part of it. `live` isn't: it
+runs out by the clock.
 
 ### Links in texts
 
@@ -122,7 +148,7 @@ the last session.
   "campaignName": "Alpha",
   "revision": "q8Zt0cW3yB-5mXk2LrPf1A",
   "pages": [
-    { "id": "s5m2qp7d4wk3", "kind": "SESSION", "title": "The flood", "session": { "number": 6, "date": "2026-12-20" } },
+    { "id": "s5m2qp7d4wk3", "kind": "SESSION", "title": "The flood", "session": { "number": 6, "date": "2026-12-20", "running": false } },
     { "id": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "isNew": true }
   ],
   "characters": [
@@ -131,7 +157,9 @@ the last session.
   "news": [
     { "pageId": "k3x9m2qp7d4w", "partId": "x4wk3x9m2qp7", "kind": "PERSON", "title": "Silas", "heading": "A debt", "forYou": true }
   ],
-  "lastTime": { "id": "s5m2qp7d4wk3", "title": "The flood", "session": { "number": 6, "date": "2026-12-20" }, "excerpt": "Maren is free and the harbor is under water…" }
+  "lastTime": { "id": "s5m2qp7d4wk3", "title": "The flood", "session": { "number": 6, "date": "2026-12-20", "running": false }, "excerpt": "Maren is free and the harbor is under water…" },
+  "table": { "pageId": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "since": "2026-12-27T20:30:00" },
+  "fear": { "value": 7, "max": 12 }
 }
 ```
 
@@ -141,9 +169,10 @@ the last session.
 - `isNew`: `true` if the page or something on it is new to the player, otherwise left out.
 - `news`: the three latest new things, each page once at most. New is a page the player never opened,
   without `partId`, or a part given to them after they last opened the page, with the newest such part.
-  Nothing is new for longer than 14 days after it was given.
-- `lastTime`: the session with the highest number the player may see, left out if there is none.
-  `excerpt` is the summary, or else the beginning of the text as plain text.
+  Nothing is new for longer than 14 days after it was given. A line counts only if it is for some players.
+- `lastTime`: the session with the highest number the player may see, without the running one; left out if there
+  is none. `excerpt` is the summary, or else the beginning of the text or lines as plain text.
+- `table`: a TableNote. `fear`: left out unless the game master shares it.
 - The title of a `CHARACTER` page is the character's name as long as the character is in the campaign.
 
 ### GET /api/dh/campaigns/{campaignId}/journal/pages/{pageId}
@@ -162,6 +191,7 @@ One page.
   "parts": [
     { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "forYou": false }
   ],
+  "lines": [],
   "mentionedIn": [
     { "id": "s5m2qp7d4wk3", "kind": "SESSION", "title": "The flood" }
   ]
@@ -169,7 +199,8 @@ One page.
 ```
 
 - `session` on `SESSION` pages, `character` on `CHARACTER` pages.
-- `forYou`: `true` if the page or part is for some players only, the reader among them.
+- `lines`: on `SESSION` pages, the oldest first; otherwise empty.
+- `forYou`: `true` if the page, part or line is for some players only, the reader among them.
 - `mentionedIn`: the other pages the reader may see that link to this one, in a text they may see.
 
 ### GET /api/dh/campaigns/{campaignId}/journal/search?q={words}
@@ -195,6 +226,24 @@ Searches titles, summaries, headings and texts.
 - `snippet` is plain text, about 120 characters around the first word. If the title has all the words, it is
   the summary, or left out.
 
+### GET /api/dh/campaigns/{campaignId}/journal/table
+
+The table: the page that is shown, what was written last, and the Fear. The same answer for every player.
+
+**Response:** `200 OK`
+
+```json
+{
+  "page": { "id": "k3x9m2qp7d4w", "kind": "PLACE", "title": "The harbor", "forYou": false, "parts": [], "lines": [] },
+  "lines": [ { "id": "m2qp7d4wk3x9", "text": "The river runs backwards.", "at": "2026-12-20T20:14:00", "forYou": false } ],
+  "fear": { "value": 7, "max": 12 }
+}
+```
+
+- `page`: as above, with only what everyone may see and without `mentionedIn`. Left out if nothing is on the table.
+- `lines`: the last three lines of the running session that are for everyone, the oldest first.
+- `fear`: left out unless the game master shares it.
+
 ---
 
 ## For players and game masters
@@ -211,6 +260,7 @@ A small answer for asking often.
 
 - `role`: `PLAYER` or `GM`.
 - `hasNews`: always `false` for a game master.
+- `table`: a TableNote, left out if nothing is on the table.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/pages/{pageId}/seen
 
@@ -242,12 +292,15 @@ All pages without their text, and what a page can be about and for.
   "characters": [ { "sheetId": 12, "name": "Maren", "level": 3, "pageId": "c7d4wk3x9m2q" } ],
   "npcs": [ { "sheetId": 44, "name": "Silas" } ],
   "players": [ { "userId": 7, "name": "sam", "characterNames": ["Maren"] } ],
-  "nextSessionNumber": 7
+  "nextSessionNumber": 7,
+  "table": { "pageId": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "since": "2026-12-27T20:30:00" },
+  "fear": { "value": 7, "max": 12, "shared": false }
 }
 ```
 
 - `pages` and `characters` as for players, in the same order, plus `audience` and, on a `PERSON` page, `npc`.
 - `players`: without those who also run the campaign.
+- `fear.shared`: whether players see it.
 
 ### GET /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
 
@@ -267,11 +320,13 @@ One page with everything on it. Texts are as typed.
   "parts": [
     { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "audience": { "kind": "ALL" } }
   ],
+  "lines": [],
   "mentionedIn": []
 }
 ```
 
-`session` and `character` as for players.
+- `session` and `character` as for players.
+- `shown`: only on `SESSION` pages, the pages that were on the table while it ran, as `id`, `kind` and `title`.
 
 ### POST /api/dh/campaigns/{campaignId}/journal/gm/pages
 
@@ -319,13 +374,15 @@ Replaces the contents of a page, all at once. What is left out is emptied. The p
 | `title` | String | Yes, except with a character's `sheetId` | |
 | `sheetId` | Long | No | Left out: the page isn't tied to a sheet any more |
 | `session.number` | Integer | No | No default here |
-| `parts` | Array | Yes | All parts in order. One of the page that isn't among them is deleted |
+| `parts` | Array | Yes | All parts in order. One of the page that isn't among them is deleted. Lines aren't parts here and stay as they are |
 | `parts[].id` | String | No | A part of this page; left out for a new one |
 | `parts[].audience` | Object | No | Only if the author chose it. Without it an old part keeps its audience; a new one is `ALL` if the page is `GM`, otherwise `GM` |
 | `parts[].likePart` | String | No | For a new part instead of `audience`: the ID of a part of this page. The new one gets the audience that part has before this save |
 
 **Response:** `200 OK` with the page as above. `version` goes up by one if the contents changed, not for a changed
-audience.
+audience. The answer also has `change`, an [AudienceChange](#audiencechange) with every part whose audience this
+request changed; a new part that isn't `GM` stands in `before` as `GM`. The repeat of a save changes nothing, so its
+lists are empty.
 
 **Errors:** `409` if `version` isn't the stored one, or a part named by `id` or `likePart` isn't on the page; nothing is
 saved. A request that says exactly what is stored already always succeeds, so a save can be repeated.
@@ -387,7 +444,7 @@ Changes who a page or a part is for.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | String | Yes | `PAGE` or `PART` |
+| `type` | String | Yes | `PAGE` or `PART`; a line is a `PART` |
 | `id` | String | Yes | The ID of the page or part |
 | `audience` | Audience | Yes | Who it is for from now on. `400` on `audience.userIds` for somebody who isn't in the list of players |
 | `openPage` | Boolean | No | For a part: whoever it is for gets the page too, if they don't have it. Default `false` |
@@ -416,6 +473,111 @@ Undoes a change: sets everything in it to `before`, or nothing at all.
 - something in it doesn't have the audience in `now` any more, or is gone,
 - `before` names somebody who is no longer a player of the campaign, or
 - a player would see something again, and the page or a part of it has changed since, a text included.
+
+---
+
+## Sessions and lines
+
+For everybody but game masters these addresses are a `404`.
+
+### POST /api/dh/campaigns/{campaignId}/journal/gm/sessions
+
+Makes a page for a new session, titled `Session 6`, that only game masters see, and lets it run. The session that
+ran before ends.
+
+**Request Body:** `{ "number": 6, "date": "2026-12-20" }`. Both are optional; `number` (0 to 9999) defaults to the
+highest plus one. Send it, because only then the repeat of a request is recognized: if this number is running
+already, the answer is that session.
+
+**Response:** `201 Created` with the page as for `GET /gm/pages/{pageId}`.
+
+### DELETE /api/dh/campaigns/{campaignId}/journal/gm/sessions/running
+
+Ends the running session. Its page and lines stay. **Response:** `204 No Content`, also if none runs.
+
+### POST /api/dh/campaigns/{campaignId}/journal/gm/lines
+
+Writes a line of the running session.
+
+**Request Body:**
+
+```json
+{ "text": "The river runs backwards.", "audience": { "kind": "ALL" }, "live": false, "key": "0b6f4c1e" }
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | String | Yes | At most 2,000 characters. Empty only with `live` |
+| `audience` | Audience | Yes | `GM` or `ALL`. With `ALL` everyone gets the session's page too and sees nothing else on it, as with `openPage` |
+| `live` | Boolean | No | Everyone reads along while it is written. Only with `ALL`. A line that was live before stops being it, and is deleted if it is empty |
+| `key` | String | No | A new name for each line, made by the client, at most 36 characters. If the campaign has a line with this key, nothing is written and the answer is that line |
+
+**Response:** `201 Created`
+
+```json
+{
+  "line": { "id": "m2qp7d4wk3x9", "text": "The river runs backwards.", "at": "2026-12-20T20:14:00", "step": 0, "audience": { "kind": "ALL" } },
+  "change": { "now": [], "before": [], "state": "q0F3mM8cVd1yT6sLw2ZbKg" }
+}
+```
+
+`change` is an [AudienceChange](#audiencechange). A line for everyone stands in `before` as `GM`, so undoing keeps its
+text for the game masters. For a repeated `key` it has this line at most, not what else the first request opened.
+
+**Errors:** `400` `Invalid Operation` if no session runs; `400` on `text` if the session has 1,000 lines or the
+journal is full.
+
+### PUT /api/dh/campaigns/{campaignId}/journal/gm/lines/{lineId}
+
+Changes the text of a line, of any session.
+
+**Request Body:** `{ "text": "The river runs ba", "live": true, "step": 4 }`
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | String | Yes | All of the text, at most 2,000 characters. Empty only with `live` |
+| `live` | Boolean | No | `true` keeps the live line live, also after a pause. Default `false` makes it an ordinary line |
+| `step` | Integer | No | Counts up with each request while a line is written. A request whose number isn't higher than the line's last one arrived late: it changes nothing. Without a number the text is always saved |
+
+Only `POST` makes a line live. If it isn't any more, because it was hidden, another line is live or the session has
+ended, `live: true` saves the text and the answer has no `live`.
+
+**Response:** `200 OK` with the line as stored.
+
+### DELETE /api/dh/campaigns/{campaignId}/journal/gm/lines/{lineId}
+
+Deletes a line for good. **Response:** `204 No Content`
+
+---
+
+## Table and Fear
+
+For everybody but game masters these addresses are a `404`.
+
+### PUT /api/dh/campaigns/{campaignId}/journal/gm/table
+
+Puts a page on the table in place of what was there.
+
+**Request Body:** `{ "pageId": "k3x9m2qp7d4w", "share": true }`. `share` (default `false`) makes a page that isn't `ALL`
+so in the same step; its parts keep their audience.
+
+**Response:** `200 OK` with `{ "table": TableNote, "change": AudienceChange }`. Undoing the change takes the page back
+and so off the table.
+
+**Errors:** `409` if the page isn't `ALL` and `share` isn't `true`.
+
+### DELETE /api/dh/campaigns/{campaignId}/journal/gm/table
+
+Leaves nothing on the table. Everyone keeps the page. **Response:** `204 No Content`
+
+### PUT /api/dh/campaigns/{campaignId}/journal/gm/fear
+
+Shows the Fear to the players or hides it: here, on the table and in the campaign's own answers. The number is set with
+`PATCH /api/dh/campaigns/{id}/fear`.
+
+**Request Body:** `{ "shared": true }`
+
+**Response:** `200 OK` with `{ "value": 7, "max": 12, "shared": true }`
 
 ---
 

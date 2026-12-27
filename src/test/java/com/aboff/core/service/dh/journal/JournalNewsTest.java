@@ -14,10 +14,14 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static com.aboff.core.service.dh.journal.JournalExamples.FOR_ALL;
+import static com.aboff.core.service.dh.journal.JournalExamples.FOR_SAM;
 import static com.aboff.core.service.dh.journal.JournalExamples.NOW;
 import static com.aboff.core.service.dh.journal.JournalExamples.journal;
+import static com.aboff.core.service.dh.journal.JournalExamples.line;
 import static com.aboff.core.service.dh.journal.JournalExamples.page;
 import static com.aboff.core.service.dh.journal.JournalExamples.part;
+import static com.aboff.core.service.dh.journal.JournalExamples.session;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -62,6 +66,15 @@ class JournalNewsTest {
                 part("same-moment", null, "", LAST_WEEK),
                 part("after", null, "", LAST_WEEK.plusDays(1)),
                 part("latest", null, "", YESTERDAY)))).containsExactly("p/latest");
+    }
+
+    @Test
+    void aLineIsNewOnlyIfItIsForThePlayerAlone() {
+        opened("s", LAST_WEEK);
+
+        assertThat(news(session("s", true, line("everyone", "text", FOR_ALL, YESTERDAY)))).isEmpty();
+        assertThat(news(session("s", true,
+                line("sam", "text", FOR_SAM, YESTERDAY), line("everyone", "text", FOR_ALL, NOW)))).containsExactly("s/sam");
     }
 
     @Test

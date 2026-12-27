@@ -54,11 +54,27 @@ public class JournalAudienceService {
     public JournalAudienceChangeDto change(Long campaignId, UpdateJournalAudienceRequest request, Authentication auth) {
         JournalViewer gameMaster = journalAccess.gameMasterForChange(campaignId, auth);
         JournalItem item = new JournalItem(request.type(), request.id());
+        return give(item, audienceWriter.read(campaignId, request.audience(), "audience"), request.opensPage(),
+                gameMaster, auth);
+    }
+
+    /**
+     * Changes who something is for, as a step of a larger change.
+     *
+     * @param item a page, or something on a page
+     * @param audience who it is for from now on
+     * @param opensPage whether its page opens with it
+     * @param gameMaster the viewer that {@link JournalAccess#gameMasterForChange} made
+     * @param auth the current user
+     * @return everything whose audience changed
+     * @throws EntityNotFoundException if the campaign has no such thing
+     */
+    JournalAudienceChangeDto give(JournalItem item, JournalAudience audience, boolean opensPage,
+                                  JournalViewer gameMaster, Authentication auth) {
         PageAudiences before = PageAudiences.of(
                 pageWith(Set.of(item), gameMaster).orElseThrow(JournalAccess::notFound));
-        PageAudiences after = before.with(
-                Map.of(item, audienceWriter.read(campaignId, request.audience(), "audience")));
-        return store(before, request.opensPage() ? after.openedBy(item) : after, gameMaster, auth);
+        PageAudiences after = before.with(Map.of(item, audience));
+        return store(before, opensPage ? after.openedBy(item) : after, gameMaster, auth);
     }
 
     /**

@@ -3,7 +3,7 @@ package com.aboff.core.service.dh.journal;
 import java.time.LocalDateTime;
 
 /**
- * A part of a {@link VisiblePage}.
+ * A part of a {@link VisiblePage}, or the text of a {@link VisibleLine}.
  *
  * @param id the ID of the part
  * @param heading its heading, or null

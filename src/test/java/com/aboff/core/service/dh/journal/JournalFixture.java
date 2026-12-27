@@ -6,6 +6,7 @@ import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.Role;
@@ -102,6 +103,20 @@ class JournalFixture {
             grant(part, player);
         }
         return part;
+    }
+
+    /** Makes a line of a part; call it before {@link #done}. */
+    static JournalPart asLine(JournalPart part) {
+        part.setLine(true);
+        return part;
+    }
+
+    /** Lets a session run, puts a page on the table and makes a line live, as far as they are given. */
+    JournalState state(Campaign campaign, JournalPage running, JournalPage shown, JournalPart live) {
+        LocalDateTime now = LocalDateTime.now();
+        return persist(JournalState.builder().campaign(campaign).runningPage(running)
+                .shownPage(shown).shownAt(shown == null ? null : now)
+                .liveLine(live).liveAt(live == null ? null : now).build());
     }
 
     void grant(JournalPage page, User player) {

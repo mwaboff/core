@@ -137,6 +137,15 @@ Authentication: Players of the campaign and its game masters, who read a player'
 | POST | /api/dh/campaigns/{campaignId}/journal/gm/pages | Create a page (GM) |
 | PUT | /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId} | Replace a page's contents (GM) |
 | DELETE | /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId} | Delete a page (GM) |
+| GET | /api/dh/campaigns/{campaignId}/journal/table | Get what is on the table |
+| PUT | /api/dh/campaigns/{campaignId}/journal/gm/table | Put a page on the table (GM) |
+| DELETE | /api/dh/campaigns/{campaignId}/journal/gm/table | Leave nothing on the table (GM) |
+| PUT | /api/dh/campaigns/{campaignId}/journal/gm/fear | Show the Fear to the players or hide it (GM) |
+| POST | /api/dh/campaigns/{campaignId}/journal/gm/sessions | Start a session (GM) |
+| DELETE | /api/dh/campaigns/{campaignId}/journal/gm/sessions/running | End the running session (GM) |
+| POST | /api/dh/campaigns/{campaignId}/journal/gm/lines | Write a line of the running session (GM) |
+| PUT | /api/dh/campaigns/{campaignId}/journal/gm/lines/{lineId} | Change a line's text (GM) |
+| DELETE | /api/dh/campaigns/{campaignId}/journal/gm/lines/{lineId} | Delete a line (GM) |
 
 Full documentation: `references/journal-api.md`
 
@@ -271,7 +280,7 @@ Includes 16 enums (Role, Trait, CardType, DomainCardType, SubclassLevel, Feature
 | `references/admin-api.md` | Login history, ban/unban, role management — 6 endpoints |
 | `references/character-sheets-api.md` | Character sheet CRUD with 16 expand fields, level-up system (incl. `UPGRADE_COMBO_DIE`), Hope & Fear resources (Focus/Favor/Combo Die/transformations/martial stances), card state (uses, switched-on actions, one-time choices, tokens), notes — 10 endpoints |
 | `references/campaigns-api.md` | Campaign management with player/GM operations — 14 endpoints |
-| `references/journal-api.md` | A campaign's journal, for players and game masters: pages, who sees them, search, status and news — 13 endpoints |
+| `references/journal-api.md` | A campaign's journal, for players and game masters: pages, who sees them, sessions and their lines, the table, search, status and news — 22 endpoints |
 | `references/adversaries-api.md` | Adversary CRUD — 8 endpoints |
 | `references/encounters-api.md` | Encounter management — 9 endpoints |
 | `references/countdowns-api.md` | GM-only campaign countdowns, tick and loop behaviour — 6 endpoints |
