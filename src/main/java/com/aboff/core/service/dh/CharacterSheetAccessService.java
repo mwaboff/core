@@ -22,7 +22,7 @@ import java.util.List;
  * else it does not exist.
  * </p>
  * <p>
- * An ended campaign keeps its NPCs. If one is submitted to another campaign, whoever runs that
+ * An ended or deleted campaign keeps its NPCs. If one is submitted to another campaign, whoever runs that
  * campaign may see it as well, and once it is played there it is a player character like any other.
  * </p>
  */
@@ -63,7 +63,7 @@ public class CharacterSheetAccessService {
             return true;
         }
 
-        List<Campaign> npcCampaigns = campaignRepository.findActiveByNonPlayerCharacterId(sheet.getId());
+        List<Campaign> npcCampaigns = campaignRepository.findByNonPlayerCharacterId(sheet.getId());
         if (npcCampaigns.isEmpty()) {
             return true;
         }

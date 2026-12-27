@@ -972,7 +972,7 @@ Adds a character sheet as a non-player character to the campaign.
 
 - **Method:** `POST`
 - **Path:** `/api/dh/campaigns/{id}/npcs/{sheetId}`
-- **Auth:** Campaign creator/GM or MODERATOR/ADMIN/OWNER
+- **Auth:** Campaign creator/GM who owns the character sheet, or MODERATOR/ADMIN/OWNER
 
 ### Path Parameters
 
@@ -1005,7 +1005,7 @@ Adds a character sheet as a non-player character to the campaign.
 | Status | Condition                                        | Error Body Type |
 |--------|--------------------------------------------------|-----------------|
 | 401    | No AUTH_TOKEN cookie                             | ErrorResponse   |
-| 403    | User is not a creator/GM and not MODERATOR+      | ErrorResponse   |
+| 403    | User is not a creator/GM who owns the sheet, and not MODERATOR+ | ErrorResponse   |
 | 404    | Campaign or character sheet not found, or the caller may not see the sheet | ErrorResponse   |
 
 ### curl Example
@@ -1701,7 +1701,7 @@ Campaigns have two distinct lifecycle states beyond active:
 | Submit character sheet     | No      | No                | Yes*    | No         | No        |
 | Approve character sheet    | Yes     | Yes               | No      | Yes        | No        |
 | Reject character sheet     | Yes     | Yes               | No      | Yes        | Yes       |
-| Add NPC                    | Yes     | Yes               | No      | Yes        | No        |
+| Add NPC                    | Yes**** | Yes****           | No      | Yes        | No        |
 | Remove character sheet     | Yes     | Yes               | Yes***  | Yes        | Yes       |
 | Update transformation access | Yes   | Yes               | No      | Yes        | No        |
 | Update companion access    | Yes     | Yes               | No      | Yes        | No        |
@@ -1709,6 +1709,7 @@ Campaigns have two distinct lifecycle states beyond active:
 \* Must also be the character sheet owner. Character sheet must not already be in an active campaign.
 \*\* Returns error if already ended.
 \*\*\* Character sheet owner can only remove their own sheets.
+\*\*\*\* Must also be the character sheet owner.
 
 ---
 

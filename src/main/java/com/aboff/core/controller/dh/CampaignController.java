@@ -594,7 +594,8 @@ public class CampaignController {
     /**
      * Adds a character sheet as an NPC to the campaign.
      * <p>
-     * Only the campaign creator/GM or users with MODERATOR/ADMIN/OWNER role can add NPCs.
+     * Only the campaign creator/GM who owns the character sheet, or users with
+     * MODERATOR/ADMIN/OWNER role, can add NPCs.
      * </p>
      *
      * @param id The campaign ID

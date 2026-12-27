@@ -306,6 +306,29 @@ class CampaignRoleAnswersIntegrationTest {
     }
 
     @Test
+    void readNpc_OfADeletedCampaign_StaysWithItsGameMasters() throws Exception {
+        campaign.softDelete();
+        saveAndReload();
+
+        send("GET", "/api/dh/character-sheets/" + npc.getId(), "gamemaster").andExpect(status().isOk());
+        send("GET", "/api/dh/character-sheets/" + npc.getId(), "npcowner").andExpect(status().isOk());
+        assertAnswersLikeAMissingId("GET", "/api/dh/character-sheets/" + npc.getId(), null, "player");
+        assertAnswersLikeAMissingId("GET", "/api/dh/character-sheets/" + npc.getId(), null, "stranger");
+    }
+
+    @Test
+    void addNpc_AsGameMasterWhoDoesNotOwnTheSheet_Returns403() throws Exception {
+        send("POST", CAMPAIGN + "/npcs/" + freeSheet.getId(), "gamemaster").andExpect(status().isForbidden());
+
+        assertThat(campaignRepository.findByNonPlayerCharacterId(freeSheet.getId())).isEmpty();
+    }
+
+    @Test
+    void addNpc_AsModerator_Returns200() throws Exception {
+        send("POST", CAMPAIGN + "/npcs/" + freeSheet.getId(), "moderator").andExpect(status().isOk());
+    }
+
+    @Test
     void readFormerNpc_PlayedInAnotherCampaign_AsAnyone_Returns200() throws Exception {
         campaign.endCampaign();
         createCampaign("Another Table", stranger).getPlayerCharacters().add(npc);

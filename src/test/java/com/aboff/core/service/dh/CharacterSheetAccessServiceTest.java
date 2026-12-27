@@ -109,7 +109,7 @@ class CharacterSheetAccessServiceTest {
     }
 
     private void inCampaigns(Campaign... campaigns) {
-        lenient().when(campaignRepository.findActiveByNonPlayerCharacterId(1L)).thenReturn(
+        lenient().when(campaignRepository.findByNonPlayerCharacterId(1L)).thenReturn(
                 List.of(campaigns).stream().filter(c -> c.getNonPlayerCharacters().contains(sheet)).toList());
         lenient().when(campaignRepository.findActiveByCampaignCharacterSheetId(1L)).thenReturn(List.of(campaigns));
     }

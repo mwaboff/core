@@ -71,7 +71,8 @@ import java.util.stream.Stream;
  *   <li>Add/Remove GMs: Campaign creator OR users with MODERATOR/ADMIN/OWNER role</li>
  *   <li>Add/Remove Players: Campaign creator/GM OR users with MODERATOR/ADMIN/OWNER role</li>
  *   <li>Submit Character: Character sheet owner who is a player in the campaign</li>
- *   <li>Approve/Reject/Add NPC/Remove Character: Campaign creator/GM OR users with MODERATOR/ADMIN/OWNER role</li>
+ *   <li>Approve/Reject/Remove Character: Campaign creator/GM OR users with MODERATOR/ADMIN/OWNER role</li>
+ *   <li>Add NPC: Campaign creator/GM who owns the character sheet OR users with MODERATOR/ADMIN/OWNER role</li>
  * </ul>
  */
 @Service
@@ -567,7 +568,8 @@ public class CampaignService {
     /**
      * Adds a character sheet as an NPC to the campaign.
      * <p>
-     * Only the campaign creator/GM or users with MODERATOR/ADMIN/OWNER role can add NPCs.
+     * Only the campaign creator/GM who owns the character sheet, or users with
+     * MODERATOR/ADMIN/OWNER role, can add NPCs.
      * </p>
      *
      * @param campaignId The campaign ID
@@ -589,8 +591,7 @@ public class CampaignService {
         CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
-        characterSheetAccessService.requireVisible(characterSheet, auth,
-                "CharacterSheet not found with id: " + characterSheetId);
+        characterSheetService.validateAccess(characterSheet, auth, "add NPCs with");
 
         // One-campaign constraint
         if (campaignRepository.isCharacterSheetInActiveCampaign(characterSheetId)) {
