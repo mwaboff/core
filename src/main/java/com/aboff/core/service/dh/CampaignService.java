@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CharacterRenamed;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
@@ -35,6 +36,7 @@ import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -90,6 +92,7 @@ public class CampaignService {
     private final CharacterSheetAccessService characterSheetAccessService;
     private final AuditLogger auditLogger;
     private final UserService userService;
+    private final ApplicationEventPublisher eventPublisher;
 
     // ==================== CRUD OPERATIONS ====================
 
@@ -520,6 +523,8 @@ public class CampaignService {
         campaign.getPendingCharacterSheets().remove(characterSheet);
         campaign.getPlayerCharacters().add(characterSheet);
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        // A character who comes back can have another name than the campaign knows.
+        eventPublisher.publishEvent(new CharacterRenamed(characterSheetId, characterSheet.getName()));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withCharacterSheetId(characterSheetId).build();
         auditLogger.log(AuditAction.CAMPAIGN_CHARACTER_APPROVED, ctx,

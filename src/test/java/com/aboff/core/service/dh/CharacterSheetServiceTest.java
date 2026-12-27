@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CharacterRenamed;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.PrayerDieDto;
 import com.aboff.core.model.dto.dh.request.CreateCharacterSheetRequest;
@@ -33,6 +34,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -164,6 +166,9 @@ class CharacterSheetServiceTest {
 
     @Mock
     private CharacterSheetCardStateService cardStateService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
@@ -1584,6 +1589,7 @@ class CharacterSheetServiceTest {
         assertThat(result.getName()).isEqualTo("Aragorn II");
         assertThat(result.getLevel()).isEqualTo(6);
         verify(characterSheetRepository).save(any(CharacterSheet.class));
+        verify(eventPublisher).publishEvent(new CharacterRenamed(1L, "Aragorn II"));
     }
 
     @Test

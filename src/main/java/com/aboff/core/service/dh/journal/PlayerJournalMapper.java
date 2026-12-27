@@ -1,10 +1,8 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalPageRefResponse;
-import com.aboff.core.model.dto.dh.response.journal.JournalSessionResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalPageResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalResponse;
-import com.aboff.core.model.enums.JournalPageKind;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -43,14 +41,14 @@ class PlayerJournalMapper {
                         part.id(), part.heading(), part.text(), part.audience().isForSome()))
                 .toList();
         List<JournalPageRefResponse> mentionedIn = journal.pagesMentioning(page.id()).stream()
-                .map(other -> new JournalPageRefResponse(other.id(), other.kind(), other.title()))
+                .map(VisiblePage::toRef)
                 .toList();
         return new PlayerJournalPageResponse(
                 page.id(),
                 page.kind(),
                 page.title(),
                 page.summary(),
-                toSession(page),
+                page.toSession(),
                 page.character(),
                 page.audience().isForSome(),
                 parts,
@@ -59,12 +57,6 @@ class PlayerJournalMapper {
 
     private PlayerJournalResponse.PageEntry toEntry(VisiblePage page) {
         return new PlayerJournalResponse.PageEntry(
-                page.id(), page.kind(), page.title(), page.summary(), toSession(page));
-    }
-
-    private JournalSessionResponse toSession(VisiblePage page) {
-        return page.kind() == JournalPageKind.SESSION
-                ? new JournalSessionResponse(page.sessionNumber(), page.sessionDate())
-                : null;
+                page.id(), page.kind(), page.title(), page.summary(), page.toSession());
     }
 }
