@@ -82,7 +82,7 @@ class JournalTableIntegrationTest {
     @Test
     void anEmptyTableHasNothingButAList() throws Exception {
         read(get(TABLE, campaign.getId()), sam).andExpect(status().isOk())
-                .andExpect(content().json("{ \"lines\": [] }", JsonCompareMode.STRICT));
+                .andExpect(content().json("{ \"lines\": [], \"pictures\": [] }", JsonCompareMode.STRICT));
     }
 
     @Test
@@ -99,8 +99,8 @@ class JournalTableIntegrationTest {
             read(get(TABLE, campaign.getId()), player).andExpect(content().json("""
                     { "page": { "id": "%s", "kind": "PLACE", "title": "Harbor", "forYou": false,
                                 "parts": [ { "id": "%s", "heading": "Ships", "text": "Three of them", "forYou": false } ],
-                                "lines": [], "pins": [] },
-                      "lines": [] }
+                                "lines": [], "pins": [], "pictures": [] },
+                      "lines": [], "pictures": [] }
                     """.formatted(harbor.getId(), open.getId()), JsonCompareMode.STRICT));
             for (String address : List.of(JOURNAL, JOURNAL + "/status")) {
                 read(get(address, campaign.getId()), player).andExpect(jsonPath("$.table.pageId").value(harbor.getId()))
@@ -255,7 +255,7 @@ class JournalTableIntegrationTest {
         assertThat(fearSeenBySam()).containsOnly(5);
         read(get(TABLE, campaign.getId()), sam)
                 .andExpect(content().json(
-                        "{ \"lines\": [], \"fear\": { \"value\": 5, \"max\": 12 } }", JsonCompareMode.STRICT));
+                        "{ \"lines\": [], \"pictures\": [], \"fear\": { \"value\": 5, \"max\": 12 } }", JsonCompareMode.STRICT));
         String shared = revisionFor(sam);
         assertThat(shared).isNotEqualTo(hidden);
         send(patch(CAMPAIGN + "/fear", campaign.getId()), "{ \"fear\": 6 }");

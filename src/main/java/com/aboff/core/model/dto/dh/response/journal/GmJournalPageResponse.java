@@ -25,6 +25,7 @@ import java.util.List;
  * @param parts all parts in order
  * @param lines all lines of the session, the oldest first
  * @param pins all pins on a map, from top to bottom
+ * @param pictures the pictures in the texts of the parts and lines, each once, in the order of the texts
  * @param shown the pages that were on the table while the session ran, only on a {@code SESSION} page
  * @param mentionedIn the other pages with a link to this one
  * @param change the parts whose audience a save has changed, only in the answer to it
@@ -44,6 +45,7 @@ public record GmJournalPageResponse(
         List<Part> parts,
         List<Line> lines,
         List<Pin> pins,
+        List<JournalPictureResponse> pictures,
         List<JournalPageRefResponse> shown,
         List<JournalPageRefResponse> mentionedIn,
         JournalAudienceChangeDto change) {

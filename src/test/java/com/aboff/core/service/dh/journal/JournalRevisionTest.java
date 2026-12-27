@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -100,10 +101,10 @@ class JournalRevisionTest {
         assertThat(Stream.of(
                 JournalRevision.of("Alpha", journal()),
                 JournalRevision.of("Beta", journal()),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(maren), List.of(), null, null)),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(maren.withPageId("p")), List.of(), null, null)),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(), List.of(NPC), null, null)),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(), List.of(OTHER_NPC), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Map.of(), List.of(maren), List.of(), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Map.of(), List.of(maren.withPageId("p")), List.of(), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Map.of(), List.of(), List.of(NPC), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Map.of(), List.of(), List.of(OTHER_NPC), null, null)),
                 JournalRevision.of("Alpha", with(new VisibleTable("p", NOW), null)),
                 JournalRevision.of("Alpha", with(new VisibleTable("q", NOW), null)),
                 JournalRevision.of("Alpha", with(new VisibleTable("p", NOW.plusSeconds(1)), null)),
@@ -125,6 +126,16 @@ class JournalRevisionTest {
                         page("p", "P", null, NOW.plusDays(1), part("a", null, "text", NOW.plusDays(2)))));
     }
 
+    /** A new title of a picture that only stands in a text shows nowhere, so it is no news. */
+    @Test
+    void whatIsKnownOfThePicturesInTextsDoesNotCount() {
+        VisibleJournal journal = new VisibleJournal(List.of(),
+                Map.of("a", new JournalPictureResponse("a", "Map", 800, 600)), List.of(), List.of(), null, null);
+
+        assertThat(JournalRevision.of("Alpha", journal))
+                .isEqualTo(JournalRevision.of("Alpha", with(null, null)));
+    }
+
     /** Nobody does anything when the time of a live line runs out, so nothing may look changed. */
     @Test
     void whetherALineIsLiveDoesNotCount() {
@@ -136,7 +147,7 @@ class JournalRevisionTest {
     }
 
     private static VisibleJournal with(VisibleTable table, VisibleFear fear) {
-        return new VisibleJournal(List.of(), Set.of(), List.of(), List.of(), table, fear);
+        return new VisibleJournal(List.of(), Map.of(), List.of(), List.of(), table, fear);
     }
 
     private static VisiblePage pageWith(JournalPageKind kind, Integer number, LocalDate date, JournalAudience audience) {

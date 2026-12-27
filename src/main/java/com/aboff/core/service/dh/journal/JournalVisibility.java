@@ -158,7 +158,7 @@ class JournalVisibility {
         List<VisiblePage> pages = allowedPages.stream().map(page -> only(page, isAllowed, targets)).toList();
         return withCharacters(
                 pages,
-                picturesOn(pages, journal.pictureIds()),
+                picturesOn(pages, journal.pictures(), targets),
                 journal.characters(),
                 List.of(),
                 journal.table() != null && pageIds.contains(journal.table().pageId()) ? journal.table() : null,
@@ -166,16 +166,20 @@ class JournalVisibility {
     }
 
     /** Finds the pictures that are left with these pages. */
-    private Set<String> picturesOn(List<VisiblePage> pages, Set<String> pictureIds) {
-        if (pictureIds.isEmpty()) {
-            return Set.of();
+    private Map<String, JournalPictureResponse> picturesOn(List<VisiblePage> pages,
+                                                           Map<String, JournalPictureResponse> pictures,
+                                                           Targets targets) {
+        if (pictures.isEmpty()) {
+            return Map.of();
         }
         return pages.stream()
                 .flatMap(page -> Stream.concat(
                         Stream.ofNullable(page.picture()).map(JournalPictureResponse::id),
                         page.texts().stream().flatMap(part -> JournalText.pictures(part.text()).stream())))
-                .filter(pictureIds::contains)
-                .collect(toSet());
+                .filter(pictures::containsKey)
+                .distinct()
+                .map(id -> pictureForReader(pictures.get(id), targets))
+                .collect(toMap(JournalPictureResponse::id, picture -> picture));
     }
 
     private VisiblePage only(VisiblePage page, Predicate<JournalAudience> isAllowed, Targets targets) {
@@ -264,7 +268,7 @@ class JournalVisibility {
                                 shownBySession.getOrDefault(page.getId(), List.of())))
                         .sorted(SESSIONS_THEN_TITLES)
                         .toList(),
-                pictures.keySet(),
+                pictures,
                 characters,
                 npcs,
                 state.getShownPage() == null
@@ -382,13 +386,13 @@ class JournalVisibility {
     }
 
     /** Gives each character the ID of its page, if that is one of these. */
-    private VisibleJournal withCharacters(List<VisiblePage> pages, Set<String> pictureIds,
+    private VisibleJournal withCharacters(List<VisiblePage> pages, Map<String, JournalPictureResponse> pictures,
                                           List<JournalCharacterResponse> characters, List<JournalNpcResponse> npcs,
                                           VisibleTable table, VisibleFear fear) {
         Map<Long, String> pageIds = pages.stream()
                 .filter(page -> page.character() != null)
                 .collect(toMap(page -> page.character().sheetId(), VisiblePage::id));
-        return new VisibleJournal(pages, pictureIds, characters.stream()
+        return new VisibleJournal(pages, pictures, characters.stream()
                 .map(character -> character.withPageId(pageIds.get(character.sheetId())))
                 .toList(), npcs, table, fear);
     }

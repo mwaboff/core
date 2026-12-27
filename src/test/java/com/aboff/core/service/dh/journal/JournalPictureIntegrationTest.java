@@ -348,6 +348,23 @@ class JournalPictureIntegrationTest {
         assertPicture(body(send(get(JOURNAL + "/gm/search?q=flood", campaign.getId()))), "[0]", expected);
     }
 
+    /** So that a browser can make room for each before it has loaded it. */
+    @Test
+    void theAnswersWithATextSayHowLargeItsPicturesAre() throws Exception {
+        String id = fixture.picture(campaign, "The harbor").getId();
+        JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
+        fixture.part(page, JournalAudienceKind.ALL, null,
+                "![x](picture:%s) ![y](picture:%s) ![z](picture:goneqqqqqqqq)".formatted(id, id));
+        String expected = """
+                [ { "id": "%s", "title": "The harbor", "width": 800, "height": 600 } ]""".formatted(id);
+
+        for (String answer : List.of(
+                body(perform(get(JOURNAL + "/pages/{id}", campaign.getId(), page.getId()), sam)),
+                body(send(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), page.getId()))))) {
+            assertThat(JsonPath.<Object>read(answer, "$.pictures")).isEqualTo(JsonPath.read(expected, "$"));
+        }
+    }
+
     /** Otherwise "Undo" could give back a page that got a secret map in the meantime. */
     @Test
     void hidingAPageCannotBeUndoneOnceItHasAnotherPicture() throws Exception {
