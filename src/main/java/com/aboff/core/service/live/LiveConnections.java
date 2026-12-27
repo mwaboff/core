@@ -5,6 +5,8 @@ import com.aboff.core.event.UserSignedOut;
 import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuthenticationService;
 import jakarta.persistence.EntityNotFoundException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.ContextClosedEvent;
@@ -20,7 +22,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,14 +37,18 @@ import java.util.concurrent.Semaphore;
  * They are kept in memory, which is right as long as there is one server.
  * </p>
  */
+@Slf4j
 @Service
-public class LiveConnections {
+public class LiveConnections implements SmartInitializingSingleton {
 
     private static final int MOST_PER_USER = 10;
     private static final Duration BEAT = Duration.ofSeconds(25);
 
     /** There are 10 database connections for everybody. All open connections together use at most this many. */
     private static final int LOOKING_AT_ONCE = 3;
+
+    /** A look that takes longer is worth a warning, because everybody else waits for it. */
+    private static final Duration SLOW = Duration.ofSeconds(1);
 
     private final List<LiveFeature> features;
     private final AuthenticationService authenticationService;
@@ -72,6 +80,24 @@ public class LiveConnections {
     }
 
     /**
+     * Ends the start of the server if a topic could belong to two features. Called by Spring once all of
+     * them are there.
+     *
+     * @throws IllegalStateException if two features have the same name
+     */
+    @Override
+    public void afterSingletonsInstantiated() {
+        Map<String, LiveFeature> byName = new HashMap<>();
+        for (LiveFeature feature : features) {
+            LiveFeature other = byName.put(feature.name(), feature);
+            if (other != null) {
+                throw new IllegalStateException("Two live features have the name \"%s\": %s and %s".formatted(
+                        feature.name(), other.getClass().getName(), feature.getClass().getName()));
+            }
+        }
+    }
+
+    /**
      * Opens a connection for the current user. Nothing is read here: the connection itself finds out what
      * the user has access to. {@link com.aboff.core.config.WebConfig} makes sure that its request keeps no
      * database connection.
@@ -100,8 +126,9 @@ public class LiveConnections {
     }
 
     /**
-     * Says that something has changed. Everyone who listens to it looks again, and is told only if what
-     * they may know is different. Inside a transaction this waits until it is committed.
+     * Says that something has changed: what somebody may know, what {@link LiveView#allows} decides by, or
+     * who has access. Everyone who listens looks again, and is told only if what they may know is
+     * different. Inside a transaction this waits until it is committed.
      *
      * @param topic where something has changed
      */
@@ -159,10 +186,22 @@ public class LiveConnections {
         looking.acquireUninterruptibly();
         try {
             return authenticationService.isSignedIn(userId)
-                    ? Optional.of(featureOf(topic).look(topic.id(), auth))
+                    ? Optional.of(lookAt(topic, auth))
                     : Optional.empty();
         } finally {
             looking.release();
+        }
+    }
+
+    private LiveView lookAt(LiveTopic topic, Authentication auth) {
+        long start = System.nanoTime();
+        try {
+            return featureOf(topic).look(topic.id(), auth);
+        } finally {
+            Duration taken = Duration.ofNanos(System.nanoTime() - start);
+            if (taken.compareTo(SLOW) > 0) {
+                log.warn("Looking at live topic {} took {} ms. Everybody else waits for it.", topic, taken.toMillis());
+            }
         }
     }
 

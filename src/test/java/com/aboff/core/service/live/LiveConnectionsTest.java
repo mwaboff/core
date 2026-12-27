@@ -11,6 +11,10 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.convert.ApplicationConversionService;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -30,7 +34,7 @@ import static org.mockito.Mockito.lenient;
  * Unit tests for {@link LiveConnections}, with a made-up feature. What browsers see of it is in
  * {@link LiveIntegrationTest}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 @Timeout(10)
 class LiveConnectionsTest {
 
@@ -94,6 +98,37 @@ class LiveConnectionsTest {
             assertThat(i).as("tries").isLessThan(100);
             Thread.sleep(20);
         }
+    }
+
+    @Test
+    void warnsOfALookThatTakesLong(CapturedOutput log) throws Exception {
+        mayGoOn.drainPermits();
+        connections.open(WEATHER, auth(7));
+        Thread.sleep(1_100);
+        assertThat(log.getOut()).doesNotContain("weather:1");
+
+        mayGoOn.release(1_000);
+
+        for (int i = 0; !log.getOut().contains("weather:1"); i++) {
+            assertThat(i).as("tries").isLessThan(100);
+            Thread.sleep(20);
+        }
+        assertThat(log.getOut()).containsPattern(" WARN .*weather:1 took 1\\d{3} ms");
+    }
+
+    @Test
+    void theServerDoesNotStartWithTwoFeaturesOfTheSameName() {
+        ApplicationContextRunner server = new ApplicationContextRunner()
+                .withInitializer(context -> context.getBeanFactory()
+                        .setConversionService(ApplicationConversionService.getSharedInstance()))
+                .withBean(AuthenticationService.class, () -> authenticationService)
+                .withBean(JsonMapper.class)
+                .withBean("weather", LiveFeature.class, Weather::new)
+                .withUserConfiguration(LiveConnections.class);
+
+        server.run(context -> assertThat(context).hasNotFailed());
+        server.withBean("otherWeather", LiveFeature.class, Weather::new)
+                .run(context -> assertThat(context).getFailure().hasMessageContaining("have the name \"weather\""));
     }
 
     @Test

@@ -126,9 +126,18 @@ class LiveConnectionTest {
         recorder.next();
 
         assertThat(recorder.next()).isEqualTo("data:{\"topic\":\"weather:1\",\"type\":\"changed\",\"data\":{}}");
+    }
+
+    @Test
+    void nobodyGetsAMessageUntilTheFeatureAllowsIt() throws Exception {
+        views.put(WEATHER, () -> () -> "rain");
+        knows(TIDES, "low");
+        startAndSkipTheBeginning(LONG, LONG, WEATHER, TIDES);
+
         connection.pass(WEATHER, report("here", "not allowed by itself", 1));
-        connection.close();
-        assertThat(recorder.next()).isEqualTo(END);
+        connection.pass(TIDES, report("here", "of the tides", 1));
+
+        assertThat(recorder.next()).contains("of the tides");
     }
 
     @Test
@@ -261,7 +270,24 @@ class LiveConnectionTest {
     }
 
     @Test
-    void endsWhenTooMuchWaits() throws Exception {
+    void losesATopicForWhichTooMuchWaits() throws Exception {
+        knows(TIDES, "low");
+        startAndSkipTheBeginning(LONG, LONG, WEATHER, TIDES);
+        stopReading();
+        connection.pass(TIDES, report("here", "of the tides", 1));
+
+        for (int i = 0; i < 40; i++) {
+            connection.pass(WEATHER, LiveMessage.latest("report", "report " + i, 1, new Report("here", "words")));
+        }
+
+        readAgain();
+        assertThat(recorder.next()).isEqualTo("data:{\"topic\":\"weather:1\",\"type\":\"lost\"}");
+        assertThat(recorder.next()).contains("of the tides");
+        assertTidesGoOn();
+    }
+
+    @Test
+    void endsWhenTooMuchWaitsForItsOnlyTopic() throws Exception {
         startAndSkipTheBeginning(LONG, LONG);
         stopReading();
 
@@ -270,6 +296,7 @@ class LiveConnectionTest {
         }
 
         readAgain();
+        assertThat(recorder.next()).contains("lost");
         assertThat(recorder.next()).isEqualTo(END);
     }
 
@@ -308,6 +335,24 @@ class LiveConnectionTest {
         assertThat(recorder.next()).contains("\"type\":\"changed\"", "sun");
         connection.pass(WEATHER, report("there", "written later", 3));
         assertThat(recorder.next()).contains("written later");
+    }
+
+    @Test
+    void doesNotSendWhatWaitedForATopicThatIsGone() throws Exception {
+        knows(TIDES, "low");
+        startAndSkipTheBeginning(LONG, LONG, WEATHER, TIDES);
+        stopReading();
+        connection.pass(WEATHER, report("here", "not for them any more", 2));
+        connection.pass(TIDES, report("here", "of the tides", 1));
+
+        views.put(WEATHER, () -> {
+            throw new EntityNotFoundException("Not found");
+        });
+        connection.look(WEATHER);
+
+        readAgain();
+        assertThat(recorder.next()).contains("weather:1", "gone");
+        assertThat(recorder.next()).contains("of the tides");
     }
 
     @Test

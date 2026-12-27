@@ -96,6 +96,14 @@ public class LiveListener implements AutoCloseable {
         return message;
     }
 
+    /** Fails if anything arrives within half a second, also the end. For after a hidden change. */
+    public void hearsNothing() throws InterruptedException {
+        String message = messages.poll(500, TimeUnit.MILLISECONDS);
+        if (message != null) {
+            throw new AssertionError("Heard " + message);
+        }
+    }
+
     @Override
     public void close() throws IOException {
         response.body().close();

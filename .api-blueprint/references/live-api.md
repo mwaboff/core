@@ -7,7 +7,7 @@ Base URL: `http://localhost:8080`
 A page has one connection that stays open, whatever it shows. Over it the server says when to look again; the contents
 come from the ordinary addresses. It works with server-sent events, for `EventSource` in a browser.
 
-A page listens to **topics**: a feature and the ID of what it is about, written `name:number`.
+A page listens to **topics**: a feature and the ID of what it is about, written `name:number`. A name has letters, digits and hyphens.
 
 | Topic | About | Messages besides the common ones |
 |-------|-------|----------------------------------|

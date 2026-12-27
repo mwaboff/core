@@ -16,7 +16,8 @@ public record LiveMessage(String type, String about, int step, Duration keepFor,
 
     /**
      * Makes a message of which only the newest counts, such as a text while it is typed. It takes the
-     * place of one that still waits. One that was overtaken by a later step is dropped.
+     * place of one that still waits. One that was overtaken by a later step is dropped. If messages about
+     * more than 16 different things wait for a reader, they lose the topic.
      *
      * @param type what the browser knows it by
      * @param about the ID of what it is about, within the type

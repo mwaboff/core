@@ -220,13 +220,13 @@ class LiveIntegrationTest {
 
     @Test
     void eachTopicOfAConnectionHasItsOwnFate() throws Exception {
-        LiveListener listener = open("?on=board:1,board:2,nothing:1,broken:1");
+        LiveListener listener = open("?on=board:1,board:2,dice-rolls2:1,broken:1");
 
         assertThat(List.of(listener.nextMessage(), listener.nextMessage(), listener.nextMessage(),
                 listener.nextMessage())).containsExactlyInAnyOrder(
                 "{\"topic\":\"board:1\",\"type\":\"changed\",\"data\":{\"front\":\"empty\"}}",
                 "{\"topic\":\"board:2\",\"type\":\"gone\"}",
-                "{\"topic\":\"nothing:1\",\"type\":\"gone\"}",
+                "{\"topic\":\"dice-rolls2:1\",\"type\":\"gone\"}",
                 "{\"topic\":\"broken:1\",\"type\":\"lost\"}");
         board.writeOnFront("still here");
         assertThat(listener.nextMessage()).contains("still here");
@@ -251,6 +251,7 @@ class LiveIntegrationTest {
         board.writeOnFront("one");
         assertThat(listener.next().data()).contains("one");
         board.writeOnBack("two");
+        listener.hearsNothing();
         board.writeOnFront("three");
         assertThat(listener.next().data()).contains("three");
     }

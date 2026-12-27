@@ -36,7 +36,7 @@ import java.util.function.Function;
 @Slf4j
 final class LiveConnection {
 
-    /** Limits the memory for a reader who doesn't read, for each topic. Newer things replace older ones. */
+    /** Limits the memory for a reader who doesn't read. A topic for which more waits is lost. */
     private static final int MOST_WAITING = 16;
 
     /** When more moments of a topic wait, a new one takes the place of an old one, so they don't end this. */
@@ -69,6 +69,7 @@ final class LiveConnection {
 
     private final Set<LiveTopic> topics;
     private final LinkedHashSet<LiveTopic> toLookAt;
+    private final LinkedHashSet<LiveTopic> overfull = new LinkedHashSet<>();
     private final LinkedHashMap<Subject, Waiting> waiting = new LinkedHashMap<>();
     private final Map<Subject, Integer> lastSteps = new HashMap<>();
     private final Map<LiveTopic, Integer> moments = new HashMap<>();
@@ -152,6 +153,7 @@ final class LiveConnection {
     synchronized void close() {
         isClosed = true;
         toLookAt.clear();
+        overfull.clear();
         waiting.clear();
         notifyAll();
     }
@@ -186,9 +188,14 @@ final class LiveConnection {
     private void add(Subject subject, LiveMessage message) {
         waiting.put(subject, new Waiting(message, System.nanoTime()));
         if (waiting.keySet().stream().filter(other -> other.topic().equals(subject.topic())).count() > MOST_WAITING) {
-            close();
+            dropWaiting(subject.topic());
+            overfull.add(subject.topic());
         }
         notifyAll();
+    }
+
+    private void dropWaiting(LiveTopic topic) {
+        waiting.keySet().removeIf(subject -> subject.topic().equals(topic));
     }
 
     /**
@@ -205,6 +212,10 @@ final class LiveConnection {
             }
             if (untilBeat <= 0) {
                 return () -> send(write(null, "beat", null));
+            }
+            if (!overfull.isEmpty()) {
+                LiveTopic topic = overfull.removeFirst();
+                return () -> lose(topic, new IllegalStateException("More than " + MOST_WAITING + " messages wait"));
             }
             if (!toLookAt.isEmpty()) {
                 LiveTopic topic = toLookAt.removeFirst();
@@ -276,7 +287,8 @@ final class LiveConnection {
         synchronized (this) {
             topics.remove(topic);
             toLookAt.remove(topic);
-            waiting.keySet().removeIf(subject -> subject.topic().equals(topic));
+            overfull.remove(topic);
+            dropWaiting(topic);
             if (topics.isEmpty()) {
                 close();
             }

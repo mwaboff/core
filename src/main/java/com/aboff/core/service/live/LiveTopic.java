@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  */
 public record LiveTopic(String feature, Long id) {
 
-    private static final Pattern WRITTEN = Pattern.compile("[A-Za-z]+:[1-9]\\d{0,17}");
+    private static final Pattern WRITTEN = Pattern.compile("[A-Za-z][A-Za-z0-9-]*:[1-9]\\d{0,17}");
 
     /**
      * Reads a topic. Whether there is such a feature or ID isn't checked here.

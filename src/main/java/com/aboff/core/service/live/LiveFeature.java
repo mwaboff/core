@@ -12,13 +12,14 @@ public interface LiveFeature {
     /**
      * Returns the first half of its topics.
      *
-     * @return letters only, unlike that of any other feature
+     * @return a letter, then letters, digits and hyphens; unlike that of any other feature
      */
     String name();
 
     /**
      * Reads what a user may know now, in a transaction of its own. This runs for everyone who listens
-     * after each change, so it should take few queries. Nothing can be loaded lazily afterwards.
+     * after each change, and only a few at once for all features together, so a slow one holds up the
+     * others. It should take few queries. Nothing can be loaded lazily afterwards.
      *
      * @param id the ID in the topic
      * @param auth the user

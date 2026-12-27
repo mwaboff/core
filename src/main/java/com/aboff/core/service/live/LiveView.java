@@ -15,7 +15,7 @@ public interface LiveView {
      * change that is hidden from this reader would be the one that tells them.
      * </p>
      *
-     * @return a value with {@code equals}, never null
+     * @return a value whose {@code equals} compares its contents, so no entities; never null
      */
     Object known();
 
@@ -30,7 +30,8 @@ public interface LiveView {
 
     /**
      * Decides whether the reader may get a message that was {@link LiveConnections#pass passed on}. It is
-     * asked right before sending.
+     * asked right before sending, of the view from the last look. So whatever this decides by has to call
+     * {@link LiveConnections#look} when it changes, also if it isn't in {@link #known}.
      *
      * @param data the contents of the message
      * @return true if they may
