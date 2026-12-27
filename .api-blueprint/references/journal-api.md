@@ -48,6 +48,7 @@ back by joining again.
 | `400` | `Invalid Operation` | A change in an ended campaign |
 | `404` | `Entity Not Found` | Always with the message `Not found`: the campaign or page doesn't exist, or the user may not see or do this. The two can't be told apart |
 | `409` | `Edit Conflict` | What the request is based on has changed since |
+| `409` | `Readers Changed` | The page has other readers than `readers` in the request says. Nothing is saved. Load the page, show who can read it, and let the author decide again |
 
 Adding a picture has refusals of its own, see [there](#post-apidhcampaignscampaignidjournalgmpictures).
 
@@ -426,6 +427,7 @@ One page with everything on it. Texts are as typed.
   "summary": "Runs the inn",
   "npc": { "sheetId": 44, "name": "Silas" },
   "audience": { "kind": "GM" },
+  "readers": "GM",
   "parts": [
     { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "audience": { "kind": "ALL" } }
   ],
@@ -437,6 +439,10 @@ One page with everything on it. Texts are as typed.
 
 - `session` and `character` as for players.
 - `shown`: only on `SESSION` pages, the pages that were on the table while it ran, as `id`, `kind` and `title`.
+- `readers`: stands for who really reads the page and each of its parts now, not for whom they are meant. The same
+  readers always give the same value; texts, lines and pins don't count. A page that only game masters read has the
+  value `GM`, whatever its parts are for, so it is known for a new page before any answer. Otherwise it is opaque.
+  Send back the one that belongs to what the author sees.
 
 ### POST /api/dh/campaigns/{campaignId}/journal/gm/pages
 
@@ -484,6 +490,7 @@ Pins aren't part of this and stay as they are.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `version` | Integer | Yes | The version the author started from |
+| `readers` | String | No | The `readers` of the page as the author sees them. Left out: not checked |
 | `kind` | String | Yes | Can change only among `PERSON`, `PLACE`, `QUEST`, `HISTORY` and `OTHER` |
 | `title` | String | Yes, except with a character's `sheetId` | |
 | `pictureId` | String | For `MAP` and `PICTURE` | Left out: the page has no picture any more |
@@ -499,8 +506,8 @@ audience. The answer also has `change`, an [AudienceChange](#audiencechange) wit
 request changed; a new part that isn't `GM` stands in `before` as `GM`. The repeat of a save changes nothing, so its
 lists are empty.
 
-**Errors:** `409` if `version` isn't the stored one, or a part named by `id` or `likePart` isn't on the page; nothing is
-saved. A request that says exactly what is stored already always succeeds, so a save can be repeated.
+**Errors:** `409` if `version` isn't the stored one, or a part named by `id` or `likePart` isn't on the page, or if the page
+has other `readers` than the request says (`Readers Changed`); nothing is saved. A request that says exactly what is stored already always succeeds, so a save can be repeated.
 
 ### DELETE /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
 
@@ -616,13 +623,16 @@ What a change did, and all that is needed to undo it.
     { "type": "PAGE", "id": "k3x9m2qp7d4w", "audience": { "kind": "SOME", "userIds": [7] } },
     { "type": "PART", "id": "x4wk3x9m2qp7", "audience": { "kind": "ALL" } }
   ],
-  "state": "q0F3mM8cVd1yT6sLw2ZbKg"
+  "state": "q0F3mM8cVd1yT6sLw2ZbKg",
+  "readers": "Zk3uT0vWm1sQxY7bR9dLfA"
 }
 ```
 
 - `now` and `before` list exactly the things whose audience changed, in the same order. Both are empty
   if everything was as asked for already.
 - `state` stands for the whole page right after the change. It is only for sending back.
+- `readers` as on the [page](#get-apidhcampaignscampaignidjournalgmpagespageid), right after the change. Not needed
+  for undoing.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/gm/audience
 
@@ -640,6 +650,7 @@ Changes who a page, a part or a pin is for.
 | `id` | String | Yes | The ID of the page, part or pin |
 | `audience` | Audience | Yes | Who it is for from now on. `400` on `audience.userIds` for somebody who isn't in the list of players |
 | `openPage` | Boolean | No | For a part or pin: whoever it is for gets the page too, if they don't have it. Default `false` |
+| `readers` | String | No | The `readers` of the page as the author sees them. Left out: not checked |
 
 - Without `openPage` the page stays as it is, so a part can be for somebody who doesn't see it yet.
 - With `openPage`, the players who get the page see this part or pin and nothing else on it: all others with
@@ -650,7 +661,8 @@ Changes who a page, a part or a pin is for.
 **Response:** `200 OK` with an AudienceChange.
 
 **Errors:** `400` for a value that isn't valid or an ended campaign, `404` if the campaign's journal has
-no such page, part or pin.
+no such page, part or pin, `409` with `Readers Changed` if the page has other `readers` than the request says. A
+request for what is so already always succeeds; its answer has the `readers` of now.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/gm/audience/undo
 

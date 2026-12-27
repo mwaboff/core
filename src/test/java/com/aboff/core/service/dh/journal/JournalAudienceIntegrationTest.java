@@ -237,6 +237,44 @@ class JournalAudienceIntegrationTest {
         assertThat(partsSeenBy(sam)).isNull();
     }
 
+    // ==================== the readers the author saw ====================
+
+    /** "Like the page" on a hidden page, which was given to everyone on another screen. */
+    @Test
+    void aChangeForOtherReadersIsRefused() throws Exception {
+        String seen = readersOfHarbor();
+        succeed(change("PAGE", harbor.getId(), ALL));
+
+        changeFor(seen, "PART", plan.getId(), ALL)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Readers Changed"));
+        assertThat(partsSeenBy(kim)).containsExactly(debt.getId());
+
+        succeed(changeFor(readersOfHarbor(), "PART", plan.getId(), ALL));
+        assertThat(partsSeenBy(kim)).containsExactly(debt.getId(), plan.getId());
+    }
+
+    @Test
+    void aChangeSaysWhoTheReadersAreNow() throws Exception {
+        String before = readersOfHarbor();
+
+        String given = JsonPath.read(succeed(changeFor(before, "PART", plan.getId(), ALL)), "$.readers");
+        assertThat(given).isEqualTo(readersOfHarbor()).isNotEqualTo(before);
+
+        String takenBack = JsonPath.read(succeed(changeFor(given, "PART", plan.getId(), GM)), "$.readers");
+        assertThat(takenBack).isEqualTo(before);
+    }
+
+    @Test
+    void theRepeatOfAChangeIsAcceptedWhoeverReadsThePage() throws Exception {
+        String seen = readersOfHarbor();
+        succeed(changeFor(seen, "PART", plan.getId(), ALL));
+
+        String repeated = succeed(changeFor(seen, "PART", plan.getId(), ALL));
+
+        assertThatJson(repeated, "{ \"now\": [], \"before\": [] }");
+        assertThat(JsonPath.<String>read(repeated, "$.readers")).isEqualTo(readersOfHarbor());
+    }
+
     // ==================== PUT /gm/audience/undo ====================
 
     @Test
@@ -449,6 +487,17 @@ class JournalAudienceIntegrationTest {
         return send(AUDIENCE, body(type, id, audience, false), gameMaster);
     }
 
+    /** Changes something as an author who saw these readers. */
+    private ResultActions changeFor(String readers, String type, String id, String audience) throws Exception {
+        return send(AUDIENCE, body(type, id, audience, false)
+                .replaceFirst("}$", ", \"readers\": \"%s\" }".formatted(readers)), gameMaster);
+    }
+
+    private String readersOfHarbor() throws Exception {
+        return JsonPath.read(succeed(send(get(CAMPAIGN + "/journal/gm/pages/{pageId}", campaign.getId(),
+                harbor.getId()), gameMaster)), "$.readers");
+    }
+
     private ResultActions open(String partId, String audience) throws Exception {
         return send(AUDIENCE, body("PART", partId, audience, true), gameMaster);
     }
@@ -487,10 +536,10 @@ class JournalAudienceIntegrationTest {
         return result.andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
     }
 
-    /** Compares everything but the state, which says nothing by itself. */
+    /** Compares everything but the state and the readers, which say nothing by themselves. */
     private static void assertThatJson(String change, String expected) throws Exception {
         JsonAssert.comparator(JsonCompareMode.STRICT)
-                .assertIsMatch(expected, change.replaceAll(",?\"state\":\"[^\"]*\"", ""));
+                .assertIsMatch(expected, change.replaceAll(",?\"(state|readers)\":\"[^\"]*\"", ""));
     }
 
     /** Reads the harbor as a player: the IDs of the parts, null if the player doesn't have the page. */

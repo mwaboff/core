@@ -276,12 +276,12 @@ class JournalStreamIntegrationTest {
         assertNextIsTheLine(lineId, "[words](page:%s)".formatted(hiddenPage), forKim, forSam);
 
         pageService.updatePage(campaignId, hiddenPage, new UpdateJournalPageRequest(
-                0, JournalPageKind.OTHER, MARKER, MARKER, null, null, null, List.of()), asGameMaster);
+                0, JournalPageKind.OTHER, MARKER, MARKER, null, null, null, List.of(), null), asGameMaster);
         assertNextIsTheLine(lineId, "[words](page:%s \"%s\")".formatted(hiddenPage, MARKER), forKim, forSam);
 
         String hiddenPart = pageService.updatePage(campaignId, openPage, new UpdateJournalPageRequest(
                 0, JournalPageKind.OTHER, "Harbor", "Harbor", null, null, null,
-                List.of(new UpdateJournalPageRequest.Part(null, MARKER, MARKER, FOR_GM, null))), asGameMaster)
+                List.of(new UpdateJournalPageRequest.Part(null, MARKER, MARKER, FOR_GM, null)), null), asGameMaster)
                 .parts().getFirst().id();
         assertNextIsTheLine(lineId, "words and page:%s".formatted(hiddenPage), forKim, forSam);
 
@@ -644,7 +644,7 @@ class JournalStreamIntegrationTest {
     }
 
     private void give(JournalItemType type, String id, JournalAudienceDto audience) {
-        audienceService.change(campaignId, new UpdateJournalAudienceRequest(type, id, audience, false), asGameMaster);
+        audienceService.change(campaignId, new UpdateJournalAudienceRequest(type, id, audience, false, null), asGameMaster);
     }
 
     private String revisionOf(User user) throws Exception {

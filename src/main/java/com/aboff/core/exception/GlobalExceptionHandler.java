@@ -145,6 +145,28 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles ReadersChangedException.
+     * Returns 409 Conflict.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the error response entity
+     */
+    @ExceptionHandler(ReadersChangedException.class)
+    public ResponseEntity<ErrorResponse> handleReadersChanged(
+            ReadersChangedException ex,
+            HttpServletRequest request) {
+        ErrorResponse error = ErrorResponse.builder()
+                .status(HttpStatus.CONFLICT.value())
+                .error("Readers Changed")
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    /**
      * Handles PictureRefusedException.
      * Returns the status that belongs to the reason: 413, 415 or 507.
      *

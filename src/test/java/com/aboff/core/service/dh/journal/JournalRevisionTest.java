@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class JournalRevisionTest {
 
+    private static final JournalAudience FOR_GM = JournalAudience.of(JournalAudienceKind.GM, Set.of());
+
     private static final VisiblePart PART = part("a", "Debt", "text", NOW);
     private static final VisiblePart OTHER_PART = part("b", null, "more", NOW);
 
@@ -111,6 +113,50 @@ class JournalRevisionTest {
                 JournalRevision.of("Alpha", with(null, new VisibleFear(7, true))),
                 JournalRevision.of("Alpha", with(null, new VisibleFear(8, true)))))
                 .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void whoReadsAPageAndEachPartCounts() {
+        VisiblePart forSam = new VisiblePart("a", null, "text", FOR_SAM, NOW);
+        VisiblePart forAll = new VisiblePart("a", null, "text", FOR_ALL, NOW);
+        VisiblePart otherForAll = new VisiblePart("b", null, "text", FOR_ALL, NOW);
+
+        assertThat(Stream.of(
+                readers(FOR_GM), readers(FOR_SAM), readers(FOR_ALL),
+                readers(FOR_ALL, forSam), readers(FOR_ALL, forAll), readers(FOR_ALL, otherForAll),
+                readers(FOR_ALL, forAll, otherForAll), readers(FOR_ALL, forSam, otherForAll), readers(FOR_SAM, forSam)))
+                .doesNotHaveDuplicates().allMatch(readers -> readers.matches("GM|[\\w-]{22}"));
+    }
+
+    @Test
+    void whatNobodyReadsIsNotAmongTheReaders() {
+        VisiblePart forSam = new VisiblePart("a", null, "text", FOR_SAM, NOW);
+        VisiblePart forAll = new VisiblePart("a", null, "text", FOR_ALL, NOW);
+        VisiblePart hidden = new VisiblePart("b", null, "text", FOR_GM, NOW);
+        JournalAudience forKim = new JournalAudience(JournalAudienceKind.SOME, Set.of(8L));
+
+        assertThat(readers(FOR_GM, forAll, hidden)).isEqualTo(readers(FOR_GM)).isEqualTo("GM");
+        assertThat(readers(FOR_ALL, forAll, hidden)).isEqualTo(readers(FOR_ALL, forAll));
+        assertThat(readers(forKim, forSam)).isEqualTo(readers(forKim));
+        assertThat(readers(FOR_SAM, forAll)).as("everyone who has the page is Sam").isEqualTo(readers(FOR_SAM, forSam));
+    }
+
+    @Test
+    void onlyPageAndPartsHaveReaders() {
+        VisiblePage page = page("p", "P", null, NOW, PART);
+
+        assertThat(JournalRevision.ofReaders(page("p", "Q", "S", NOW.plusDays(1), part("a", "H", "other", NOW))))
+                .isEqualTo(JournalRevision.ofReaders(page));
+        assertThat(JournalRevision.ofReaders(session("s", true, line("a", "text", FOR_ALL, NOW))))
+                .isEqualTo(JournalRevision.ofReaders(session("s", true)));
+        assertThat(JournalRevision.ofReaders(
+                map("m", "M", new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, null, FOR_ALL))))
+                .isEqualTo(JournalRevision.ofReaders(map("m", "M")));
+    }
+
+    private static String readers(JournalAudience ofPage, VisiblePart... parts) {
+        return JournalRevision.ofReaders(new VisiblePage("p", JournalPageKind.OTHER, "P", null, null, null, null, false,
+                null, null, ofPage, NOW, 0, List.of(parts), List.of(), List.of(), List.of()));
     }
 
     @Test

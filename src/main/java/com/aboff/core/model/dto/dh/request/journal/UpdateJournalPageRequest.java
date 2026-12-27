@@ -19,6 +19,8 @@ import java.util.List;
  * @param sheetId for {@code CHARACTER} a player character, for {@code PERSON} an NPC
  * @param session for {@code SESSION} only
  * @param parts all parts in order; a part of the page that isn't among them is deleted
+ * @param readers what the page's last answer said about its readers, as the author saw them. If
+ *                they aren't the same any more, the change is refused. Left out: not checked
  */
 public record UpdateJournalPageRequest(
         @NotNull(message = "Version is required")
@@ -35,7 +37,8 @@ public record UpdateJournalPageRequest(
         JournalSessionRequest session,
         @NotNull(message = "Parts are required")
         @Size(max = 100, message = "A page must not have more than 100 parts")
-        List<@NotNull(message = "Part is required") @Valid Part> parts) {
+        List<@NotNull(message = "Part is required") @Valid Part> parts,
+        String readers) {
 
     /**
      * A part of the page.

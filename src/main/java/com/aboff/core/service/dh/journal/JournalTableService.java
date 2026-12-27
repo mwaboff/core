@@ -84,7 +84,7 @@ public class JournalTableService {
             throw new EditConflictException("Not everyone has this page");
         }
         JournalAudienceChangeDto change = audienceService.give(new JournalItem(JournalItemType.PAGE, page.id()),
-                JournalAudience.of(JournalAudienceKind.ALL, Set.of()), false, viewer, auth);
+                JournalAudience.of(JournalAudienceKind.ALL, Set.of()), false, null, viewer, auth);
 
         JournalState state = stateWriter.of(campaignId);
         if (state.getShownPage() == null || !state.getShownPage().getId().equals(page.id())) {

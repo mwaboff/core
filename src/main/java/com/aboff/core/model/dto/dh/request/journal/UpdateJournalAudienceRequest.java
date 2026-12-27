@@ -14,12 +14,15 @@ import jakarta.validation.constraints.NotNull;
  * @param openPage whether those who get something on a page get the page too, if they don't have it.
  *                 Everything else on the page stays closed to them. False if left out; makes no
  *                 difference for a page
+ * @param readers what the page's last answer said about its readers, as the author saw them. If
+ *                they aren't the same any more, the change is refused. Left out: not checked
  */
 public record UpdateJournalAudienceRequest(
         @NotNull(message = "Type is required") JournalItemType type,
         @NotNull(message = "ID is required") String id,
         @NotNull(message = "Audience is required") @Valid JournalAudienceDto audience,
-        Boolean openPage) {
+        Boolean openPage,
+        String readers) {
 
     /**
      * Says whether the page opens as well.

@@ -5,6 +5,7 @@ import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.enums.JournalAudienceKind;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +31,9 @@ import java.util.List;
  * </p>
  */
 final class JournalRevision {
+
+    /** The readers of a hidden page, whatever stands on it. So whoever makes a page knows them beforehand. */
+    static final String ONLY_GAME_MASTERS = "GM";
 
     private static final int BYTES = 16;
 
@@ -84,6 +88,33 @@ final class JournalRevision {
         JournalRevision revision = new JournalRevision();
         revision.add(page);
         return revision.finish();
+    }
+
+    /**
+     * Makes a value of who really reads a page and each of its parts now, not of whom they are meant
+     * for. What nobody reads doesn't count.
+     *
+     * @param page the page as a game master sees it
+     * @return 22 letters, digits, "-" and "_", or {@link #ONLY_GAME_MASTERS}
+     */
+    static String ofReaders(VisiblePage page) {
+        if (isHidden(page.audience())) {
+            return ONLY_GAME_MASTERS;
+        }
+        JournalRevision revision = new JournalRevision();
+        revision.add(page.audience());
+        for (VisiblePart part : page.parts()) {
+            JournalAudience readers = part.audience().among(page.audience());
+            if (!isHidden(readers)) {
+                revision.add(part.id());
+                revision.add(readers);
+            }
+        }
+        return revision.finish();
+    }
+
+    private static boolean isHidden(JournalAudience audience) {
+        return audience.kind() == JournalAudienceKind.GM;
     }
 
     private String finish() {

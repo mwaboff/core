@@ -159,7 +159,7 @@ public class JournalSessionService {
                 .build());
         JournalLimits.checkText(partRepository.countCharacters(campaignId), "text");
         JournalAudienceChangeDto change = audienceService.give(
-                itemOf(line), JournalAudience.of(request.audience().kind(), Set.of()), true, viewer, auth);
+                itemOf(line), JournalAudience.of(request.audience().kind(), Set.of()), true, null, viewer, auth);
         if (request.isLive()) {
             state.setLiveLine(line);
             state.setLiveAt(LocalDateTime.now(clock));

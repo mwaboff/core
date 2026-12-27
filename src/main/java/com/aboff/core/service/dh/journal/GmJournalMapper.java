@@ -75,6 +75,7 @@ class GmJournalMapper {
                 page.character(),
                 page.npc(),
                 page.audience().toDto(),
+                JournalRevision.ofReaders(page),
                 parts,
                 page.lines().stream().map(this::toLine).toList(),
                 page.pins().stream().map(pin -> toPin(pin, journal)).toList(),

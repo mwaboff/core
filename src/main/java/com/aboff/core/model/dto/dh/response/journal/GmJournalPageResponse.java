@@ -22,6 +22,7 @@ import java.util.List;
  * @param character the player character, only on a {@code CHARACTER} page
  * @param npc the NPC, only on a {@code PERSON} page
  * @param audience who the page is for
+ * @param readers stands for who reads the page and its parts, to be sent back with a change. Opaque
  * @param parts all parts in order
  * @param lines all lines of the session, the oldest first
  * @param pins all pins on a map, from top to bottom
@@ -41,6 +42,7 @@ public record GmJournalPageResponse(
         JournalCharacterResponse character,
         JournalNpcResponse npc,
         JournalAudienceDto audience,
+        String readers,
         List<Part> parts,
         List<Line> lines,
         List<Pin> pins,
