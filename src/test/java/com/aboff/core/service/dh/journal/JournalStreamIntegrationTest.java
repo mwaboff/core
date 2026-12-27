@@ -184,10 +184,10 @@ class JournalStreamIntegrationTest {
         campaignService.deleteCampaign(deletedId, asGameMaster);
 
         for (Long id : List.of(campaignId, deletedId, 999_999_999L)) {
-            HttpResponse<String> answer = get(streamOf(id), stranger);
-            assertThat(answer.statusCode()).isEqualTo(200);
-            assertThat(answer.body())
-                    .matches("retry:\\d{4}\n\ndata:\\{\"topic\":\"journal:%s\",\"type\":\"gone\"}\n\n".formatted(id));
+            LiveListener listener = LiveListener.open(url(streamOf(id)), cookie(stranger));
+            assertThat(listener.status()).isEqualTo(200);
+            assertThat(listener.nextMessage()).isEqualTo("{\"topic\":\"journal:%s\",\"type\":\"gone\"}".formatted(id));
+            assertThat(listener.next()).isEqualTo(Event.END);
         }
         assertThat(LiveListener.open(url(streamOf(campaignId)), null).status()).isEqualTo(401);
     }
