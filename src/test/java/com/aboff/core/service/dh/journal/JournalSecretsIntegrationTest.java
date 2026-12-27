@@ -125,6 +125,9 @@ class JournalSecretsIntegrationTest {
     private JournalPicture pictureForAll;
     private JournalPicture pictureOnPageForSam;
     private JournalPicture pictureInPartForSam;
+    private JournalPicture pictureInText;
+    private JournalPicture pictureInLine;
+    private JournalPicture pictureInLineForSam;
 
     /** A page, a line, a picture, a map and a pin of another campaign. */
     private final List<String> foreignIds = new ArrayList<>();
@@ -349,13 +352,24 @@ class JournalSecretsIntegrationTest {
      * players see names some of them where no picture is shown. Each file says what its picture is.
      */
     private void storePictures(List<JournalPage> hiddenPages, JournalPage foreign) {
-        pictureForAll = picture(campaign, "Harbor");
+        pictureForAll = pictureNamedInSecret();
         harbor.setPicture(pictureForAll);
-        pictureOnPageForSam = picture(campaign, SAM_ONLY);
+        pictureOnPageForSam = pictureNamedInSecret();
         pageForSam.setPicture(pictureOnPageForSam);
         pictureInPartForSam = picture(campaign, SAM_ONLY);
         partForSam.setBody("%s ![x](picture:%s)".formatted(SAM_ONLY, pictureInPartForSam.getId()));
-        onlyForSam.addAll(List.of(pictureOnPageForSam.getId(), pictureInPartForSam.getId()));
+        pictureInLineForSam = picture(campaign, SAM_ONLY);
+        lineForSam.setBody("%s ![x](picture:%s)".formatted(SAM_ONLY, pictureInLineForSam.getId()));
+        onlyForSam.addAll(List.of(pictureOnPageForSam.getId(), pictureInPartForSam.getId(),
+                pictureInLineForSam.getId()));
+
+        pictureInText = pictureNamedInSecret();
+        fixture.part(harbor, JournalAudienceKind.ALL, null, "![x](picture:%s)".formatted(pictureInText.getId()));
+        pictureInLine = pictureNamedInSecret();
+        asLine(fixture.part(session, JournalAudienceKind.ALL, null,
+                "![x](picture:%s)".formatted(pictureInLine.getId())));
+        asLine(fixture.part(session, JournalAudienceKind.GM, null,
+                "![x](picture:%s)".formatted(hiddenPicture(campaign).getId())));
 
         String unused = hiddenPicture(campaign).getId();
         fixture.part(harbor, JournalAudienceKind.ALL, "See ![x](picture:%s) or picture:%s".formatted(unused, unused), "words");
@@ -419,6 +433,13 @@ class JournalSecretsIntegrationTest {
     private JournalPicture picture(Campaign owner, String words) {
         JournalPicture picture = fixture.picture(owner, words);
         TestPictures.store(pictureFolder, picture, words);
+        return picture;
+    }
+
+    /** Players see it. What the game master calls it is not for them; its file says nothing of that. */
+    private JournalPicture pictureNamedInSecret() {
+        JournalPicture picture = fixture.picture(campaign, MARKER + ", the traitor");
+        TestPictures.store(pictureFolder, picture, "Docks");
         return picture;
     }
 
@@ -624,7 +645,8 @@ class JournalSecretsIntegrationTest {
             assertThat(unknown.status()).isEqualTo(404);
             for (String pictureId : allPictureIds()) {
                 for (User player : List.of(sam, kim, adminWhoPlays)) {
-                    boolean isVisible = pictureId.equals(pictureForAll.getId())
+                    boolean isVisible = List.of(pictureForAll.getId(), pictureInText.getId(), pictureInLine.getId())
+                                    .contains(pictureId)
                             || player == sam && onlyForSam.contains(pictureId);
                     Call call = new Call(HttpMethod.GET, JOURNAL + "/pictures/{id}" + size, campaign.getId(), pictureId);
                     String tag = "\"%s%s\"".formatted(pictureId, size.isEmpty() ? "" : "-small");
@@ -641,6 +663,25 @@ class JournalSecretsIntegrationTest {
                     }
                 }
             }
+        }
+    }
+
+    /** Not by an entry, a count or an order: the list has the pictures of the texts that go out, no others. */
+    @Test
+    void thePicturesListedWithTextsAreThoseShownInThem() throws Exception {
+        Call harborPage = new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), harbor.getId());
+        Call sessionPage = new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), session.getId());
+        Call table = new Call(HttpMethod.GET, JOURNAL + "/table", campaign.getId());
+
+        assertThat(pictureIds(ask(harborPage, kim, null), "$.pictures")).containsExactly(pictureInText.getId());
+        assertThat(pictureIds(ask(harborPage, sam, null), "$.pictures"))
+                .containsExactly(pictureInPartForSam.getId(), pictureInText.getId());
+        assertThat(pictureIds(ask(sessionPage, kim, null), "$.pictures")).containsExactly(pictureInLine.getId());
+        assertThat(pictureIds(ask(sessionPage, sam, null), "$.pictures"))
+                .containsExactlyInAnyOrder(pictureInLineForSam.getId(), pictureInLine.getId());
+        for (User player : List.of(sam, kim)) {
+            assertThat(pictureIds(ask(table, player, null), "$.page.pictures")).containsExactly(pictureInText.getId());
+            assertThat(pictureIds(ask(table, player, null), "$.pictures")).containsExactly(pictureInLine.getId());
         }
     }
 
@@ -816,6 +857,10 @@ class JournalSecretsIntegrationTest {
             secrets.add(String.valueOf(PLACE_FOR_SAM));
         }
         return secrets;
+    }
+
+    private static List<String> pictureIds(Answer answer, String list) {
+        return JsonPath.read(answer.body(), list + "[*].id");
     }
 
     private Answer ask(Call call, User visitor, User asPlayer) throws Exception {

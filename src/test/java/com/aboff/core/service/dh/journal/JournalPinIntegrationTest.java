@@ -242,9 +242,10 @@ class JournalPinIntegrationTest {
                 { "pins": [
                     { "id": "%s", "x": 0.5, "y": 0.1, "label": "The inn", "sign": "INN", "forYou": true,
                       "link": { "id": "%s", "kind": "PLACE", "title": "The Old Inn", "summary": "Warm beds",
-                                "picture": { "id": "%s", "title": "Sign", "width": 800, "height": 600 } } },
+                                "picture": { "id": "%s", "width": 800, "height": 600 } } },
                     { "id": "%s", "x": 0.5, "y": 0.9, "sign": "INN", "forYou": false } ] }
-                """.formatted(high.getId(), inn.getId(), inn.getPicture().getId(), low.getId())));
+                """.formatted(high.getId(), inn.getId(), inn.getPicture().getId(), low.getId())))
+                .andExpect(jsonPath("$.pins[0].link.picture.title").doesNotExist());
         assertThat(pinsSeenBy(kim)).containsExactly(low.getId());
         read(get(PAGE, campaign.getId(), inn.getId()), sam)
                 .andExpect(jsonPath("$.mentionedIn[0].id").value(map.getId())).andExpect(jsonPath("$.pins").isEmpty());

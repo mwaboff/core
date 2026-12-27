@@ -21,6 +21,7 @@ import java.util.List;
  * @param parts the parts the player may see, in order
  * @param lines the lines of the session the player may see, the oldest first
  * @param pins the pins on a map the player may see, from top to bottom
+ * @param pictures the pictures in the texts of the parts and lines, each once, in the order of the texts
  * @param mentionedIn the other pages with a link to this one that the player may see, left out on the table
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -36,6 +37,7 @@ public record PlayerJournalPageResponse(
         List<Part> parts,
         List<Line> lines,
         List<Pin> pins,
+        List<JournalTextPictureResponse> pictures,
         List<JournalPageRefResponse> mentionedIn) {
 
     /**

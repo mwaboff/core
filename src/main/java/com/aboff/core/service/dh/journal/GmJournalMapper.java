@@ -78,6 +78,7 @@ class GmJournalMapper {
                 parts,
                 page.lines().stream().map(this::toLine).toList(),
                 page.pins().stream().map(pin -> toPin(pin, journal)).toList(),
+                journal.picturesIn(page.texts()),
                 page.kind() == JournalPageKind.SESSION ? toRefs(page.shown(), journal) : null,
                 journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList(),
                 change);

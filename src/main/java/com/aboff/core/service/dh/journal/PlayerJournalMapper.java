@@ -80,11 +80,13 @@ class PlayerJournalMapper {
      * @return the answer
      */
     JournalTableResponse toTable(VisibleJournal journal) {
-        List<VisibleLine> lines = journal.runningSession().map(VisiblePage::lines).orElse(List.of());
+        List<VisibleLine> allLines = journal.runningSession().map(VisiblePage::lines).orElse(List.of());
+        List<VisibleLine> lines = allLines.subList(Math.max(0, allLines.size() - LINES_ON_TABLE), allLines.size());
         VisiblePage page = journal.table() == null ? null : journal.page(journal.table().pageId()).orElseThrow();
         return new JournalTableResponse(
                 page == null ? null : toPageMentionedIn(page, journal, null),
-                lines.stream().skip(Math.max(0, lines.size() - LINES_ON_TABLE)).map(this::toLine).toList(),
+                lines.stream().map(this::toLine).toList(),
+                journal.picturesIn(lines.stream().map(VisibleLine::part).toList()),
                 toFear(journal.fear()));
     }
 
@@ -106,6 +108,7 @@ class PlayerJournalMapper {
                 parts,
                 page.lines().stream().map(this::toLine).toList(),
                 page.pins().stream().map(pin -> toPin(pin, journal)).toList(),
+                journal.picturesIn(page.texts()),
                 mentionedIn);
     }
 
