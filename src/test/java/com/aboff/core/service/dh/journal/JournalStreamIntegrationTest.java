@@ -23,7 +23,8 @@ import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuthenticationService;
 import com.aboff.core.service.dh.CampaignService;
 import com.aboff.core.service.dh.CharacterSheetService;
-import com.aboff.core.service.dh.journal.JournalListener.Event;
+import com.aboff.core.service.live.LiveListener;
+import com.aboff.core.service.live.LiveListener.Event;
 import com.jayway.jsonpath.JsonPath;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
@@ -120,7 +121,7 @@ class JournalStreamIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     private final HttpClient http = HttpClient.newHttpClient();
-    private final List<JournalListener> listeners = new ArrayList<>();
+    private final List<LiveListener> listeners = new ArrayList<>();
     private final Map<Long, String> cookies = new HashMap<>();
 
     private User gameMaster;
@@ -145,7 +146,7 @@ class JournalStreamIntegrationTest {
 
     @AfterEach
     void tearDown() throws Exception {
-        for (JournalListener listener : listeners) {
+        for (LiveListener listener : listeners) {
             listener.close();
         }
     }
@@ -154,7 +155,7 @@ class JournalStreamIntegrationTest {
 
     @Test
     void aStreamBeginsWithTheRevisionOfTheStatus() throws Exception {
-        JournalListener listener = listen(sam);
+        LiveListener listener = listen(sam);
 
         assertThat(listener.status()).isEqualTo(200);
         assertThat(listener.header("Content-Type")).startsWith("text/event-stream");
@@ -174,14 +175,21 @@ class JournalStreamIntegrationTest {
         assertThat(get("/api/auth/me", sam).statusCode()).isEqualTo(200);
     }
 
+    /** Whether there is such a campaign, was one, or never was. */
     @Test
-    void whoeverHasNoAccessGetsTheSameBareAnswer() throws Exception {
-        for (String address : List.of(streamOf(campaignId), streamOf(999_999_999L))) {
-            HttpResponse<String> answer = get(address, stranger);
-            assertThat(answer.statusCode()).isEqualTo(404);
-            assertThat(answer.body()).isEmpty();
+    void whoeverHasNoAccessGetsTheSameAnswer() throws Exception {
+        Long deletedId = inTransaction(fixture -> fixture.campaign("Deleted",
+                entityManager.getReference(User.class, gameMaster.getId()),
+                entityManager.getReference(User.class, stranger.getId()))).getId();
+        campaignService.deleteCampaign(deletedId, asGameMaster);
+
+        for (Long id : List.of(campaignId, deletedId, 999_999_999L)) {
+            LiveListener listener = LiveListener.open(url(streamOf(id)), cookie(stranger));
+            assertThat(listener.status()).isEqualTo(200);
+            assertThat(listener.nextMessage()).isEqualTo("{\"topic\":\"journal:%s\",\"type\":\"gone\"}".formatted(id));
+            assertThat(listener.next()).isEqualTo(Event.END);
         }
-        assertThat(JournalListener.open(url(streamOf(campaignId)), null).status()).isEqualTo(401);
+        assertThat(LiveListener.open(url(streamOf(campaignId)), null).status()).isEqualTo(401);
     }
 
     /** 204 tells the browser not to come back. Streams nobody reads any more make room again. */
@@ -193,7 +201,7 @@ class JournalStreamIntegrationTest {
         assertThat(listen(sam).status()).isEqualTo(204);
         assertThat(listen(kim).status()).isEqualTo(200);
 
-        for (JournalListener listener : listeners) {
+        for (LiveListener listener : listeners) {
             listener.close();
         }
         for (int i = 0; listen(sam).status() == 204; i++) {
@@ -207,8 +215,8 @@ class JournalStreamIntegrationTest {
 
     @Test
     void everyoneHearsOfWhatTheyMaySee() throws Exception {
-        JournalListener forSam = listenFromNowOn(sam);
-        JournalListener forGameMaster = listenFromNowOn(gameMaster);
+        LiveListener forSam = listenFromNowOn(sam);
+        LiveListener forGameMaster = listenFromNowOn(gameMaster);
 
         String pageId = createPage("Harbor");
         assertThat(forGameMaster.next().data()).contains(revisionOf(gameMaster));
@@ -221,8 +229,8 @@ class JournalStreamIntegrationTest {
     void everyoneHearsOfTheCampaignAsFarAsItConcernsThem() throws Exception {
         String session = sessionService.startSession(campaignId, new JournalSessionRequest(1, null), asGameMaster).id();
         give(JournalItemType.PAGE, session, FOR_ALL);
-        JournalListener forGameMaster = listenFromNowOn(gameMaster);
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forGameMaster = listenFromNowOn(gameMaster);
+        LiveListener forSam = listenFromNowOn(sam);
 
         String invite = campaignService.generateInvite(campaignId, asGameMaster).getToken();
         campaignService.joinViaInvite(invite, auth(stranger));
@@ -241,8 +249,8 @@ class JournalStreamIntegrationTest {
     @Test
     void playersReadTheLineWhileItIsWritten() throws Exception {
         String lineId = startLiveLine("T");
-        JournalListener forSam = listenFromNowOn(sam);
-        JournalListener forGameMaster = listenFromNowOn(gameMaster);
+        LiveListener forSam = listenFromNowOn(sam);
+        LiveListener forGameMaster = listenFromNowOn(gameMaster);
 
         type(lineId, "The river", true);
         Event typed = forSam.next();
@@ -269,8 +277,8 @@ class JournalStreamIntegrationTest {
     void nobodyHearsThatSomethingHiddenHasChanged() throws Exception {
         String lineId = startLiveLine("T");
         String openPage = shareNewPage();
-        JournalListener forKim = listenFromNowOn(kim);
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forKim = listenFromNowOn(kim);
+        LiveListener forSam = listenFromNowOn(sam);
 
         String hiddenPage = createPage(MARKER);
         assertNextIsTheLine(lineId, "[words](page:%s)".formatted(hiddenPage), forKim, forSam);
@@ -288,6 +296,8 @@ class JournalStreamIntegrationTest {
         String hiddenLine = sessionService.addLine(campaignId,
                 new CreateJournalLineRequest(MARKER, FOR_GM, false, null), asGameMaster).line().id();
         assertNextIsTheLine(lineId, "[words](page:%s".formatted(hiddenPage), forKim, forSam);
+        type(hiddenLine, MARKER + " is typed", true);
+        assertNextIsTheLine(lineId, "after typing on a hidden line", forKim, forSam);
 
         campaignService.updateFear(campaignId, new UpdateCampaignFearRequest(7), asGameMaster);
         assertNextIsTheLine(lineId, "words", forKim, forSam);
@@ -300,7 +310,7 @@ class JournalStreamIntegrationTest {
         pageService.deletePage(campaignId, hiddenPage, asGameMaster);
         assertNextIsTheLine(lineId, "words at last", forKim, forSam);
 
-        for (JournalListener listener : List.of(forKim, forSam)) {
+        for (LiveListener listener : List.of(forKim, forSam)) {
             assertThat(listener.raw()).contains("words at last")
                     .doesNotContain(MARKER, hiddenPage, hiddenPart, hiddenLine);
         }
@@ -312,8 +322,8 @@ class JournalStreamIntegrationTest {
         Long sheetId = storeCharacter();
         createPageOf(sheetId);
         String lineId = startLiveLine("T");
-        JournalListener forSam = listenFromNowOn(sam);
-        JournalListener forKim = listenFromNowOn(kim);
+        LiveListener forSam = listenFromNowOn(sam);
+        LiveListener forKim = listenFromNowOn(kim);
         String before = revisionOf(kim);
 
         sheetService.updateCharacterSheet(sheetId,
@@ -332,8 +342,8 @@ class JournalStreamIntegrationTest {
         Long sheetId = storeCharacter();
         give(JournalItemType.PAGE, createPageOf(sheetId), FOR_ALL);
         String lineId = startLiveLine("T");
-        JournalListener forSam = listenFromNowOn(sam);
-        JournalListener forKim = listenFromNowOn(kim);
+        LiveListener forSam = listenFromNowOn(sam);
+        LiveListener forKim = listenFromNowOn(kim);
 
         sheetService.deleteCharacterSheet(sheetId, auth(sam));
         createPage(MARKER);
@@ -345,7 +355,7 @@ class JournalStreamIntegrationTest {
     @Test
     void aLiveLineThatIsLeftEmptyDoesNotGiveAHiddenChangeAway() throws Exception {
         String lineId = startLiveLine("T");
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forSam = listenFromNowOn(sam);
         assertNextIsTheLine(lineId, "", forSam);
 
         inTransaction(_ -> entityManager
@@ -367,8 +377,8 @@ class JournalStreamIntegrationTest {
         String otherHiddenPage = createPage(MARKER);
         String openPin = addPin(mapId, "The inn", hiddenPage);
         give(JournalItemType.PIN, openPin, FOR_ALL);
-        JournalListener forKim = listenFromNowOn(kim);
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forKim = listenFromNowOn(kim);
+        LiveListener forSam = listenFromNowOn(sam);
 
         String hiddenPin = addPin(mapId, MARKER, null);
         assertNextIsTheLine(lineId, "added", forKim, forSam);
@@ -400,17 +410,17 @@ class JournalStreamIntegrationTest {
         String mapForAll = shareNewMap();
         String mapForSam = createMap();
         give(JournalItemType.PAGE, mapForSam, new JournalAudienceDto(JournalAudienceKind.SOME, List.of(sam.getId())));
-        JournalListener forGameMaster = listenFromNowOn(gameMaster);
-        JournalListener forSam = listenFromNowOn(sam);
-        JournalListener forKim = listenFromNowOn(kim);
+        LiveListener forGameMaster = listenFromNowOn(gameMaster);
+        LiveListener forSam = listenFromNowOn(sam);
+        LiveListener forKim = listenFromNowOn(kim);
 
         ping(mapForSam, sam);
         ping(mapForAll, gameMaster);
 
-        for (JournalListener listener : List.of(forGameMaster, forSam)) {
+        for (LiveListener listener : List.of(forGameMaster, forSam)) {
             assertThat(listener.next()).isEqualTo(pingOf(mapForSam, sam.getUsername()));
         }
-        for (JournalListener listener : List.of(forGameMaster, forSam, forKim)) {
+        for (LiveListener listener : List.of(forGameMaster, forSam, forKim)) {
             assertThat(listener.next()).isEqualTo(pingOf(mapForAll, "GM"));
         }
         assertThat(forKim.raw()).doesNotContain(mapForSam, sam.getUsername());
@@ -420,7 +430,7 @@ class JournalStreamIntegrationTest {
     void nobodySeesAPingOnAMapThatWasHidden() throws Exception {
         String lineId = startLiveLine("T");
         String mapId = shareNewMap();
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forSam = listenFromNowOn(sam);
 
         give(JournalItemType.PAGE, mapId, FOR_GM);
         ping(mapId, gameMaster);
@@ -446,20 +456,20 @@ class JournalStreamIntegrationTest {
     @Test
     void whoeverIsKickedHearsNothingMore() throws Exception {
         String lineId = startLiveLine("T");
-        JournalListener forSam = listenFromNowOn(sam);
-        JournalListener forKim = listenFromNowOn(kim);
+        LiveListener forSam = listenFromNowOn(sam);
+        LiveListener forKim = listenFromNowOn(kim);
 
         campaignService.kickPlayer(campaignId, sam.getId(), asGameMaster);
         type(lineId, "Without them", true);
 
         assertThat(forSam.next()).isEqualTo(Event.END);
-        assertThat(listen(sam).status()).isEqualTo(404);
+        assertHasNoAccess(listen(sam));
         assertThat(forKim.next().name()).isEqualTo("line");
     }
 
     @Test
     void gameMastersHearWhenAPlayerLeaves() throws Exception {
-        JournalListener forGameMaster = listenFromNowOn(gameMaster);
+        LiveListener forGameMaster = listenFromNowOn(gameMaster);
 
         campaignService.leaveCampaign(campaignId, auth(sam));
 
@@ -468,7 +478,7 @@ class JournalStreamIntegrationTest {
 
     @Test
     void whoeverBecomesAGameMasterGetsANewStream() throws Exception {
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forSam = listenFromNowOn(sam);
 
         campaignService.addGameMaster(campaignId, sam.getId(), asGameMaster);
 
@@ -478,8 +488,8 @@ class JournalStreamIntegrationTest {
 
     @Test
     void signingOutEndsTheStreamsOfThatUser() throws Exception {
-        JournalListener forSam = listenFromNowOn(sam);
-        JournalListener forKim = listenFromNowOn(kim);
+        LiveListener forSam = listenFromNowOn(sam);
+        LiveListener forKim = listenFromNowOn(kim);
 
         assertThat(send(HttpRequest.newBuilder().POST(HttpRequest.BodyPublishers.noBody()), "/api/auth/logout", sam)
                 .statusCode()).isEqualTo(204);
@@ -493,7 +503,7 @@ class JournalStreamIntegrationTest {
     /** Banning and deleting an account do this. */
     @Test
     void endingAllSignInsEndsTheStreams() throws Exception {
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forSam = listenFromNowOn(sam);
 
         authenticationService.invalidateAllUserTokens(sam.getId());
 
@@ -502,19 +512,19 @@ class JournalStreamIntegrationTest {
 
     @Test
     void aDeletedCampaignEndsTheStreams() throws Exception {
-        JournalListener forSam = listenFromNowOn(sam);
+        LiveListener forSam = listenFromNowOn(sam);
 
         campaignService.deleteCampaign(campaignId, asGameMaster);
 
-        assertThat(forSam.next()).isEqualTo(Event.END);
-        assertThat(listen(sam).status()).isEqualTo(404);
+        assertHasNoAccess(forSam);
+        assertHasNoAccess(listen(sam));
     }
 
     /** Neither the server's end nor a reader who leaves is an error, and the login isn't asked for again. */
     @Test
     void theEndOfAStreamIsNoErrorInTheLog(CapturedOutput log) throws Exception {
-        JournalListener ended = listenFromNowOn(sam);
-        JournalListener left = listenFromNowOn(kim);
+        LiveListener ended = listenFromNowOn(sam);
+        LiveListener left = listenFromNowOn(kim);
 
         authenticationService.invalidateAllUserTokens(sam.getId());
         assertThat(ended.next()).isEqualTo(Event.END);
@@ -534,7 +544,7 @@ class JournalStreamIntegrationTest {
         ConfigurableApplicationContext server = SpringApplication.run(CoreApplication.class,
                 "--spring.config.additional-location=classpath:application-test.properties", "--server.port=0",
                 "--spring.datasource.url=jdbc:h2:mem:stopping;DB_CLOSE_DELAY=-1;MODE=PostgreSQL");
-        JournalListener listener;
+        LiveListener listener;
         try (server) {
             EntityManager entities = server.getBean(EntityManager.class);
             User player = new TransactionTemplate(server.getBean(PlatformTransactionManager.class)).execute(status -> {
@@ -545,7 +555,7 @@ class JournalStreamIntegrationTest {
             });
             String token = server.getBean(AuthenticationService.class)
                     .issueToken(player, "test", "test", "127.0.0.1").getToken();
-            listener = JournalListener.open("http://127.0.0.1:%s%s".formatted(
+            listener = LiveListener.open("http://127.0.0.1:%s%s".formatted(
                     server.getEnvironment().getProperty("local.server.port"), streamOf(campaignId)),
                     "AUTH_TOKEN=" + token);
             listeners.add(listener);
@@ -560,22 +570,27 @@ class JournalStreamIntegrationTest {
 
     // ==================== HELPERS ====================
 
-    private JournalListener listen(User user) throws Exception {
-        JournalListener listener = JournalListener.open(url(streamOf(campaignId)), cookie(user));
+    private LiveListener listen(User user) throws Exception {
+        LiveListener listener = LiveListener.open(url(streamOf(campaignId)), cookie(user));
         listeners.add(listener);
         return listener;
     }
 
     /** Listens, and takes the first event away that every stream begins with. */
-    private JournalListener listenFromNowOn(User user) throws Exception {
-        JournalListener listener = listen(user);
+    private LiveListener listenFromNowOn(User user) throws Exception {
+        LiveListener listener = listen(user);
         assertThat(listener.next().name()).isEqualTo("changed");
         return listener;
     }
 
-    private void assertNextIsTheLine(String lineId, String text, JournalListener... players) throws Exception {
+    private static void assertHasNoAccess(LiveListener listener) throws Exception {
+        assertThat(listener.next()).isEqualTo(new Event("gone", ""));
+        assertThat(listener.next()).isEqualTo(Event.END);
+    }
+
+    private void assertNextIsTheLine(String lineId, String text, LiveListener... players) throws Exception {
         type(lineId, text, true);
-        for (JournalListener player : players) {
+        for (LiveListener player : players) {
             assertThat(player.next().name()).as("before: %s", text).isEqualTo("line");
         }
     }
@@ -671,7 +686,7 @@ class JournalStreamIntegrationTest {
     }
 
     private static String streamOf(Long campaignId) {
-        return "/api/dh/campaigns/" + campaignId + "/journal/stream";
+        return "/api/live?on=journal:" + campaignId;
     }
 
     private String url(String path) {

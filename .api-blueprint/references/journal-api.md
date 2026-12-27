@@ -301,55 +301,29 @@ A small answer for asking often.
 - `hasNews`: always `false` for a game master.
 - `table`: a TableNote, left out if nothing is on the table.
 
-### GET /api/dh/campaigns/{campaignId}/journal/stream
+### Live: the topic journal:{campaignId}
 
-A connection that stays open and tells when to look again: server-sent events, for `EventSource` in a browser.
+Whoever may read the journal can listen to it on the page's [live connection](live-api.md), `GET /api/live?on=journal:12`.
 
-**Response:** `200 OK`, `text/event-stream`
-
-```
-retry:3127
-
-event:changed
-data:{"revision":"q8Zt0cW3yB-5mXk2LrPf1A"}
-
-event:line
-data:{"pageId":"k3x9m2qp7d4w","lineId":"m2qp7d4wk3x9","text":"The river runs ba","live":true}
-
-event:ping
-data:{"pageId":"h2wk3x9m2qp7","x":0.4,"y":0.6,"name":"Maren"}
-
-event:beat
-data:{}
-```
-
-| Event | When |
-|-------|------|
-| `changed` | Right after connecting, and whenever something the reader may see has changed. `revision` is the one of the status. Several changes can arrive as one event. For characters see below |
-| `line` | For players only, with each change of the live line: all of its text, but only the words of links. `live` is `false` with the last one. A text that is overtaken, by the next one or by the end of the line, is left out; then `changed` follows |
-| `ping` | Somebody points at a spot on a map the reader may see, see [below](#post-apidhcampaignscampaignidjournalpagesmapidpings). Also to the one who pinged |
-| `beat` | After 25 seconds of silence. If it doesn't come, the connection is broken |
+| `type` | `data` | When |
+|--------|--------|------|
+| `changed` | `{ "revision": "q8Zt0cW3yB-5mXk2LrPf1A" }` | Right after connecting, and whenever something the reader may see has changed. `revision` is the one of the status. For characters see below |
+| `line` | `{ "pageId": "k3x9m2qp7d4w", "lineId": "m2qp7d4wk3x9", "text": "The river runs ba", "live": true }` | For players only, with each change of the live line: all of its text, but only the words of links. `live` is `false` with the last one. A text that is overtaken, by the next one or by the end of the line, is left out; then `changed` follows |
+| `ping` | `{ "pageId": "h2wk3x9m2qp7", "x": 0.4, "y": 0.6, "name": "Maren" }` | Somebody points at a spot on a map the reader may see, see [below](#post-apidhcampaignscampaignidjournalpagesmapidpings). Also to the one who pinged |
+| `gone` | | The reader has no access any more, or the campaign was deleted |
 
 - While a line is live, its text alone sends no `changed`, although the revision is a new one.
 - A change of a character, such as a new level, sends no `changed` either, only a new title of its page does. Ask
   for the status now and then to notice it.
-- Nothing is repeated after an interruption. The first `changed` of the new connection tells whether something
-  was missed.
-- The server ends every connection after 30 minutes, and sooner when it stops, when the user signs out on any
-  device, when their place in the campaign changes and when the campaign is deleted. The browser then connects
-  again by itself, after the time in `retry`, between one and five seconds.
-- A user can have 10 connections. The next one gets `204 No Content`, after which a browser doesn't try again by
-  itself.
-- Whoever has no access gets `404` without a body.
 
 ### POST /api/dh/campaigns/{campaignId}/journal/pages/{mapId}/pings
 
-Points at a spot on a map. Whoever may see the map may do this, and all who may see it and are connected to the stream
-get a `ping`. It isn't stored: who isn't connected never hears of it.
+Points at a spot on a map. Whoever may see the map may do this, and all who may see it and listen to the journal get a
+`ping`. It isn't stored: who isn't connected never hears of it.
 
 **Request Body:** `{ "x": 0.4, "y": 0.6 }`, places as for a pin.
 
-- `name` in the event is made here: the player's character in this campaign, their user name if they have none or
+- `name` in the message is made here: the player's character in this campaign, their user name if they have none or
   several, and `GM` for a game master.
 - More than four in a second from one user are dropped, with the same answer.
 

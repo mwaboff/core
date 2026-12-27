@@ -131,7 +131,6 @@ Authentication: Players of the campaign and its game masters, who read a player'
 | GET | /api/dh/campaigns/{campaignId}/journal/search?q= | Search what a player sees |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm/search?q= | Search everything (game masters) |
 | GET | /api/dh/campaigns/{campaignId}/journal/status | Whether the journal changed or has news |
-| GET | /api/dh/campaigns/{campaignId}/journal/stream | Be told at once when the journal changes (server-sent events) |
 | PUT | /api/dh/campaigns/{campaignId}/journal/pages/{pageId}/seen | Mark a page as opened |
 | POST | /api/dh/campaigns/{campaignId}/journal/pages/{mapId}/pings | Point at a spot on a map |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm | List all pages, characters, NPCs and players (GM) |
@@ -156,6 +155,19 @@ Authentication: Players of the campaign and its game masters, who read a player'
 | DELETE | /api/dh/campaigns/{campaignId}/journal/gm/lines/{lineId} | Delete a line (GM) |
 
 Full documentation: `references/journal-api.md`
+
+---
+
+### Live
+
+Base path: `/api/live`
+Authentication: Authenticated
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | /api/live?on= | Be told at once when something the page shows changes (server-sent events) |
+
+Full documentation: `references/live-api.md`
 
 ---
 
@@ -288,7 +300,8 @@ Includes 16 enums (Role, Trait, CardType, DomainCardType, SubclassLevel, Feature
 | `references/admin-api.md` | Login history, ban/unban, role management — 6 endpoints |
 | `references/character-sheets-api.md` | Character sheet CRUD with 16 expand fields, level-up system (incl. `UPGRADE_COMBO_DIE`), Hope & Fear resources (Focus/Favor/Combo Die/transformations/martial stances), card state (uses, switched-on actions, one-time choices, tokens), notes — 10 endpoints |
 | `references/campaigns-api.md` | Campaign management with player/GM operations — 14 endpoints |
-| `references/journal-api.md` | A campaign's journal, for players and game masters: pages, who sees them, pictures, sessions and their lines, the table, search, status and news — 25 endpoints |
+| `references/journal-api.md` | A campaign's journal, for players and game masters: pages, who sees them, pictures, sessions and their lines, the table, search, status and news — 29 endpoints |
+| `references/live-api.md` | The one live connection of a page: topics, messages, when it ends — 1 endpoint |
 | `references/adversaries-api.md` | Adversary CRUD — 8 endpoints |
 | `references/encounters-api.md` | Encounter management — 9 endpoints |
 | `references/countdowns-api.md` | GM-only campaign countdowns, tick and loop behaviour — 6 endpoints |

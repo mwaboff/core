@@ -16,6 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.ByteArrayOutputStream;
@@ -68,6 +69,12 @@ class WebConfigIntegrationTest {
         int countPlayers(@PathVariable Long campaignId) {
             return campaignRepository.findActiveById(campaignId).orElseThrow().getPlayers().size();
         }
+
+        /** Stands at the address of the live connection, but answers only with this parameter. */
+        @GetMapping(value = "/api/live", params = "campaignId")
+        int countPlayersLive(@RequestParam Long campaignId) {
+            return countPlayers(campaignId);
+        }
     }
 
     @BeforeEach
@@ -90,6 +97,12 @@ class WebConfigIntegrationTest {
     void anAnswerThatMayBeSlowKeepsNoSession() {
         assertThat(browser.get("/api/dh/campaigns/%d/journal/pictures/test/players".formatted(campaign.getId()))
                 .statusCode()).isEqualTo(500);
+    }
+
+    /** It stays open for half an hour, so nothing its request reads may keep a database connection. */
+    @Test
+    void theLiveConnectionKeepsNoSession() {
+        assertThat(browser.get("/api/live?campaignId=" + campaign.getId()).statusCode()).isEqualTo(500);
     }
 
     /** More phones with a slow network than there are database connections. */
