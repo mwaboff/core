@@ -217,6 +217,20 @@ class JournalPinIntegrationTest {
 
     @Test
     void aPlayerReadsThePinsFromTopToBottom() throws Exception {
+        for (double[] place : new double[][] {{0.5, 0.9}, {0.8, 0.3}, {0.1, 0.6}, {0.2, 0.3}, {0.9, 0.1}, {0.4, 0.3}}) {
+            JournalPin pin = fixture.pin(map, JournalAudienceKind.ALL, null, null);
+            pin.setX(place[0]);
+            pin.setY(place[1]);
+        }
+
+        String page = succeed(read(get(PAGE, campaign.getId(), map.getId()), sam));
+
+        assertThat(JsonPath.<List<Double>>read(page, "$.pins[*].y")).containsExactly(0.1, 0.3, 0.3, 0.3, 0.6, 0.9);
+        assertThat(JsonPath.<List<Double>>read(page, "$.pins[*].x")).containsExactly(0.9, 0.2, 0.4, 0.8, 0.1, 0.5);
+    }
+
+    @Test
+    void aPlayerReadsThePinsForThemAndWhereTheyLead() throws Exception {
         inn.setSummary("Warm beds");
         inn.setPicture(fixture.picture(campaign, "Sign"));
         JournalPin low = fixture.pin(map, JournalAudienceKind.ALL, null, null);
@@ -342,6 +356,16 @@ class JournalPinIntegrationTest {
             ping(forSam, person).andExpect(status().isNoContent());
         }
         ping(forSam, kim).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void nobodyPingsOnAMapOfAnotherCampaign() throws Exception {
+        JournalPage foreign = fixture.openPage(
+                fixture.campaign("Beta", gameMaster, sam), JournalPageKind.MAP, "Elsewhere");
+
+        for (User person : List.of(gameMaster, sam, kim)) {
+            ping(foreign, person).andExpect(status().isNotFound());
+        }
     }
 
     @Test
