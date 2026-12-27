@@ -25,6 +25,16 @@ interface JournalPageRepository extends JpaRepository<JournalPage, String> {
     List<JournalPage> findAllOfCampaign(@Param("campaignId") Long campaignId);
 
     /**
+     * Finds a page, whether or not anybody sees it.
+     *
+     * @param campaignId the ID of the campaign
+     * @param pageId the ID of the page
+     * @return the page, empty if this campaign has none with this ID
+     */
+    @Query("SELECT p FROM JournalPage p WHERE p.id = :pageId AND p.campaign.id = :campaignId")
+    Optional<JournalPage> findOfCampaign(@Param("campaignId") Long campaignId, @Param("pageId") String pageId);
+
+    /**
      * Finds the page a character sheet is tied to, whether or not the sheet is still in the campaign.
      *
      * @param campaignId the ID of the campaign

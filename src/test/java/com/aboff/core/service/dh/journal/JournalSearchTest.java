@@ -9,10 +9,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import static com.aboff.core.service.dh.journal.JournalExamples.FOR_ALL;
+import static com.aboff.core.service.dh.journal.JournalExamples.FOR_SAM;
 import static com.aboff.core.service.dh.journal.JournalExamples.NOW;
 import static com.aboff.core.service.dh.journal.JournalExamples.journal;
+import static com.aboff.core.service.dh.journal.JournalExamples.map;
 import static com.aboff.core.service.dh.journal.JournalExamples.page;
 import static com.aboff.core.service.dh.journal.JournalExamples.part;
+import static com.aboff.core.service.dh.journal.JournalExamples.pin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -28,11 +32,25 @@ class JournalSearchTest {
                 page("text", "A", null, NOW, part("t", null, "the bell rings", NOW)),
                 page("heading", "B", null, NOW, part("h", "The bell", "It rings", NOW)),
                 page("summary", "C", "Near the bell", NOW),
+                map("label", "Map", pin("x", null, FOR_ALL), pin("l", "The bell", FOR_SAM)),
                 page("title", "The bell", null, NOW),
                 page("none", "D", "Nothing", NOW, part("n", "No", "nothing", NOW)));
 
         assertThat(JournalSearch.find(journal, "bell")).extracting(hit -> hit.page().id())
-                .containsExactly("title", "summary", "heading", "text");
+                .containsExactly("title", "summary", "heading", "text", "label");
+    }
+
+    @Test
+    void theLabelOfAPinIsFoundOnItsMap() {
+        VisibleJournal journal = journal(map("m", "The Harbor", pin("a", "The inn", FOR_SAM), pin("b", "[Bell]", FOR_ALL)));
+
+        assertThat(JournalSearch.find(journal, "harbor inn")).singleElement().satisfies(hit -> {
+            assertThat(hit.part()).isNull();
+            assertThat(hit.snippet()).isEqualTo("The inn");
+            assertThat(hit.audience()).isEqualTo(FOR_SAM);
+        });
+        assertThat(JournalSearch.find(journal, "[bell")).extracting(JournalSearch.Hit::snippet).containsExactly("[Bell]");
+        assertThat(JournalSearch.find(journal, "inn bell")).isEmpty();
     }
 
     @Test

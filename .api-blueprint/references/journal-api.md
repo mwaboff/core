@@ -5,9 +5,9 @@ Base URL: `http://localhost:8080`
 ## Overview
 
 A campaign's journal is made of **pages**, and a page of **parts**. The page of a session also has
-**lines**, short parts written while it is played. A page can lie on the **table**, where all players see
-the same. Those who run the campaign decide
-for each page and each part who may see it. An answer holds only what its reader may see; it never
+**lines**, short parts written while it is played, and a map has **pins**. A page can lie on the **table**,
+where all players see the same. Those who run the campaign decide
+for each page, each part and each pin who may see it. An answer holds only what its reader may see; it never
 says that there is more.
 
 Base path: `/api/dh/campaigns/{campaignId}/journal`
@@ -25,15 +25,15 @@ Nobody else has access. The role a user has on the site (MODERATOR, ADMIN, OWNER
 
 ### Who sees what
 
-`audience` of a page or part is one of:
+`audience` of a page, part or pin is one of:
 
 | Value | Meaning |
 |-------|---------|
 | `GM` | Only the game masters |
-| `ALL` | Every player. On a part: everyone who has its page |
+| `ALL` | Every player. On a part or pin: everyone who has its page |
 | `SOME` | The players named for it |
 
-A player sees a part or line only if they see its page as well. On the table is only what is `ALL`, on a page
+A player sees a part, line or pin only if they see its page as well. On the table is only what is `ALL`, on a page
 that is `ALL`: a page that no longer is leaves the table at once and doesn't come back by itself.
 
 Whoever leaves the campaign or is kicked loses everything they were given by name, and doesn't get it
@@ -81,6 +81,26 @@ At most one is.
 - `live`: `true` while a game master is writing it and everyone reads along, otherwise left out. At most one
   line is live, and only for 30 seconds after its last change. Its text can be empty.
 - For game masters `audience` instead of `forYou`, and `step`, the number of its last change.
+
+### Pin
+
+```json
+{
+  "id": "n1x9m2qp7d4w", "x": 0.41, "y": 0.63, "label": "The inn", "sign": "INN", "forYou": false,
+  "link": { "id": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "picture": { "id": "p4d4wk3x9m2q", "title": "", "width": 1600, "height": 900 } }
+}
+```
+
+A pin on a `MAP` page.
+
+- `x` and `y`: its place from the left and from the top, 0 to 1 of the picture's width and height. So it stays where
+  it is when the map gets another picture.
+- `label` is left out if it has none.
+- `sign`: `STAR`, `TOWN`, `INN`, `FORT`, `BELL`, `BRIDGE`, `TREES`, `ANCHOR`, `MARKET`, `LAMP`, `SHIP`, `SCROLL`, `PERSON`,
+  `SKULL`, `EYE`, `COIN`, `WAVE`, `FIRE` or `CHEST`.
+- `link`: the page it leads to. Left out if it leads nowhere, and if the reader may not see that page: the two can't be
+  told apart. On the table only pages that are `ALL` are linked.
+- For game masters `audience` instead of `forYou`, and `link` has only `id`, `kind` and `title`.
 
 ### Picture
 
@@ -208,6 +228,7 @@ One page.
     { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "forYou": false }
   ],
   "lines": [],
+  "pins": [],
   "mentionedIn": [
     { "id": "s5m2qp7d4wk3", "kind": "SESSION", "title": "The flood" }
   ]
@@ -216,12 +237,13 @@ One page.
 
 - `session` on `SESSION` pages, `character` on `CHARACTER` pages.
 - `lines`: on `SESSION` pages, the oldest first; otherwise empty.
-- `forYou`: `true` if the page, part or line is for some players only, the reader among them.
-- `mentionedIn`: the other pages the reader may see that link to this one, in a text they may see.
+- `pins`: on `MAP` pages, from top to bottom; otherwise empty.
+- `forYou`: `true` if the page, part, line or pin is for some players only, the reader among them.
+- `mentionedIn`: the other pages the reader may see that link to this one, in a text or with a pin they may see.
 
 ### GET /api/dh/campaigns/{campaignId}/journal/search?q={words}
 
-Searches titles, summaries, headings and texts.
+Searches titles, summaries, headings, texts and the labels of pins.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -235,10 +257,10 @@ Searches titles, summaries, headings and texts.
 ]
 ```
 
-- At most 20 pages, each once at its best place: titles first, then summaries, headings and texts.
+- At most 20 pages, each once at its best place: titles first, then summaries, headings, texts and labels.
 - Words may be spread over the title and one other place, so "silas debt" finds the part "A debt" on the
   page "Silas".
-- `partId` only if the words stand in a part.
+- `partId` only if the words stand in a part. For the label of a pin the hit is its map, and `snippet` the label.
 - `snippet` is plain text, about 120 characters around the first word. If the title has all the words, it is
   the summary, or left out.
 
@@ -250,7 +272,7 @@ The table: the page that is shown, what was written last, and the Fear. The same
 
 ```json
 {
-  "page": { "id": "k3x9m2qp7d4w", "kind": "PLACE", "title": "The harbor", "forYou": false, "parts": [], "lines": [] },
+  "page": { "id": "k3x9m2qp7d4w", "kind": "PLACE", "title": "The harbor", "forYou": false, "parts": [], "lines": [], "pins": [] },
   "lines": [ { "id": "m2qp7d4wk3x9", "text": "The river runs backwards.", "at": "2026-12-20T20:14:00", "forYou": false } ],
   "fear": { "value": 7, "max": 12 }
 }
@@ -293,6 +315,9 @@ data:{"revision":"q8Zt0cW3yB-5mXk2LrPf1A"}
 event:line
 data:{"pageId":"k3x9m2qp7d4w","lineId":"m2qp7d4wk3x9","text":"The river runs ba","live":true}
 
+event:ping
+data:{"pageId":"h2wk3x9m2qp7","x":0.4,"y":0.6,"name":"Maren"}
+
 event:beat
 data:{}
 ```
@@ -301,6 +326,7 @@ data:{}
 |-------|------|
 | `changed` | Right after connecting, and whenever something the reader may see has changed. `revision` is the one of the status. Several changes can arrive as one event. For characters see below |
 | `line` | For players only, with each change of the live line: all of its text, but only the words of links. `live` is `false` with the last one. A text that is overtaken, by the next one or by the end of the line, is left out; then `changed` follows |
+| `ping` | Somebody points at a spot on a map the reader may see, see [below](#post-apidhcampaignscampaignidjournalpagesmapidpings). Also to the one who pinged |
 | `beat` | After 25 seconds of silence. If it doesn't come, the connection is broken |
 
 - While a line is live, its text alone sends no `changed`, although the revision is a new one.
@@ -314,6 +340,22 @@ data:{}
 - A user can have 10 connections. The next one gets `204 No Content`, after which a browser doesn't try again by
   itself.
 - Whoever has no access gets `404` without a body.
+
+### POST /api/dh/campaigns/{campaignId}/journal/pages/{mapId}/pings
+
+Points at a spot on a map. Whoever may see the map may do this, and all who may see it and are connected to the stream
+get a `ping`. It isn't stored: who isn't connected never hears of it.
+
+**Request Body:** `{ "x": 0.4, "y": 0.6 }`, places as for a pin.
+
+- `name` in the event is made here: the player's character in this campaign, their user name if they have none or
+  several, and `GM` for a game master.
+- More than four in a second from one user are dropped, with the same answer.
+
+**Response:** `204 No Content`
+
+**Errors:** `404` for a page that isn't a map or that the user may not see, `400` for a spot outside of the map and in an
+ended campaign.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/pages/{pageId}/seen
 
@@ -388,6 +430,7 @@ One page with everything on it. Texts are as typed.
     { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "audience": { "kind": "ALL" } }
   ],
   "lines": [],
+  "pins": [],
   "mentionedIn": []
 }
 ```
@@ -434,6 +477,8 @@ Makes a page that only game masters see.
 
 Replaces the contents of a page, all at once. What is left out is emptied. The page's own audience stays.
 
+Pins aren't part of this and stay as they are.
+
 **Request Body:** as for `POST`, and:
 
 | Field | Type | Required | Description |
@@ -459,12 +504,12 @@ saved. A request that says exactly what is stored already always succeeds, so a 
 
 ### DELETE /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
 
-Deletes a page for good, with its parts. **Response:** `204 No Content`
+Deletes a page for good, with its parts and pins. Pins on other maps that led to it stay, without `link`. **Response:** `204 No Content`
 
 ### GET /api/dh/campaigns/{campaignId}/journal/gm/search?q={words}
 
-Like the search for players, over everything. Each hit also has the `audience` of the part with the words, or
-of the page if they stand in no part. Players get `404`.
+Like the search for players, over everything. Each hit also has the `audience` of the part or pin with the words,
+or of the page if they stand in neither. Players get `404`.
 
 **Response:** `200 OK`
 
@@ -473,6 +518,39 @@ of the page if they stand in no part. Players get `404`.
   { "pageId": "k3x9m2qp7d4w", "partId": "x4wk3x9m2qp7", "kind": "PERSON", "title": "Silas", "snippet": "A debt: He owes Pell money.", "audience": { "kind": "SOME", "userIds": [7] } }
 ]
 ```
+
+---
+
+## Pins for game masters
+
+For everybody else these addresses are a `404`.
+
+### POST /api/dh/campaigns/{campaignId}/journal/gm/pages/{mapId}/pins
+
+Sets a pin that only game masters see.
+
+**Request Body:** `{ "x": 0.41, "y": 0.63, "label": "The inn", "sign": "INN", "linkPageId": "k3x9m2qp7d4w" }`
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `x`, `y` | Number | Yes | 0 to 1 |
+| `label` | String | No | At most 80 characters |
+| `sign` | String | No | Default `STAR` |
+| `linkPageId` | String | No | A page of this campaign |
+
+**Response:** `201 Created` with the [Pin](#pin).
+
+**Errors:** `400` on `pins` if the map has 200, `404` for a page that isn't a map.
+
+### PUT /api/dh/campaigns/{campaignId}/journal/gm/pins/{pinId}
+
+Replaces a pin. What is left out is emptied; the audience stays. If two change it, the last one wins.
+
+**Request Body:** as for `POST`. **Response:** `200 OK` with the pin.
+
+### DELETE /api/dh/campaigns/{campaignId}/journal/gm/pins/{pinId}
+
+Deletes a pin for good. **Response:** `204 No Content`
 
 ---
 
@@ -548,7 +626,7 @@ What a change did, and all that is needed to undo it.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/gm/audience
 
-Changes who a page or a part is for.
+Changes who a page, a part or a pin is for.
 
 **Request Body:**
 
@@ -558,21 +636,21 @@ Changes who a page or a part is for.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | String | Yes | `PAGE` or `PART`; a line is a `PART` |
-| `id` | String | Yes | The ID of the page or part |
+| `type` | String | Yes | `PAGE`, `PART` or `PIN`; a line is a `PART` |
+| `id` | String | Yes | The ID of the page, part or pin |
 | `audience` | Audience | Yes | Who it is for from now on. `400` on `audience.userIds` for somebody who isn't in the list of players |
-| `openPage` | Boolean | No | For a part: whoever it is for gets the page too, if they don't have it. Default `false` |
+| `openPage` | Boolean | No | For a part or pin: whoever it is for gets the page too, if they don't have it. Default `false` |
 
 - Without `openPage` the page stays as it is, so a part can be for somebody who doesn't see it yet.
-- With `openPage`, the players who get the page see this part and nothing else on it: other parts with
-  `ALL` are narrowed to those who had the page before, and the newcomers are taken off parts that name
-  them. `now` and `before` list those parts as well.
-- Changing a page leaves the audiences of its parts alone.
+- With `openPage`, the players who get the page see this part or pin and nothing else on it: all others with
+  `ALL` are narrowed to those who had the page before, and the newcomers are taken off those that name
+  them. `now` and `before` list those as well.
+- Changing a page leaves the audiences of its parts and pins alone.
 
 **Response:** `200 OK` with an AudienceChange.
 
 **Errors:** `400` for a value that isn't valid or an ended campaign, `404` if the campaign's journal has
-no such page or part.
+no such page, part or pin.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/gm/audience/undo
 
@@ -586,7 +664,7 @@ Undoes a change: sets everything in it to `before`, or nothing at all.
 
 - something in it doesn't have the audience in `now` any more, or is gone,
 - `before` names somebody who is no longer a player of the campaign, or
-- a player would see something again, and the page or a part of it has changed since, a text included.
+- a player would see something again, and the page or something on it has changed since, a text included.
 
 ---
 

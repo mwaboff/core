@@ -99,7 +99,7 @@ class JournalTableIntegrationTest {
             read(get(TABLE, campaign.getId()), player).andExpect(content().json("""
                     { "page": { "id": "%s", "kind": "PLACE", "title": "Harbor", "forYou": false,
                                 "parts": [ { "id": "%s", "heading": "Ships", "text": "Three of them", "forYou": false } ],
-                                "lines": [] },
+                                "lines": [], "pins": [] },
                       "lines": [] }
                     """.formatted(harbor.getId(), open.getId()), JsonCompareMode.STRICT));
             for (String address : List.of(JOURNAL, JOURNAL + "/status")) {

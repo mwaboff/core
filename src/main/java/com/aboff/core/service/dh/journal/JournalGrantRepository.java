@@ -19,16 +19,19 @@ interface JournalGrantRepository extends JpaRepository<JournalGrant, Long> {
      * @return the grants of all players
      */
     @Query("SELECT g FROM JournalGrant g LEFT JOIN g.page page LEFT JOIN g.part part LEFT JOIN part.page partPage "
-            + "WHERE page.campaign.id = :campaignId OR partPage.campaign.id = :campaignId")
+            + "LEFT JOIN g.pin pin LEFT JOIN pin.page pinPage "
+            + "WHERE page.campaign.id = :campaignId OR partPage.campaign.id = :campaignId "
+            + "OR pinPage.campaign.id = :campaignId")
     List<JournalGrant> findAllOfCampaign(@Param("campaignId") Long campaignId);
 
     /**
-     * Finds the grants on one page or part.
+     * Finds the grants on one page, part or pin.
      *
-     * @param targetId the ID of the page or part
+     * @param targetId the ID of the page, part or pin
      * @return its grants, those that don't count at the moment included
      */
-    @Query("SELECT g FROM JournalGrant g WHERE g.page.id = :targetId OR g.part.id = :targetId")
+    @Query("SELECT g FROM JournalGrant g WHERE g.page.id = :targetId OR g.part.id = :targetId "
+            + "OR g.pin.id = :targetId")
     List<JournalGrant> findOfTarget(@Param("targetId") String targetId);
 
     /**
@@ -39,6 +42,8 @@ interface JournalGrantRepository extends JpaRepository<JournalGrant, Long> {
      * @return the player's own grants
      */
     @Query("SELECT g FROM JournalGrant g LEFT JOIN g.page page LEFT JOIN g.part part LEFT JOIN part.page partPage "
-            + "WHERE g.user.id = :userId AND (page.campaign.id = :campaignId OR partPage.campaign.id = :campaignId)")
+            + "LEFT JOIN g.pin pin LEFT JOIN pin.page pinPage "
+            + "WHERE g.user.id = :userId AND (page.campaign.id = :campaignId OR partPage.campaign.id = :campaignId "
+            + "OR pinPage.campaign.id = :campaignId)")
     List<JournalGrant> findOfPlayer(@Param("campaignId") Long campaignId, @Param("userId") Long userId);
 }

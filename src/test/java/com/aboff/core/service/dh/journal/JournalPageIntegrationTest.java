@@ -146,7 +146,7 @@ class JournalPageIntegrationTest {
                             { "id": "%s", "heading": "Rooms", "text": "See [nobody](page:zzzzzzzzzzzz)",
                               "audience": { "kind": "ALL" } },
                             { "id": "%s", "text": "A cellar", "audience": { "kind": "GM" } } ],
-                          "lines": [], "mentionedIn": [] }
+                          "lines": [], "pins": [], "mentionedIn": [] }
                         """.formatted(page.getId(), open.getId(), hidden.getId()), JsonCompareMode.STRICT));
     }
 

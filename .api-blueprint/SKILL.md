@@ -126,18 +126,22 @@ Authentication: Players of the campaign and its game masters, who read a player'
 |--------|------|-------------|
 | GET | /api/dh/campaigns/{campaignId}/journal | List the pages and characters a player sees |
 | GET | /api/dh/campaigns/{campaignId}/journal/pages/{pageId} | Get a page as a player sees it |
-| PUT | /api/dh/campaigns/{campaignId}/journal/gm/audience | Change who a page, or a part of it, is for (GM) |
+| PUT | /api/dh/campaigns/{campaignId}/journal/gm/audience | Change who a page, or something on it, is for (GM) |
 | PUT | /api/dh/campaigns/{campaignId}/journal/gm/audience/undo | Undo such a change (GM) |
 | GET | /api/dh/campaigns/{campaignId}/journal/search?q= | Search what a player sees |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm/search?q= | Search everything (game masters) |
 | GET | /api/dh/campaigns/{campaignId}/journal/status | Whether the journal changed or has news |
 | GET | /api/dh/campaigns/{campaignId}/journal/stream | Be told at once when the journal changes (server-sent events) |
 | PUT | /api/dh/campaigns/{campaignId}/journal/pages/{pageId}/seen | Mark a page as opened |
+| POST | /api/dh/campaigns/{campaignId}/journal/pages/{mapId}/pings | Point at a spot on a map |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm | List all pages, characters, NPCs and players (GM) |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId} | Get a page with everything on it (GM) |
 | POST | /api/dh/campaigns/{campaignId}/journal/gm/pages | Create a page (GM) |
 | PUT | /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId} | Replace a page's contents (GM) |
 | DELETE | /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId} | Delete a page (GM) |
+| POST | /api/dh/campaigns/{campaignId}/journal/gm/pages/{mapId}/pins | Set a pin on a map (GM) |
+| PUT | /api/dh/campaigns/{campaignId}/journal/gm/pins/{pinId} | Replace a pin (GM) |
+| DELETE | /api/dh/campaigns/{campaignId}/journal/gm/pins/{pinId} | Delete a pin (GM) |
 | GET | /api/dh/campaigns/{campaignId}/journal/pictures/{pictureId} | Get a picture as a JPEG |
 | POST | /api/dh/campaigns/{campaignId}/journal/gm/pictures | Add a picture (GM) |
 | PUT | /api/dh/campaigns/{campaignId}/journal/gm/pictures/{pictureId} | Change a picture's title (GM) |

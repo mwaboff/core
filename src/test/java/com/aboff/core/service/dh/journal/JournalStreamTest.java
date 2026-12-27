@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.event.JournalLineTyped;
+import com.aboff.core.model.dto.dh.response.journal.JournalPingMessage;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -33,6 +35,7 @@ class JournalStreamTest {
     private final Recorder recorder = new Recorder();
     private volatile String revision = "r1";
     private volatile String liveLineId = "a";
+    private volatile Set<String> mapIds = Set.of("map");
     private JournalStream stream;
 
     /** Writes down what is sent. Holds it up while a reader doesn't read. */
@@ -242,6 +245,79 @@ class JournalStreamTest {
     }
 
     @Test
+    void passesOnPingsToWhoeverSeesTheMap() throws Exception {
+        for (boolean isPlayer : List.of(true, false)) {
+            startAndSkipTheBeginning(isPlayer, LONG, LONG);
+
+            ping("another map", "Pell");
+            ping("map", "Maren");
+            ping("map", "Maren");
+
+            for (int i = 0; i < 2; i++) {
+                assertThat(recorder.next())
+                        .contains("event:ping", "JournalPingMessage[pageId=map, x=0.25, y=0.75, name=Maren]");
+            }
+            stream.close();
+            assertThat(recorder.next()).isEqualTo(END);
+        }
+    }
+
+    /** Hiding the map says so with a look, which goes before everything that waits. */
+    @Test
+    void doesNotSendAPingWhoseMapWasHiddenWhileItWaited() throws Exception {
+        startAndSkipTheBeginning(true, LONG, LONG);
+        recorder.isReading = new CountDownLatch(1);
+        pass("a", "stuck", true, 1);
+        Thread.sleep(100);
+        ping("map", "Maren");
+
+        mapIds = Set.of();
+        revision = "r2";
+        stream.look();
+        recorder.isReading.countDown();
+
+        assertThat(recorder.next()).contains("stuck");
+        assertThat(recorder.next()).contains("event:changed", "r2");
+        pass("a", "later", true, 2);
+        assertThat(recorder.next()).contains("later");
+    }
+
+    @Test
+    void pingsThatWaitDoNotEndTheConnection() throws Exception {
+        startAndSkipTheBeginning(true, LONG, LONG);
+        recorder.isReading = new CountDownLatch(1);
+        pass("a", "stuck", true, 1);
+        Thread.sleep(100);
+
+        for (int i = 1; i <= 100; i++) {
+            ping("map", "ping " + i);
+        }
+        recorder.isReading.countDown();
+
+        assertThat(recorder.next()).contains("stuck");
+        for (int i = 0; i < 8; i++) {
+            assertThat(recorder.next()).containsPattern("name=ping (9[3-9]|100)]");
+        }
+        pass("a", "later", true, 2);
+        assertThat(recorder.next()).contains("later");
+    }
+
+    @Test
+    void dropsAPingThatWaitedTooLong() throws Exception {
+        startAndSkipTheBeginning(true, LONG, LONG);
+        recorder.isReading = new CountDownLatch(1);
+        pass("a", "stuck", true, 1);
+        Thread.sleep(100);
+        ping("map", "Maren");
+        Thread.sleep(3_000);
+        recorder.isReading.countDown();
+
+        assertThat(recorder.next()).contains("stuck");
+        ping("map", "Pell");
+        assertThat(recorder.next()).contains("Pell");
+    }
+
+    @Test
     void endsWhenTheReaderHasNoAccessAnyMore() throws Exception {
         start(() -> {
             throw new EntityNotFoundException("Not found");
@@ -287,7 +363,11 @@ class JournalStreamTest {
     }
 
     private JournalStreamState state(boolean isPlayer) {
-        return new JournalStreamState(isPlayer, revision, revision, liveLineId);
+        return new JournalStreamState(isPlayer, revision, revision, liveLineId, mapIds);
+    }
+
+    private void ping(String mapId, String name) {
+        stream.pass(new JournalPingMessage(mapId, 0.25, 0.75, name));
     }
 
     private void pass(String lineId, String text, boolean isLive, int step) {

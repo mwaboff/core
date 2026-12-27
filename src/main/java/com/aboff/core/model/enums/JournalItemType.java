@@ -9,5 +9,8 @@ public enum JournalItemType {
     PAGE,
 
     /** A part of a page. */
-    PART
+    PART,
+
+    /** A pin on a map. */
+    PIN
 }

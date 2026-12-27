@@ -8,10 +8,12 @@ import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
 import com.aboff.core.model.entity.dh.JournalPicture;
+import com.aboff.core.model.entity.dh.JournalPin;
 import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.model.enums.JournalPinSign;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.CharacterRow;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.NameRow;
@@ -64,6 +66,9 @@ class JournalVisibilityTest {
     private JournalPartRepository partRepository;
 
     @Mock
+    private JournalPinRepository pinRepository;
+
+    @Mock
     private JournalGrantRepository grantRepository;
 
     @Mock
@@ -92,6 +97,7 @@ class JournalVisibilityTest {
 
     private final List<JournalPage> pages = new ArrayList<>();
     private final List<JournalPart> parts = new ArrayList<>();
+    private final List<JournalPin> pins = new ArrayList<>();
     private final List<JournalGrant> grants = new ArrayList<>();
     private final List<JournalPicture> pictures = new ArrayList<>();
 
@@ -101,6 +107,7 @@ class JournalVisibilityTest {
         when(stateRepository.findById(CAMPAIGN)).thenReturn(Optional.of(state));
         when(pageRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(pages);
         when(partRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(parts);
+        when(pinRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(pins);
         when(pictureRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(pictures);
         when(grantRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(grants);
         when(grantRepository.findOfPlayer(eq(CAMPAIGN), any())).thenAnswer(call -> grants.stream()
@@ -267,6 +274,77 @@ class JournalVisibilityTest {
 
         assertThat(visibility.of(SAM_READS).page("open").orElseThrow().parts().getFirst().text()).isEqualTo("One  two");
         assertThat(visibility.of(SAM_READS).pictureIds()).isEmpty();
+    }
+
+    // ==================== Maps ====================
+
+    @Test
+    void pinsFollowTheSameRuleAsParts() {
+        for (String map : List.of("map", "taken-back")) {
+            page(map, ALL).setKind(JournalPageKind.MAP);
+            pin(map, "everyone", ALL);
+            pin(map, "sam", SOME, SAM);
+            pin(map, "kim", SOME, KIM);
+            pin(map, "hidden", GM);
+        }
+        pages.getLast().setAudience(GM);
+
+        assertThat(pinIds(visibility.of(GAME_MASTER))).containsExactly("everyone", "sam", "kim", "hidden");
+        assertThat(pinIds(visibility.of(SAM_READS))).containsExactly("everyone", "sam");
+        assertThat(pinIds(visibility.forTable(visibility.of(SAM_READS)))).containsExactly("everyone");
+        assertThat(visibility.of(SAM_READS).mapIds()).containsExactly("map");
+        assertThat(visibility.of(GAME_MASTER).mapIds()).containsExactlyInAnyOrder("map", "taken-back");
+    }
+
+    @Test
+    void aPinLeadsOnlyWhereTheReaderMayGo() {
+        page("map", ALL);
+        pin("map", "a", ALL).setLinkPage(page("open", ALL));
+        pin("map", "b", ALL).setLinkPage(page("sam", SOME, SAM));
+        pin("map", "c", ALL).setLinkPage(page("hidden", GM));
+        pins.getLast().setLabel("[him](page:hidden)");
+
+        assertThat(links(visibility.of(GAME_MASTER))).containsExactly("open", "sam", "hidden");
+        assertThat(links(visibility.of(SAM_READS))).containsExactly("open", "sam", null);
+        assertThat(links(visibility.forTable(visibility.of(SAM_READS)))).containsExactly("open", null, null);
+        assertThat(visibility.of(SAM_READS).page("map").orElseThrow().pins().getLast().label()).isEqualTo("him");
+    }
+
+    @Test
+    void aPageIsMentionedByAMapOnlyIfTheReaderSeesThePin() {
+        JournalPage inn = page("inn", ALL);
+        page("map", ALL);
+        pin("map", "a", GM).setLinkPage(inn);
+
+        assertThat(visibility.of(SAM_READS).pagesMentioning("inn")).isEmpty();
+        assertThat(visibility.of(GAME_MASTER).pagesMentioning("inn")).extracting(VisiblePage::id).containsExactly("map");
+
+        pins.getFirst().setAudience(ALL);
+        assertThat(visibility.of(SAM_READS).pagesMentioning("inn")).extracting(VisiblePage::id).containsExactly("map");
+    }
+
+    /** The quick check has to agree with the journal. */
+    @Test
+    void aMapIsVisibleToWhoeverHasItsPage() {
+        when(pageRepository.findOfCampaign(eq(CAMPAIGN), any())).thenAnswer(call -> pages.stream()
+                .filter(page -> page.getId().equals(call.getArgument(1))).findFirst());
+        when(grantRepository.findOfTarget(any())).thenAnswer(call -> grants.stream()
+                .filter(grant -> grant.getTargetId().equals(call.getArgument(0))).toList());
+        page("everyone", ALL);
+        page("sam", SOME, SAM);
+        page("kim", SOME, KIM);
+        page("taken-back", GM, SAM);
+        page("no-map", ALL);
+        pages.stream().limit(4).forEach(page -> page.setKind(JournalPageKind.MAP));
+
+        for (JournalViewer viewer : List.of(GAME_MASTER, SAM_READS, new JournalViewer(CAMPAIGN, KIM, false))) {
+            for (String id : List.of("everyone", "sam", "kim", "taken-back", "no-map", "unknown")) {
+                assertThat(visibility.isMapVisible(viewer, id)).as("%s for %s", id, viewer)
+                        .isEqualTo(visibility.of(viewer).mapIds().contains(id));
+            }
+        }
+        assertThat(visibility.isMapVisible(SAM_READS, "sam")).isTrue();
+        assertThat(visibility.isMapVisible(SAM_READS, "taken-back")).isFalse();
     }
 
     // ==================== What goes with it ====================
@@ -534,6 +612,24 @@ class JournalVisibilityTest {
             grants.add(JournalGrant.builder().part(part).user(User.builder().id(userId).build()).build());
         }
         return part;
+    }
+
+    private JournalPin pin(String pageId, String id, JournalAudienceKind audience, Long... grantedTo) {
+        JournalPage page = pages.stream().filter(each -> each.getId().equals(pageId)).findFirst().orElseThrow();
+        JournalPin pin = JournalPin.builder().id(id).page(page).sign(JournalPinSign.STAR).audience(audience).build();
+        pins.add(pin);
+        for (Long userId : grantedTo) {
+            grants.add(JournalGrant.builder().pin(pin).user(User.builder().id(userId).build()).build());
+        }
+        return pin;
+    }
+
+    private static List<String> pinIds(VisibleJournal journal) {
+        return journal.page("map").orElseThrow().pins().stream().map(VisiblePin::id).toList();
+    }
+
+    private static List<String> links(VisibleJournal journal) {
+        return journal.page("map").orElseThrow().pins().stream().map(VisiblePin::linkPageId).toList();
     }
 
     private JournalPart line(String pageId, String id, JournalAudienceKind audience, Long... grantedTo) {

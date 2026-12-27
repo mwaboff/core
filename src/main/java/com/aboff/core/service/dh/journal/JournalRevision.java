@@ -110,10 +110,10 @@ final class JournalRevision {
             // What was shown changes only together with the table, which counts.
             case VisiblePage(var id, var kind, var title, var summary, var picture, var sessionNumber, var sessionDate,
                              var isRunning, var character, var npc, var audience, var _, var _, var parts,
-                             var lines, var _) -> {
+                             var lines, var pins, var _) -> {
                 List<VisibleLine> linesWithText = lines.stream().filter(line -> !line.isBlank()).toList();
                 add(id, kind, title, summary, sessionNumber, sessionDate, isRunning, character != null, npc != null,
-                        parts.size(), linesWithText.size());
+                        parts.size(), linesWithText.size(), pins.size());
                 add(picture);
                 if (npc != null) {
                     add(npc);
@@ -121,6 +121,7 @@ final class JournalRevision {
                 add(audience);
                 parts.forEach(this::add);
                 linesWithText.forEach(this::add);
+                pins.forEach(this::add);
             }
         }
     }
@@ -157,6 +158,15 @@ final class JournalRevision {
         switch (part) {
             case VisiblePart(var id, var heading, var text, var audience, var _) -> {
                 add(id, heading, text);
+                add(audience);
+            }
+        }
+    }
+
+    private void add(VisiblePin pin) {
+        switch (pin) {
+            case VisiblePin(var id, var x, var y, var label, var sign, var linkPageId, var audience) -> {
+                add(id, x, y, label, sign, linkPageId);
                 add(audience);
             }
         }

@@ -101,6 +101,19 @@ class PageAudiencesTest {
         }
     }
 
+    @Test
+    void aPinOpensItsMapWithoutTheOtherPins() {
+        JournalItem opener = new JournalItem(JournalItemType.PIN, "opener");
+        JournalItem other = new JournalItem(JournalItemType.PIN, "other");
+        PageAudiences before = PageAudiences.of(new VisiblePage(PAGE.id(), JournalPageKind.MAP, "Map", null, null, null, null,
+                false, null, null, audience("S"), null, null, List.of(), List.of(), List.of(
+                        JournalExamples.pin("opener", null, audience("K")),
+                        JournalExamples.pin("other", null, audience("ALL"))), List.of()));
+
+        assertThat(before.openedBy(opener).audiences())
+                .isEqualTo(Map.of(PAGE, audience("SK"), opener, audience("K"), other, audience("S")));
+    }
+
     // ==================== Does a player see more? ====================
 
     @ParameterizedTest(name = "page {0} part {1}, then page {2} part {3}: {4}")
@@ -170,7 +183,7 @@ class PageAudiencesTest {
                 audience(page), null, null,
                 List.of(new VisiblePart(OPENER.id(), null, "", audience(opener), null)),
                 List.of(new VisibleLine(new VisiblePart(OTHER.id(), null, "", audience(other), null), null, false, 0)),
-                List.of());
+                List.of(), List.of());
     }
 
     private static JournalAudienceChangeDto.Item dto(JournalItem item, String audience) {

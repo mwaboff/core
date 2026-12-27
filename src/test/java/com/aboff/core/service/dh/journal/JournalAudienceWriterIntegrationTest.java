@@ -7,6 +7,7 @@ import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalPin;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.Role;
@@ -164,6 +165,20 @@ class JournalAudienceWriterIntegrationTest {
 
         assertThat(part.getAudience()).isEqualTo(SOME);
         assertThat(grants(part.getId())).containsOnlyKeys(kim.getId());
+        assertThat(page.getAudience()).isEqualTo(GM);
+    }
+
+    @Test
+    void aPinHasAnAudienceOfItsOwn() {
+        JournalPin pin = fixture.pin(page, ALL, "The inn", null);
+        pin.setAudienceAt(BEFORE);
+
+        assertThat(writer.set(pin, audience(SOME, kim))).isTrue();
+        assertThat(writer.set(pin, audience(SOME, kim))).isFalse();
+
+        assertThat(pin.getAudience()).isEqualTo(SOME);
+        assertThat(pin.getAudienceAt()).isAfter(BEFORE);
+        assertThat(grants(pin.getId())).containsExactly(Map.entry(kim.getId(), BEFORE));
         assertThat(page.getAudience()).isEqualTo(GM);
     }
 

@@ -3,7 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.exception.InvalidFieldException;
 
 /**
- * Limits for a whole campaign or session. Those for a single text stand on the requests.
+ * Limits for a whole campaign, session or map. Those for a single text stand on the requests.
  */
 final class JournalLimits {
 
@@ -11,6 +11,9 @@ final class JournalLimits {
 
     /** Lines in one session. */
     static final int LINES = 1_000;
+
+    /** Pins on one map. */
+    static final int PINS = 200;
 
     /** Characters in all headings and texts. {@link JournalVisibility} loads them all for each answer. */
     static final int TEXT = 2_000_000;

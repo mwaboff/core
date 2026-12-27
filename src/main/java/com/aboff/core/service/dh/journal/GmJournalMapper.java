@@ -77,6 +77,7 @@ class GmJournalMapper {
                 page.audience().toDto(),
                 parts,
                 page.lines().stream().map(this::toLine).toList(),
+                page.pins().stream().map(pin -> toPin(pin, journal)).toList(),
                 page.kind() == JournalPageKind.SESSION ? toRefs(page.shown(), journal) : null,
                 journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList(),
                 change);
@@ -91,6 +92,18 @@ class GmJournalMapper {
     GmJournalPageResponse.Line toLine(VisibleLine line) {
         return new GmJournalPageResponse.Line(line.part().id(), line.part().text(), line.at(),
                 line.isLive() ? true : null, line.step(), line.part().audience().toDto());
+    }
+
+    /**
+     * Makes one pin of a map.
+     *
+     * @param pin the pin
+     * @param journal the game master's journal
+     * @return the answer
+     */
+    GmJournalPageResponse.Pin toPin(VisiblePin pin, VisibleJournal journal) {
+        return new GmJournalPageResponse.Pin(pin.id(), pin.x(), pin.y(), pin.label(), pin.sign(),
+                journal.pageBehind(pin).map(VisiblePage::toRef).orElse(null), pin.audience().toDto());
     }
 
     /**

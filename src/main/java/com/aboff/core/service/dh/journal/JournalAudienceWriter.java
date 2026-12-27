@@ -3,10 +3,12 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.JournalAudienceHolder;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalGrant.JournalGrantBuilder;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalPin;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.CampaignRepository;
@@ -23,7 +25,7 @@ import java.util.function.Supplier;
 import static java.util.stream.Collectors.toSet;
 
 /**
- * Stores who pages and parts are for. Call it only in a transaction that began with
+ * Stores who pages, parts and pins are for. Call it only in a transaction that began with
  * {@link JournalAccess#gameMasterForChange}.
  */
 @Component
@@ -67,19 +69,11 @@ class JournalAudienceWriter {
      * @return whether it changed
      */
     boolean set(JournalPage page, JournalAudience audience) {
-        List<JournalGrant> grants = grantRepository.findOfTarget(page.getId());
-        if (audienceOf(page.getAudience(), grants).equals(audience)) {
-            return false;
-        }
-        LocalDateTime now = LocalDateTime.now(clock);
-        setGrants(grants, audience, page.getAudience() == JournalAudienceKind.ALL ? page.getAudienceAt() : now,
-                () -> JournalGrant.builder().page(page));
-        page.setAudience(audience.kind());
-        page.setAudienceAt(now);
-        if (!audience.isForEveryone()) {
+        boolean isChanged = change(page, audience, () -> JournalGrant.builder().page(page));
+        if (isChanged && !audience.isForEveryone()) {
             stateWriter.onHidden(page);
         }
-        return true;
+        return isChanged;
     }
 
     /**
@@ -91,19 +85,23 @@ class JournalAudienceWriter {
      * @return whether it changed
      */
     boolean set(JournalPart part, JournalAudience audience) {
-        List<JournalGrant> grants = grantRepository.findOfTarget(part.getId());
-        if (audienceOf(part.getAudience(), grants).equals(audience)) {
-            return false;
-        }
-        LocalDateTime now = LocalDateTime.now(clock);
-        setGrants(grants, audience, part.getAudience() == JournalAudienceKind.ALL ? part.getAudienceAt() : now,
-                () -> JournalGrant.builder().part(part));
-        part.setAudience(audience.kind());
-        part.setAudienceAt(now);
-        if (!audience.isForEveryone()) {
+        boolean isChanged = change(part, audience, () -> JournalGrant.builder().part(part));
+        if (isChanged && !audience.isForEveryone()) {
             stateWriter.onHidden(part);
         }
-        return true;
+        return isChanged;
+    }
+
+    /**
+     * Changes who a pin is for, among those who have its map. If that is what it is already, nothing
+     * happens.
+     *
+     * @param pin a stored pin
+     * @param audience the new audience
+     * @return whether it changed
+     */
+    boolean set(JournalPin pin, JournalAudience audience) {
+        return change(pin, audience, () -> JournalGrant.builder().pin(pin));
     }
 
     /**
@@ -118,6 +116,18 @@ class JournalAudienceWriter {
         part.setAudienceAt(original.getAudienceAt());
         grantRepository.findOfTarget(original.getId()).forEach(grant -> grantRepository.save(JournalGrant.builder()
                 .part(part).user(grant.getUser()).grantedAt(grant.getGrantedAt()).build()));
+    }
+
+    private boolean change(JournalAudienceHolder thing, JournalAudience audience, Supplier<JournalGrantBuilder> newGrant) {
+        List<JournalGrant> grants = grantRepository.findOfTarget(thing.getId());
+        if (audienceOf(thing.getAudience(), grants).equals(audience)) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        setGrants(grants, audience, thing.getAudience() == JournalAudienceKind.ALL ? thing.getAudienceAt() : now, newGrant);
+        thing.setAudience(audience.kind());
+        thing.setAudienceAt(now);
+        return true;
     }
 
     private JournalAudience audienceOf(JournalAudienceKind kind, List<JournalGrant> grants) {

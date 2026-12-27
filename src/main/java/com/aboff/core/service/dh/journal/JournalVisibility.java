@@ -8,6 +8,7 @@ import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
 import com.aboff.core.model.entity.dh.JournalPicture;
+import com.aboff.core.model.entity.dh.JournalPin;
 import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
@@ -72,6 +73,7 @@ class JournalVisibility {
     private final CampaignRepository campaignRepository;
     private final JournalPageRepository pageRepository;
     private final JournalPartRepository partRepository;
+    private final JournalPinRepository pinRepository;
     private final JournalGrantRepository grantRepository;
     private final JournalCharacterRepository characterRepository;
     private final JournalStateRepository stateRepository;
@@ -109,6 +111,21 @@ class JournalVisibility {
         return viewer.isGameMaster()
                 ? pictureRepository.findOfCampaign(viewer.campaignId(), pictureId).isPresent()
                 : of(viewer).pictureIds().contains(pictureId);
+    }
+
+    /**
+     * Says whether somebody may see a map, without loading the journal for it.
+     *
+     * @param viewer whose rights count
+     * @param pageId the ID of a page
+     * @return false also if the campaign has no such page, or it isn't a map
+     */
+    boolean isMapVisible(JournalViewer viewer, String pageId) {
+        return pageRepository.findOfCampaign(viewer.campaignId(), pageId)
+                .filter(page -> page.getKind() == JournalPageKind.MAP)
+                .filter(page -> viewer.isGameMaster()
+                        || audience(page.getAudience(), grantRepository.findOfTarget(pageId)).includes(viewer.userId()))
+                .isPresent();
     }
 
     /**
@@ -188,6 +205,10 @@ class JournalVisibility {
                 null,
                 parts,
                 lines,
+                page.pins().stream()
+                        .filter(pin -> isAllowed.test(pin.audience()))
+                        .map(pin -> withoutHiddenLinks(pin, targets))
+                        .toList(),
                 List.of());
     }
 
@@ -200,6 +221,12 @@ class JournalVisibility {
                 part.givenAt());
     }
 
+    private VisiblePin withoutHiddenLinks(VisiblePin pin, Targets targets) {
+        boolean leadsToVisiblePage = pin.linkPageId() != null && targets.pageIds().contains(pin.linkPageId());
+        return new VisiblePin(pin.id(), pin.x(), pin.y(), lineForReader(pin.label(), targets), pin.sign(),
+                leadsToVisiblePage ? pin.linkPageId() : null, pin.audience());
+    }
+
     private JournalPictureResponse pictureForReader(JournalPictureResponse picture, Targets targets) {
         return picture == null
                 ? null
@@ -207,7 +234,7 @@ class JournalVisibility {
                         picture.width(), picture.height());
     }
 
-    /** A title, summary or heading shows no pictures, so a picture named there isn't seen by anybody. */
+    /** A title, summary, heading or label shows no pictures, so nobody sees a picture named there. */
     private String lineForReader(String line, Targets targets) {
         return JournalText.forReader(line, new Targets(targets.pageIds(), Set.of()));
     }
@@ -223,6 +250,8 @@ class JournalVisibility {
         List<JournalPage> pages = pageRepository.findAllOfCampaign(campaignId);
         Map<String, List<JournalPart>> partsByPage = partRepository.findAllOfCampaign(campaignId).stream()
                 .collect(groupingBy(part -> part.getPage().getId()));
+        Map<String, List<JournalPin>> pinsByPage = pinRepository.findAllOfCampaign(campaignId).stream()
+                .collect(groupingBy(pin -> pin.getPage().getId()));
         Map<String, List<String>> shownBySession = showings.stream()
                 .collect(groupingBy(showing -> showing.getSessionPage().getId(),
                         mapping(showing -> showing.getPage().getId(), toList())));
@@ -230,7 +259,8 @@ class JournalVisibility {
         return withCharacters(
                 pages.stream()
                         .map(page -> toVisiblePage(page, pictures, characters, npcs, grantsByTarget,
-                                partsByPage.getOrDefault(page.getId(), List.of()), state,
+                                partsByPage.getOrDefault(page.getId(), List.of()),
+                                pinsByPage.getOrDefault(page.getId(), List.of()), state,
                                 shownBySession.getOrDefault(page.getId(), List.of())))
                         .sorted(SESSIONS_THEN_TITLES)
                         .toList(),
@@ -253,7 +283,8 @@ class JournalVisibility {
     private VisiblePage toVisiblePage(JournalPage page, Map<String, JournalPictureResponse> pictures,
                                       List<JournalCharacterResponse> characters, List<JournalNpcResponse> npcs,
                                       Map<String, List<JournalGrant>> grantsByTarget,
-                                      List<JournalPart> parts, JournalState state, List<String> shown) {
+                                      List<JournalPart> parts, List<JournalPin> pins, JournalState state,
+                                      List<String> shown) {
         JournalCharacterResponse character = characterOf(page, characters);
         List<JournalGrant> grants = grantsOn(page.getId(), grantsByTarget);
         return new VisiblePage(
@@ -279,6 +310,7 @@ class JournalVisibility {
                         .map(line -> new VisibleLine(toVisiblePart(line, grantsOn(line.getId(), grantsByTarget)),
                                 line.getCreatedAt(), isLive(line, state), line.getStep()))
                         .toList(),
+                pins.stream().map(pin -> toVisiblePin(pin, grantsOn(pin.getId(), grantsByTarget))).toList(),
                 shown);
     }
 
@@ -295,6 +327,17 @@ class JournalVisibility {
                 part.getBody(),
                 audience(part.getAudience(), grants),
                 givenAt(part.getAudienceAt(), grants));
+    }
+
+    private VisiblePin toVisiblePin(JournalPin pin, List<JournalGrant> grants) {
+        return new VisiblePin(
+                pin.getId(),
+                pin.getX(),
+                pin.getY(),
+                pin.getLabel(),
+                pin.getSign(),
+                pin.getLinkPage() == null ? null : pin.getLinkPage().getId(),
+                audience(pin.getAudience(), grants));
     }
 
     private List<JournalGrant> grantsOn(String id, Map<String, List<JournalGrant>> grantsByTarget) {

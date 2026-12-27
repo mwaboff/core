@@ -7,9 +7,11 @@ import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
 import com.aboff.core.model.entity.dh.JournalPicture;
+import com.aboff.core.model.entity.dh.JournalPin;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.model.enums.JournalPinSign;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.security.CustomUserDetails;
 import jakarta.persistence.EntityManager;
@@ -104,6 +106,29 @@ class JournalFixture {
             grant(part, player);
         }
         return part;
+    }
+
+    /** A pin in the middle of a map, for {@code GM} or for {@code ALL} who have the map. */
+    JournalPin pin(JournalPage map, JournalAudienceKind audience, String label, JournalPage linkPage) {
+        return persist(JournalPin.builder()
+                .page(map)
+                .x(0.5)
+                .y(0.5)
+                .label(label)
+                .sign(JournalPinSign.INN)
+                .linkPage(linkPage)
+                .audience(audience)
+                .audienceAt(LONG_AGO)
+                .build());
+    }
+
+    /** A pin for these players, as far as they have the map. */
+    JournalPin pinFor(JournalPage map, String label, JournalPage linkPage, User... players) {
+        JournalPin pin = pin(map, JournalAudienceKind.SOME, label, linkPage);
+        for (User player : players) {
+            persist(JournalGrant.builder().pin(pin).user(player).grantedAt(LONG_AGO).build());
+        }
+        return pin;
     }
 
     /** Makes a line of a part; call it before {@link #done}. */

@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param picture the picture of the page
  * @param snippet plain text around the first of the words; the summary, if there is one, when the
  *                title alone has them all
- * @param audience who the part with the words is for, or the page if they stand in no part
+ * @param audience who the part or pin with the words is for, or the page if they stand in neither
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GmJournalHitResponse(

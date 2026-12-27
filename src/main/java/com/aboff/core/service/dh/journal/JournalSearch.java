@@ -19,18 +19,19 @@ final class JournalSearch {
     private static final int MAX_HITS = 20;
 
     /** Where the words were found, the best first. */
-    private enum Place { TITLE, SUMMARY, HEADING, TEXT }
+    private enum Place { TITLE, SUMMARY, HEADING, TEXT, LABEL }
 
     /**
      * A page that was found.
      *
      * @param page the page
-     * @param part the part with the words, null if they stand in the title or summary
+     * @param part the part with the words, null if they don't stand in one
+     * @param audience who the part or pin with the words is for, or the page if they stand in neither
      * @param snippet plain text around the first of the words, or null if there is nothing to show but
      *                the title
      * @param place where the words are
      */
-    record Hit(VisiblePage page, VisiblePart part, String snippet, Place place) {
+    record Hit(VisiblePage page, VisiblePart part, JournalAudience audience, String snippet, Place place) {
     }
 
     private final List<String> words;
@@ -45,8 +46,8 @@ final class JournalSearch {
      *
      * @param journal the journal of the viewer
      * @param query the words, 2 to 100 characters
-     * @return the best hits, each page once at its best place: titles first, then summaries, headings
-     *         and texts, and among those in the order of the journal
+     * @return the best hits, each page once at its best place: titles first, then summaries, headings,
+     *         texts and the labels of pins, and among those in the order of the journal
      * @throws InvalidFieldException if the query is too short or too long
      */
     static List<Hit> find(VisibleJournal journal, String query) {
@@ -66,13 +67,15 @@ final class JournalSearch {
         List<String> notInTitle = missingIn(comparable(page.title()), words);
         String summary = page.summary() == null ? "" : page.summary();
         if (notInTitle.isEmpty()) {
-            return Optional.of(new Hit(page, null, summary.isEmpty() ? null : snippet(summary), Place.TITLE));
+            return Optional.of(new Hit(page, null, page.audience(), summary.isEmpty() ? null : snippet(summary),
+                    Place.TITLE));
         }
         if (missingIn(comparable(summary), notInTitle).isEmpty()) {
-            return Optional.of(new Hit(page, null, snippet(summary), Place.SUMMARY));
+            return Optional.of(new Hit(page, null, page.audience(), snippet(summary), Place.SUMMARY));
         }
-        return page.texts().stream()
-                .flatMap(part -> findIn(page, part, notInTitle))
+        return Stream.concat(
+                        page.texts().stream().flatMap(part -> findIn(page, part, notInTitle)),
+                        page.pins().stream().flatMap(pin -> findIn(page, pin, notInTitle)))
                 .min(Comparator.comparing(Hit::place));
     }
 
@@ -84,7 +87,15 @@ final class JournalSearch {
             return Stream.empty();
         }
         String whole = heading.isEmpty() || text.isEmpty() ? heading + text : heading + ": " + text;
-        return Stream.of(new Hit(page, part, snippet(whole), notInHeading.isEmpty() ? Place.HEADING : Place.TEXT));
+        return Stream.of(new Hit(page, part, part.audience(), snippet(whole),
+                notInHeading.isEmpty() ? Place.HEADING : Place.TEXT));
+    }
+
+    private Stream<Hit> findIn(VisiblePage page, VisiblePin pin, List<String> notInTitle) {
+        if (pin.label() == null || !missingIn(comparable(pin.label()), notInTitle).isEmpty()) {
+            return Stream.empty();
+        }
+        return Stream.of(new Hit(page, null, pin.audience(), snippet(pin.label()), Place.LABEL));
     }
 
     private static List<String> missingIn(String text, List<String> wanted) {
