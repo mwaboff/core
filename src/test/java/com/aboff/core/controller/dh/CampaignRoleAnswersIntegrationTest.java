@@ -43,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -275,6 +276,31 @@ class CampaignRoleAnswersIntegrationTest {
                         + "\"characterSheetId\":%d}", npc.getId(), username);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"npcowner", "moderator", "admin"})
+    void changeNpc_AsOwnerOrModerator_Succeeds(String username) throws Exception {
+        for (Change change : changesToNpc()) {
+            ResultActions answer = send(change.method(), change.path(), change.body(), username);
+            assertThat(answer.andReturn().getResponse().getStatus()).as(change.toString()).isBetween(200, 299);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"creator", "gamemaster"})
+    void changeNpc_AsGameMasterWhoDoesNotOwnIt_IsForbidden(String username) throws Exception {
+        assertAllForbidden(username);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stranger", "player", "gamemaster"})
+    void changeSheetThatIsNoNpc_AsAnyoneElse_IsForbidden(String username) throws Exception {
+        campaign.getNonPlayerCharacters().clear();
+        campaign.getPlayerCharacters().add(npc);
+        saveAndReload();
+
+        assertAllForbidden(username);
+    }
+
     @Test
     void submitNpcOfSomeoneElse_AsPlayer_AnswersLikeAMissingId() throws Exception {
         assertAnswersLikeAMissingId("POST",
@@ -365,6 +391,55 @@ class CampaignRoleAnswersIntegrationTest {
     }
 
     // ==================== HELPER METHODS ====================
+
+    /** A change to a sheet or to what belongs to it, and what somebody may not do who may only see it. */
+    private record Change(String method, String path, String body, String refused) {
+    }
+
+    /** Every change its owner can make, in an order in which all of them work. */
+    private List<Change> changesToNpc() {
+        String sheet = "/api/dh/character-sheets/" + npc.getId();
+        String companion = "/api/dh/companions/" + npcCompanion.getId();
+        String experience = "/api/dh/experiences/" + npcExperience.getId();
+        String companionExperience = "/api/dh/experiences/" + npcCompanionExperience.getId();
+        String conditionInstance = "/api/dh/character-sheet-conditions/" + npcCondition.getId();
+        return List.of(
+                new Change("PUT", sheet, "{\"name\":\"Mine\"}", "update this character sheet"),
+                new Change("GET", sheet + "/notes", null, "view notes for this character sheet"),
+                new Change("PATCH", sheet + "/notes", "{\"notes\":\"Hello\"}", "update notes this character sheet"),
+                new Change("PUT", companion, "{\"name\":\"Mine\"}", "update this companion"),
+                new Change("POST", companion + "/trainings", "{\"option\":\"RESILIENT\"}", "add training to this companion"),
+                new Change("PUT", experience, "{\"modifier\":3}", "update this experience"),
+                new Change("PUT", companionExperience, "{\"modifier\":3}", "update this experience"),
+                new Change("PUT", conditionInstance, "{\"magnitude\":2}", "update this condition instance"),
+                new Change("POST", "/api/dh/experiences",
+                        EXPERIENCE_BODY + "\"characterSheetId\":%d}".formatted(npc.getId()),
+                        "create an experience for this character sheet"),
+                new Change("POST", "/api/dh/experiences",
+                        EXPERIENCE_BODY + "\"companionId\":%d}".formatted(npcCompanion.getId()),
+                        "create an experience for this companion"),
+                new Change("POST", "/api/dh/companions",
+                        "{\"name\":\"Cat\",\"attackName\":\"Claw\",\"attackRange\":\"MELEE\",\"damageDice\":\"D6\","
+                                + "\"characterSheetId\":%d}".formatted(npc.getId()),
+                        "create a companion for this character sheet"),
+                new Change("DELETE", conditionInstance, null, "remove this condition instance"),
+                new Change("POST", "/api/dh/character-sheet-conditions",
+                        "{\"conditionId\":%d,\"characterSheetId\":%d}".formatted(condition.getId(), npc.getId()),
+                        "attach a condition to this character sheet"),
+                new Change("DELETE", companionExperience, null, "delete this experience"),
+                new Change("DELETE", experience, null, "delete this experience"),
+                new Change("DELETE", companion, null, "delete this companion"),
+                new Change("DELETE", sheet, null, "delete this character sheet"));
+    }
+
+    private void assertAllForbidden(String username) throws Exception {
+        for (Change change : changesToNpc()) {
+            ResultActions answer = send(change.method(), change.path(), change.body(), username);
+            assertThat(answer.andReturn().getResponse().getStatus()).as(change.toString()).isEqualTo(403);
+            assertThat(objectMapper.readTree(body(answer)).get("message").asText())
+                    .isEqualTo("You do not have permission to " + change.refused());
+        }
+    }
 
     private String[] npcReadPaths() {
         return new String[] {
