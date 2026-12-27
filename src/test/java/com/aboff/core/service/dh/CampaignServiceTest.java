@@ -82,6 +82,9 @@ class CampaignServiceTest {
     private RoleHierarchyService roleHierarchyService;
 
     @Mock
+    private CharacterSheetAccessService characterSheetAccessService;
+
+    @Mock
     private AuditLogger auditLogger;
 
     @Mock

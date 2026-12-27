@@ -61,6 +61,9 @@ class ExperienceServiceTest {
     private RoleHierarchyService roleHierarchyService;
 
     @Mock
+    private CharacterSheetAccessService characterSheetAccessService;
+
+    @Mock
     private AuditLogger auditLogger;
 
     @Mock
@@ -278,7 +281,7 @@ class ExperienceServiceTest {
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
 
         // Act
-        ExperienceResponse result = experienceService.getExperienceById(1L, null);
+        ExperienceResponse result = experienceService.getExperienceById(1L, null, authentication);
 
         // Assert
         assertThat(result).isNotNull();
@@ -312,7 +315,7 @@ class ExperienceServiceTest {
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
 
         // Act
-        ExperienceResponse result = experienceService.getExperienceById(1L, "companion");
+        ExperienceResponse result = experienceService.getExperienceById(1L, "companion", authentication);
 
         // Assert
         assertThat(result.getCompanion()).isNull();
@@ -324,7 +327,7 @@ class ExperienceServiceTest {
         when(experienceRepository.findById(999L)).thenReturn(Optional.empty());
 
         // Act & Assert
-        assertThatThrownBy(() -> experienceService.getExperienceById(999L, null))
+        assertThatThrownBy(() -> experienceService.getExperienceById(999L, null, authentication))
                 .isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining("Experience not found with id: 999");
     }
@@ -921,7 +924,7 @@ class ExperienceServiceTest {
         when(experienceRepository.findById(1L)).thenReturn(Optional.of(exp));
 
         // Act
-        ExperienceResponse result = experienceService.getExperienceById(1L, "characterSheet,createdBy");
+        ExperienceResponse result = experienceService.getExperienceById(1L, "characterSheet,createdBy", authentication);
 
         // Assert
         assertThat(result).isNotNull();

@@ -133,6 +133,17 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
     List<Campaign> findActiveByCampaignCharacterSheetId(@Param("characterSheetId") Long characterSheetId);
 
     /**
+     * Finds all campaigns that list a specific character sheet as an NPC, ended and deleted ones
+     * included.
+     *
+     * @param characterSheetId the ID of the character sheet
+     * @return list of campaigns with the character sheet as an NPC
+     */
+    @Query("SELECT c FROM Campaign c JOIN c.nonPlayerCharacters npc " +
+           "WHERE npc.id = :characterSheetId")
+    List<Campaign> findByNonPlayerCharacterId(@Param("characterSheetId") Long characterSheetId);
+
+    /**
      * Finds the IDs of all active campaigns that contain a specific character sheet in any
      * collection, lowest first. It loads no campaign, so each can still be locked with
      * {@link #findActiveByIdForUpdate} afterwards.

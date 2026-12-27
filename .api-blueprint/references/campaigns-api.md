@@ -213,7 +213,7 @@ Retrieves a single campaign. Only campaign participants (creator, GM, or player)
 
 ### Response: `200 OK`
 
-Shown as returned to a **player**: `fear` is present, `gmNotes` is absent. A creator/GM/MODERATOR+ receives the same body plus `gmNotes` and `gmNotesVersion` -- see the [`gmNotes` visibility rule](#gmnotes-visibility-rule).
+Shown as returned to a **player**: `fear` is present, `gmNotes` is absent and there are no NPCs. A creator/GM/MODERATOR+ also receives `gmNotes`, `gmNotesVersion`, the NPCs and every pending sheet -- see the [`gmNotes` visibility rule](#gmnotes-visibility-rule) and [which characters are listed](#which-characters-are-listed).
 
 ```json
 {
@@ -226,7 +226,7 @@ Shown as returned to a **player**: `fear` is present, `gmNotes` is absent. A cre
   "playerIds": [3, 4],
   "pendingCharacterSheetIds": [],
   "playerCharacterIds": [10],
-  "nonPlayerCharacterIds": [11],
+  "nonPlayerCharacterIds": [],
   "createdAt": "2026-03-13T10:00:00",
   "lastModifiedAt": "2026-03-13T10:00:00",
   "deletedAt": null
@@ -972,7 +972,7 @@ Adds a character sheet as a non-player character to the campaign.
 
 - **Method:** `POST`
 - **Path:** `/api/dh/campaigns/{id}/npcs/{sheetId}`
-- **Auth:** Campaign creator/GM or MODERATOR/ADMIN/OWNER
+- **Auth:** Campaign creator/GM who owns the character sheet, or MODERATOR/ADMIN/OWNER
 
 ### Path Parameters
 
@@ -1005,8 +1005,8 @@ Adds a character sheet as a non-player character to the campaign.
 | Status | Condition                                        | Error Body Type |
 |--------|--------------------------------------------------|-----------------|
 | 401    | No AUTH_TOKEN cookie                             | ErrorResponse   |
-| 403    | User is not a creator/GM and not MODERATOR+      | ErrorResponse   |
-| 404    | Campaign or character sheet not found            | ErrorResponse   |
+| 403    | User is not a creator/GM who owns the sheet, and not MODERATOR+ | ErrorResponse   |
+| 404    | Campaign or character sheet not found, or the caller may not see the sheet | ErrorResponse   |
 
 ### curl Example
 
@@ -1439,11 +1439,11 @@ Null fields are omitted from the JSON response (`@JsonInclude(NON_NULL)`).
 | gameMasters               | UserResponse[]            | No             | Expanded when `?expand=gameMasters`. See redaction note below. |
 | playerIds                 | long[]                    | Yes            | IDs of all players                                   |
 | players                   | UserResponse[]            | No             | Expanded when `?expand=players`. See redaction note below. |
-| pendingCharacterSheetIds  | long[]                    | Yes            | IDs of pending character sheets                      |
+| pendingCharacterSheetIds  | long[]                    | Yes            | IDs of the pending character sheets the caller may see |
 | pendingCharacterSheets    | CharacterSheetResponse[]  | No             | Expanded when `?expand=pendingCharacterSheets`       |
 | playerCharacterIds        | long[]                    | Yes            | IDs of approved player characters                    |
 | playerCharacters          | CharacterSheetResponse[]  | No             | Expanded when `?expand=playerCharacters`             |
-| nonPlayerCharacterIds     | long[]                             | Yes            | IDs of NPCs                                          |
+| nonPlayerCharacterIds     | long[]                             | Yes            | IDs of NPCs. Empty for players                       |
 | nonPlayerCharacters       | CharacterSheetResponse[]           | No             | Expanded when `?expand=nonPlayerCharacters`          |
 | characterSummaries        | CampaignCharacterSummaryResponse[] | No             | Expanded when `?expand=characterSummaries`           |
 | isEnded                   | boolean                            | Yes            | Whether the campaign has ended                       |
@@ -1458,9 +1458,20 @@ Null fields are omitted from the JSON response (`@JsonInclude(NON_NULL)`).
 
 `gmNotesVersion` follows the same rule. A GM always receives it, even before any notes were written.
 
-This applies uniformly to every endpoint that returns a CampaignResponse: `GET /api/dh/campaigns/{id}`, `GET /api/dh/campaigns/mine`, `GET /api/dh/campaigns`, `GET /api/users/{userId}/campaigns`, and the two GM Screen PATCH endpoints.
+This applies uniformly to every endpoint that returns a CampaignResponse, including those that change the campaign.
 
 `fear`, by contrast, is always present -- it is a table-visible shared resource in Daggerheart and is returned to players as well.
+
+#### Which characters are listed
+
+Every endpoint that returns a CampaignResponse lists the characters for the caller's role:
+
+| Caller                                | Player characters | NPCs | Pending sheets |
+|---------------------------------------|-------------------|------|----------------|
+| Creator, GM, MODERATOR/ADMIN/OWNER    | All               | All  | All            |
+| Anyone else                           | All               | None | Their own      |
+
+This holds for the ID lists, the expanded sheets and `characterSummaries`. For a player the lists of NPCs are always empty, whether or not the campaign has any.
 
 #### Order of characters
 
@@ -1562,7 +1573,7 @@ When a character sheet is expanded in a campaign response, only basic fields are
 
 ### CampaignCharacterSummaryResponse
 
-Lightweight character summary used in campaign GET with `?expand=characterSummaries`. Includes all characters across pending, PC, and NPC collections. Null fields are omitted (`@JsonInclude(NON_NULL)`).
+Lightweight character summary used in campaign GET with `?expand=characterSummaries`. Includes the player characters, NPCs and pending sheets [listed for the caller](#which-characters-are-listed). Null fields are omitted (`@JsonInclude(NON_NULL)`).
 
 | Field                  | Type     | Always Present | Description                                      |
 |------------------------|----------|----------------|--------------------------------------------------|
@@ -1644,7 +1655,7 @@ The `?expand` query parameter is supported on `GET /api/dh/campaigns` and `GET /
 | pendingCharacterSheets  | List of CharacterSheetResponse (basic) for pending  |
 | playerCharacters        | List of CharacterSheetResponse (basic) for PCs      |
 | nonPlayerCharacters     | List of CharacterSheetResponse (basic) for NPCs     |
-| characterSummaries      | List of CampaignCharacterSummaryResponse for all characters |
+| characterSummaries      | List of CampaignCharacterSummaryResponse for the listed characters |
 | all                     | Expands all of the above simultaneously             |
 
 Multiple values can be combined with commas: `?expand=creator,gameMasters,players`
@@ -1690,7 +1701,7 @@ Campaigns have two distinct lifecycle states beyond active:
 | Submit character sheet     | No      | No                | Yes*    | No         | No        |
 | Approve character sheet    | Yes     | Yes               | No      | Yes        | No        |
 | Reject character sheet     | Yes     | Yes               | No      | Yes        | Yes       |
-| Add NPC                    | Yes     | Yes               | No      | Yes        | No        |
+| Add NPC                    | Yes**** | Yes****           | No      | Yes        | No        |
 | Remove character sheet     | Yes     | Yes               | Yes***  | Yes        | Yes       |
 | Update transformation access | Yes   | Yes               | No      | Yes        | No        |
 | Update companion access    | Yes     | Yes               | No      | Yes        | No        |
@@ -1698,6 +1709,7 @@ Campaigns have two distinct lifecycle states beyond active:
 \* Must also be the character sheet owner. Character sheet must not already be in an active campaign.
 \*\* Returns error if already ended.
 \*\*\* Character sheet owner can only remove their own sheets.
+\*\*\*\* Must also be the character sheet owner.
 
 ---
 

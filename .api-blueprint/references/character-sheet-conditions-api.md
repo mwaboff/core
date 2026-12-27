@@ -18,7 +18,7 @@ magnitude) beyond a bare foreign-key link, so it gets its own dedicated CRUD sur
 **Authentication:** All endpoints require a valid JWT token in an `AUTH_TOKEN` HttpOnly cookie.
 
 **Access Control:**
-- GET endpoints: Any authenticated user
+- GET endpoints: Everyone who may see the character sheet, see [who may see a sheet](character-sheets-api.md#who-may-see-a-sheet)
 - POST/PUT/DELETE: Character sheet owner OR MODERATOR/ADMIN/OWNER role (enforced in service layer)
 
 ---
@@ -29,7 +29,7 @@ magnitude) beyond a bare foreign-key link, so it gets its own dedicated CRUD sur
 
 Retrieves a paginated list of condition instances for a character sheet.
 
-**Authorization:** Any authenticated user
+**Authorization:** Everyone who may see the character sheet
 
 **Query Parameters:**
 

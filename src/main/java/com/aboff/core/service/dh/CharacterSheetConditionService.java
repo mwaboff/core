@@ -41,7 +41,7 @@ import java.util.Set;
  * </p>
  * <p>
  * Access control:
- * - Read: Any authenticated user
+ * - Read: Everyone who may see the character sheet, see {@link CharacterSheetAccessService}
  * - Create/Update/Delete: Character sheet owner OR users with MODERATOR/ADMIN/OWNER role
  * </p>
  */
@@ -54,6 +54,7 @@ public class CharacterSheetConditionService {
     private final ConditionRepository conditionRepository;
     private final ConditionService conditionService;
     private final RoleHierarchyService roleHierarchyService;
+    private final CharacterSheetAccessService characterSheetAccessService;
     private final AuditLogger auditLogger;
 
     /**
@@ -63,15 +64,18 @@ public class CharacterSheetConditionService {
      * @param size Number of items per page (max 100)
      * @param characterSheetId The character sheet ID to filter by
      * @param expand Comma-separated list of relationships to expand (characterSheet, condition)
+     * @param auth The authentication object containing the current user
      * @return Paginated response containing condition instances
-     * @throws EntityNotFoundException if the character sheet is not found
+     * @throws EntityNotFoundException if the character sheet is not found or is not there for the user
      */
     @Transactional(readOnly = true)
     public PagedResponse<CharacterSheetConditionResponse> getConditionsForCharacterSheet(
-            int page, int size, Long characterSheetId, String expand) {
+            int page, int size, Long characterSheetId, String expand, Authentication auth) {
 
-        characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
+        characterSheetAccessService.requireVisible(characterSheet, auth,
+                "CharacterSheet not found with id: " + characterSheetId);
 
         size = Math.min(size, 100);
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").ascending());
@@ -96,13 +100,16 @@ public class CharacterSheetConditionService {
      *
      * @param id The condition instance ID
      * @param expand Comma-separated list of relationships to expand
+     * @param auth The authentication object containing the current user
      * @return CharacterSheetConditionResponse containing the instance details
-     * @throws EntityNotFoundException if the instance is not found
+     * @throws EntityNotFoundException if the instance is not found or its sheet is not there for the user
      */
     @Transactional(readOnly = true)
-    public CharacterSheetConditionResponse getConditionInstanceById(Long id, String expand) {
+    public CharacterSheetConditionResponse getConditionInstanceById(Long id, String expand, Authentication auth) {
         CharacterSheetCondition instance = characterSheetConditionRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheetCondition not found with id: " + id));
+        characterSheetAccessService.requireVisible(instance.getCharacterSheet(), auth,
+                "CharacterSheetCondition not found with id: " + id);
 
         Set<String> expandSet = ExpandUtil.parseExpand(expand);
         return toResponse(instance, expandSet);
@@ -128,7 +135,8 @@ public class CharacterSheetConditionService {
         CharacterSheet characterSheet = characterSheetRepository.findActiveByIdForUpdate(request.getCharacterSheetId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "CharacterSheet not found with id: " + request.getCharacterSheetId()));
-        validateSheetAccess(characterSheet, auth, "attach a condition to");
+        validateSheetAccess(characterSheet, auth, "attach a condition to",
+                "CharacterSheet not found with id: " + characterSheet.getId());
 
         Condition condition = conditionRepository.findByIdAndDeletedAtIsNull(request.getConditionId())
                 .orElseThrow(() -> new EntityNotFoundException(
@@ -214,7 +222,7 @@ public class CharacterSheetConditionService {
 
     /**
      * Validates that the current user has access to modify a condition instance, by deferring to
-     * {@link #validateSheetAccess(CharacterSheet, Authentication, String)} on the instance's
+     * {@link #validateSheetAccess(CharacterSheet, Authentication, String, String)} on the instance's
      * owning character sheet.
      *
      * @param instance The condition instance to validate access for
@@ -224,7 +232,8 @@ public class CharacterSheetConditionService {
      */
     private void validateAccess(CharacterSheetCondition instance, Authentication auth, String operation) {
         try {
-            validateSheetAccess(instance.getCharacterSheet(), auth, operation);
+            validateSheetAccess(instance.getCharacterSheet(), auth, operation,
+                    "CharacterSheetCondition not found with id: " + instance.getId());
         } catch (InsufficientPermissionsException e) {
             throw new InsufficientPermissionsException(
                     "You do not have permission to " + operation + " this condition instance");
@@ -238,9 +247,12 @@ public class CharacterSheetConditionService {
      * @param characterSheet The character sheet to validate access for
      * @param auth The authentication object containing the current user
      * @param operation The operation being performed (for the error message)
-     * @throws InsufficientPermissionsException if the user lacks permission
+     * @param notFoundMessage The message for a user who may not see the character sheet
+     * @throws EntityNotFoundException if the user may not see the character sheet
+     * @throws InsufficientPermissionsException if the user may see it but lacks permission
      */
-    private void validateSheetAccess(CharacterSheet characterSheet, Authentication auth, String operation) {
+    private void validateSheetAccess(
+            CharacterSheet characterSheet, Authentication auth, String operation, String notFoundMessage) {
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         Long userId = userDetails.getUserId();
 
@@ -249,6 +261,7 @@ public class CharacterSheetConditionService {
         boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
 
         if (!isOwner && !isModerator) {
+            characterSheetAccessService.requireVisible(characterSheet, auth, notFoundMessage);
             throw new InsufficientPermissionsException(
                     "You do not have permission to " + operation + " this character sheet");
         }

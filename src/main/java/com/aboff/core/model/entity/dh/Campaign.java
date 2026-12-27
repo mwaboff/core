@@ -270,6 +270,16 @@ public class Campaign extends BaseEntity {
     }
 
     /**
+     * Checks if the specified user runs this campaign, as its creator or as a game master.
+     *
+     * @param userId the ID of the user to check
+     * @return true if the user is the creator or a game master, false otherwise
+     */
+    public boolean isRunBy(Long userId) {
+        return isCreator(userId) || isGameMaster(userId);
+    }
+
+    /**
      * Checks if the specified user is a player in this campaign.
      *
      * @param userId the ID of the user to check
@@ -287,6 +297,6 @@ public class Campaign extends BaseEntity {
      * @return true if the user is involved in the campaign, false otherwise
      */
     public boolean isInvolved(Long userId) {
-        return isCreator(userId) || isGameMaster(userId) || isPlayer(userId);
+        return isRunBy(userId) || isPlayer(userId);
     }
 }

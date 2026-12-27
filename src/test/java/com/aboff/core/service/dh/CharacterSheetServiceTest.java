@@ -112,6 +112,9 @@ class CharacterSheetServiceTest {
     private RoleHierarchyService roleHierarchyService;
 
     @Mock
+    private CharacterSheetAccessService characterSheetAccessService;
+
+    @Mock
     private WeaponService weaponService;
 
     @Mock

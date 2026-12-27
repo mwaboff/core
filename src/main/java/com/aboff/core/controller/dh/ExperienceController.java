@@ -92,7 +92,7 @@ public class ExperienceController {
         AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
         auditLogger.requestReceived(ctx, "GET", "/api/dh/experiences/" + id);
 
-        ExperienceResponse response = experienceService.getExperienceById(id, expand);
+        ExperienceResponse response = experienceService.getExperienceById(id, expand, authentication);
 
         auditLogger.requestCompleted(ctx, "GET", "/api/dh/experiences/" + id, startTime);
         return ResponseEntity.ok(response);

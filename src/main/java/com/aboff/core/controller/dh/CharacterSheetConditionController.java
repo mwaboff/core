@@ -41,6 +41,7 @@ public class CharacterSheetConditionController {
      * @param size Number of items per page (default: 20, max: 100)
      * @param characterSheetId The character sheet ID to filter by
      * @param expand Comma-separated list of relationships to expand (e.g., "characterSheet,condition")
+     * @param authentication The authentication object containing the current user
      * @return Paginated response containing condition instances
      */
     @GetMapping
@@ -48,10 +49,12 @@ public class CharacterSheetConditionController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam Long characterSheetId,
-            @RequestParam(required = false) String expand) {
+            @RequestParam(required = false) String expand,
+            Authentication authentication) {
 
         PagedResponse<CharacterSheetConditionResponse> response =
-                characterSheetConditionService.getConditionsForCharacterSheet(page, size, characterSheetId, expand);
+                characterSheetConditionService.getConditionsForCharacterSheet(
+                        page, size, characterSheetId, expand, authentication);
 
         return ResponseEntity.ok(response);
     }
@@ -74,7 +77,8 @@ public class CharacterSheetConditionController {
         AuditContext ctx = AuditContext.forUser(authentication).withIp(httpRequest.getRemoteAddr()).build();
         auditLogger.requestReceived(ctx, "GET", "/api/dh/character-sheet-conditions/" + id);
 
-        CharacterSheetConditionResponse response = characterSheetConditionService.getConditionInstanceById(id, expand);
+        CharacterSheetConditionResponse response = characterSheetConditionService.getConditionInstanceById(
+                id, expand, authentication);
 
         auditLogger.requestCompleted(ctx, "GET", "/api/dh/character-sheet-conditions/" + id, startTime);
         return ResponseEntity.ok(response);
