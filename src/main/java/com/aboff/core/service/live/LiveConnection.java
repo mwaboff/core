@@ -48,7 +48,7 @@ final class LiveConnection {
         void run() throws IOException;
     }
 
-    /** What a message is about: a newer one takes the place of one that waits. */
+    /** What a message is about: a newer one takes the place of one that waits. A moment has no type here. */
     private record Subject(LiveTopic topic, String type, String about) {
     }
 
@@ -138,7 +138,7 @@ final class LiveConnection {
         }
         if (message.isMoment()) {
             int place = moments.merge(topic, 1, Integer::sum) % MOST_MOMENTS_WAITING;
-            add(new Subject(topic, "moment", String.valueOf(place)), message);
+            add(new Subject(topic, null, String.valueOf(place)), message);
             return;
         }
         Subject subject = new Subject(topic, message.type(), message.about());
