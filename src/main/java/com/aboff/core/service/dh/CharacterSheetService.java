@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CharacterRenamed;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.enums.AuditAction;
@@ -29,6 +30,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -67,6 +69,7 @@ import java.util.stream.Collectors;
 public class CharacterSheetService {
 
     private final AuditLogger auditLogger;
+    private final ApplicationEventPublisher eventPublisher;
     private final CharacterSheetRepository characterSheetRepository;
     private final CharacterSheetDomainCardRepository characterSheetDomainCardRepository;
     private final CharacterSheetWeaponRepository characterSheetWeaponRepository;
@@ -398,6 +401,7 @@ public class CharacterSheetService {
         validateAccess(characterSheet, auth, "update");
 
         // Update basic information
+        String oldName = characterSheet.getName();
         if (request.getName() != null) {
             characterSheet.setName(request.getName());
         }
@@ -632,6 +636,10 @@ public class CharacterSheetService {
             cardStateService.switchOffOutsideLoadout(id);
         }
         cardStateService.save(updatedSheet, request.getFeatureActionStates(), request.getCardTokens());
+
+        if (request.getName() != null && !request.getName().equals(oldName)) {
+            eventPublisher.publishEvent(new CharacterRenamed(id, request.getName()));
+        }
 
         auditLogger.log(AuditAction.CHARACTER_UPDATED, AuditContext.forUser(auth).build(),
                 "\"" + updatedSheet.getName() + "\" (character_sheet_id: " + updatedSheet.getId() + ")");

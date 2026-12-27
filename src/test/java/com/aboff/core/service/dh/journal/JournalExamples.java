@@ -1,0 +1,35 @@
+package com.aboff.core.service.dh.journal;
+
+import com.aboff.core.model.enums.JournalAudienceKind;
+import com.aboff.core.model.enums.JournalPageKind;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Makes journals for the unit tests of what is built from a {@link VisibleJournal}.
+ */
+final class JournalExamples {
+
+    static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 27, 20, 0);
+    static final JournalAudience FOR_ALL = new JournalAudience(JournalAudienceKind.ALL, Set.of());
+    static final JournalAudience FOR_SAM = new JournalAudience(JournalAudienceKind.SOME, Set.of(7L));
+
+    private JournalExamples() {
+        // Utility class — prevent instantiation.
+    }
+
+    static VisibleJournal journal(VisiblePage... pages) {
+        return new VisibleJournal(List.of(pages), List.of(), List.of());
+    }
+
+    static VisiblePage page(String id, String title, String summary, LocalDateTime givenAt, VisiblePart... parts) {
+        return new VisiblePage(id, JournalPageKind.PERSON, title, summary, null, null, null, null, FOR_ALL, givenAt,
+                null, List.of(parts));
+    }
+
+    static VisiblePart part(String id, String heading, String text, LocalDateTime givenAt) {
+        return new VisiblePart(id, heading, text, FOR_ALL, givenAt);
+    }
+}

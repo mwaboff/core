@@ -17,8 +17,12 @@ interface JournalCharacterRepository extends Repository<Campaign, Long> {
     record CharacterRow(Long sheetId, String name, Integer level) {
     }
 
-    /** The name of one card or class of a player character. */
+    /** An NPC, or the name of one card or class of a player character. */
     record NameRow(Long sheetId, String name) {
+    }
+
+    /** The name of a player character and whose it is. */
+    record OwnerRow(Long ownerId, String name) {
     }
 
     /**
@@ -30,6 +34,26 @@ interface JournalCharacterRepository extends Repository<Campaign, Long> {
     @Query("SELECT s.id, s.name, s.level FROM Campaign c JOIN c.playerCharacters s "
             + "WHERE c.id = :campaignId AND s.deletedAt IS NULL ORDER BY LOWER(s.name), s.id")
     List<CharacterRow> findCharacters(@Param("campaignId") Long campaignId);
+
+    /**
+     * Finds the NPCs of a campaign, which only those who run it may learn of.
+     *
+     * @param campaignId the ID of the campaign
+     * @return the NPCs by name, ignoring case
+     */
+    @Query("SELECT s.id, s.name FROM Campaign c JOIN c.nonPlayerCharacters s "
+            + "WHERE c.id = :campaignId AND s.deletedAt IS NULL ORDER BY LOWER(s.name), s.id")
+    List<NameRow> findNpcs(@Param("campaignId") Long campaignId);
+
+    /**
+     * Finds out who plays whom.
+     *
+     * @param campaignId the ID of the campaign
+     * @return one row for each player character, by the character's name, ignoring case
+     */
+    @Query("SELECT s.owner.id, s.name FROM Campaign c JOIN c.playerCharacters s "
+            + "WHERE c.id = :campaignId AND s.deletedAt IS NULL ORDER BY LOWER(s.name), s.id")
+    List<OwnerRow> findOwners(@Param("campaignId") Long campaignId);
 
     /**
      * Finds the ancestries of a campaign's player characters.

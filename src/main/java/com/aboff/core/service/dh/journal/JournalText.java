@@ -3,9 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.annotation.RandomIdGenerator;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.MatchResult;
@@ -32,9 +30,29 @@ final class JournalText {
     private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cf}\\p{Cntrl}&&[^\\t\\n]]");
 
     private static final Pattern BLANK_LINES = Pattern.compile("(?<=\\n)(?=[ \\t]*+\\n)");
-    private static final Pattern ESCAPED = Pattern.compile("\\\\.");
-    private static final Pattern OPEN_SINGLE_QUOTE = Pattern.compile("(?:^|\\s)'[^']*+$");
-    private static final Pattern STARTS_WITH_TITLE = Pattern.compile("[\\s>*+-]*+[\"'(]");
+
+    /** A definition for reference links, or a line that only draws a rule, a table or a box of code. */
+    private static final Pattern LINES_WITHOUT_WORDS = Pattern.compile(
+            "(?m)^[ \\t>]*+(?:\\[[^\\]\\n]++\\]:.*+|[-*_=|: \\t]++|(?:`{3}|~{3}).*+)$");
+
+    private static final Pattern LINE_START = Pattern.compile(
+            "(?m)^[ \\t>]*+(?:#{1,6}[ \\t]++|[-*+][ \\t]++(?:\\[[ xX]\\][ \\t]++)?)?");
+
+    /** A link or picture with any address, once the journal's own are gone. */
+    private static final Pattern LINK = Pattern.compile("!?\\[([^\\[\\]\\n]*+)\\]\\([^()\\n]*+(?:\\([^()\\n]*+\\)[^()\\n]*+){0,5}+\\)");
+
+    /**
+     * An escaped sign, or signs for bold, italic, struck out, code and columns. A row of underscores
+     * is tried from its start only, or a long one would take many seconds.
+     */
+    private static final Pattern SIGNS = Pattern.compile("""
+            \\\\(\\p{Punct})|(?<=\\S)\\*++|\\*++(?=\\S)|~~|`++|\\|\
+            |(?<![\\p{L}\\p{N}_])_++(?=\\S)|(?<=[^\\s_])_++(?![\\p{L}\\p{N}_])""");
+
+    private static final Pattern SPACES = Pattern.compile("\\s++");
+
+    private static final int EXCERPT_LENGTH = 120;
+    private static final int EXCERPT_LEAD = 40;
 
     private JournalText() {
         // Utility class — prevent instantiation.
@@ -46,8 +64,7 @@ final class JournalText {
      *   <li>The words of an ordinary link stay as plain words; its address and title go. A picture
      *       goes altogether.</li>
      *   <li>Markdown knows many other ways to write a reference, each with places for words that
-     *       aren't shown. A line that still has one goes as a whole. So does its paragraph if the
-     *       line doesn't seem to be all of it.</li>
+     *       aren't shown. A paragraph that still has one goes as a whole.</li>
      * </ol>
      *
      * @param text Markdown, or null
@@ -64,9 +81,55 @@ final class JournalText {
         }
         StringBuilder result = new StringBuilder(withoutLinks.length());
         for (String paragraph : BLANK_LINES.split(withoutLinks)) {
-            result.append(withoutHiddenLines(paragraph, visiblePageIds));
+            if (!hasHiddenReference(paragraph, visiblePageIds)) {
+                result.append(paragraph);
+            } else if (paragraph.endsWith("\n")) {
+                result.append('\n');
+            }
         }
         return result.toString();
+    }
+
+    /**
+     * Makes plain text on one line: the words a reader sees, without the signs of Markdown and without
+     * addresses. Rare spellings may keep a sign.
+     *
+     * @param text Markdown
+     * @return the words
+     */
+    static String plain(String text) {
+        String words = LINES_WITHOUT_WORDS.matcher(withoutHiddenLinks(text, Set.of())).replaceAll("");
+        words = LINE_START.matcher(words).replaceAll("");
+        words = LINK.matcher(words).replaceAll("$1");
+        words = SIGNS.matcher(words).replaceAll(sign -> sign.group(1) != null
+                ? Matcher.quoteReplacement(sign.group(1))
+                : sign.group().equals("|") ? " " : "");
+        return SPACES.matcher(words).replaceAll(" ").strip();
+    }
+
+    /**
+     * Cuts about 120 characters out of a plain text, between words where possible, with "…" where
+     * something is missing.
+     *
+     * @param plain the text
+     * @param position what has to be in the excerpt, counted in characters
+     * @return the excerpt
+     */
+    static String excerpt(String plain, int position) {
+        int start = Math.max(0, position - EXCERPT_LEAD);
+        if (start > 0) {
+            int space = plain.indexOf(' ', start);
+            start = space >= 0 && space < position ? space + 1 : start;
+        }
+        int end = Math.min(plain.length(), start + EXCERPT_LENGTH);
+        if (end < plain.length()) {
+            int space = plain.lastIndexOf(' ', end);
+            end = space > position ? space : end;
+        }
+        // Never one half of a character such as an emoji.
+        start -= start > 0 && Character.isLowSurrogate(plain.charAt(start)) ? 1 : 0;
+        end -= end < plain.length() && Character.isLowSurrogate(plain.charAt(end)) ? 1 : 0;
+        return (start > 0 ? "…" : "") + plain.substring(start, end) + (end < plain.length() ? "…" : "");
     }
 
     /**
@@ -121,47 +184,6 @@ final class JournalText {
         } else {
             result.deleteCharAt(start);
         }
-    }
-
-    /** Drops each line with a hidden reference, or the paragraph if that isn't enough. */
-    private static String withoutHiddenLines(String paragraph, Set<String> visiblePageIds) {
-        if (!hasHiddenReference(paragraph, visiblePageIds)) {
-            return paragraph;
-        }
-        String end = paragraph.endsWith("\n") ? "\n" : "";
-        List<String> lines = paragraph.lines().toList();
-        List<String> kept = new ArrayList<>();
-        for (int i = 0; i < lines.size(); i++) {
-            if (!hasHiddenReference(lines.get(i), visiblePageIds)) {
-                kept.add(lines.get(i));
-            } else if (!standsAlone(lines, i)) {
-                return end;
-            }
-        }
-        // A reference that is itself spread over two lines is in none of them.
-        String rest = String.join("\n", kept);
-        return hasHiddenReference(rest, visiblePageIds) ? end : rest + end;
-    }
-
-    /**
-     * Says whether a line with a reference holds all that belongs to it: every bracket and quote is
-     * closed, no name of a definition stands before it and no title after it.
-     */
-    private static boolean standsAlone(List<String> lines, int index) {
-        String line = ESCAPED.matcher(lines.get(index).replaceFirst("^[\\s>]*+", "")).replaceAll("");
-        boolean isClosed = count(line, '(') == count(line, ')')
-                && count(line, '[') == count(line, ']')
-                && count(line, '<') == count(line, '>')
-                && count(line, '"') % 2 == 0
-                && !OPEN_SINGLE_QUOTE.matcher(line).find();
-        boolean followsName = index > 0 && lines.get(index - 1).stripTrailing().endsWith(":");
-        boolean precedesTitle = index + 1 < lines.size()
-                && STARTS_WITH_TITLE.matcher(lines.get(index + 1)).lookingAt();
-        return isClosed && !followsName && !precedesTitle;
-    }
-
-    private static long count(String line, char wanted) {
-        return line.chars().filter(character -> character == wanted).count();
     }
 
     private static boolean hasHiddenReference(String text, Set<String> visiblePageIds) {

@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +44,9 @@ class JournalVisibilityTest {
     private static final Long KIM = 8L;
     private static final JournalViewer GAME_MASTER = new JournalViewer(CAMPAIGN, 5L, true);
     private static final JournalViewer SAM_READS = new JournalViewer(CAMPAIGN, SAM, false);
+
+    private static final LocalDateTime MONDAY = LocalDateTime.of(2026, 12, 21, 20, 0);
+    private static final LocalDateTime TUESDAY = MONDAY.plusDays(1);
 
     @Mock
     private JournalPageRepository pageRepository;
@@ -94,6 +98,25 @@ class JournalVisibilityTest {
         page("open", ALL).setSummary("[words](page:nowhere)");
 
         assertThat(visibility.of(GAME_MASTER).page("open").orElseThrow().summary()).isEqualTo("[words](page:nowhere)");
+    }
+
+    @Test
+    void onlyAGameMasterLearnsOfNpcsAndVersions() {
+        CharacterSheet sheet = CharacterSheet.builder().id(44L).build();
+        page("silas", ALL).setCharacterSheet(sheet);
+        pages.getFirst().setKind(JournalPageKind.PERSON);
+        when(characterRepository.findNpcs(CAMPAIGN)).thenReturn(List.of(new NameRow(44L, "The smith")));
+
+        VisibleJournal forGameMaster = visibility.of(GAME_MASTER);
+        assertThat(forGameMaster.npcs()).hasSize(1);
+        assertThat(forGameMaster.page("silas").orElseThrow().npc().name()).isEqualTo("The smith");
+        assertThat(forGameMaster.page("silas").orElseThrow().version()).isZero();
+
+        for (VisibleJournal journal : List.of(visibility.of(SAM_READS), visibility.forTable(forGameMaster))) {
+            assertThat(journal.npcs()).isEmpty();
+            assertThat(journal.page("silas").orElseThrow().npc()).isNull();
+            assertThat(journal.page("silas").orElseThrow().version()).isNull();
+        }
     }
 
     // ==================== 2. A player and a page ====================
@@ -207,6 +230,28 @@ class JournalVisibilityTest {
 
         assertThat(pageIds(visibility.of(SAM_READS)))
                 .containsExactly("tenth", "second", "unnumbered", "a", "b", "c");
+    }
+
+    @Test
+    void whatIsForEveryoneWasGivenWhenItsAudienceChanged() {
+        page("open", ALL).setAudienceAt(MONDAY);
+        part("open", "a", ALL).setAudienceAt(TUESDAY);
+
+        VisiblePage page = visibility.of(SAM_READS).page("open").orElseThrow();
+
+        assertThat(page.givenAt()).isEqualTo(MONDAY);
+        assertThat(page.parts().getFirst().givenAt()).isEqualTo(TUESDAY);
+    }
+
+    @Test
+    void whoHasAGrantWasGivenItThen() {
+        for (JournalAudienceKind kind : List.of(SOME, ALL)) {
+            page(kind.name(), kind, KIM, SAM).setAudienceAt(TUESDAY);
+            grants.get(grants.size() - 2).setGrantedAt(TUESDAY);
+            grants.getLast().setGrantedAt(MONDAY);
+
+            assertThat(visibility.of(SAM_READS).page(kind.name()).orElseThrow().givenAt()).isEqualTo(MONDAY);
+        }
     }
 
     // ==================== Characters ====================

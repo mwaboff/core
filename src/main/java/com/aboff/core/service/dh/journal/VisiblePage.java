@@ -1,9 +1,13 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalPageRefResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalSessionResponse;
 import com.aboff.core.model.enums.JournalPageKind;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -20,7 +24,10 @@ import java.util.List;
  * @param sessionNumber the number of the session, or null
  * @param sessionDate the day of the session, or null
  * @param character the player character a {@code CHARACTER} page is about, or null
+ * @param npc the NPC a {@code PERSON} page is about, or null; always null in a player's journal
  * @param audience who the page is for
+ * @param givenAt when a player was given the page; for a game master it says nothing. Never sent
+ * @param version goes up with each change of the contents; null in a player's journal
  * @param parts the parts of the page, in order
  */
 record VisiblePage(
@@ -31,6 +38,27 @@ record VisiblePage(
         Integer sessionNumber,
         LocalDate sessionDate,
         JournalCharacterResponse character,
+        JournalNpcResponse npc,
         JournalAudience audience,
+        LocalDateTime givenAt,
+        Integer version,
         List<VisiblePart> parts) {
+
+    /**
+     * Makes what an answer says about the session.
+     *
+     * @return the session, or null if the page isn't about one
+     */
+    JournalSessionResponse toSession() {
+        return kind == JournalPageKind.SESSION ? new JournalSessionResponse(sessionNumber, sessionDate) : null;
+    }
+
+    /**
+     * Makes just enough to link to the page.
+     *
+     * @return the reference
+     */
+    JournalPageRefResponse toRef() {
+        return new JournalPageRefResponse(id, kind, title);
+    }
 }

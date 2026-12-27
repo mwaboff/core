@@ -29,6 +29,7 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -98,6 +99,7 @@ class JournalSecretsIntegrationTest {
     private JournalPage harbor;
     private JournalPage silas;
     private JournalPage pageForSam;
+    private String foreignPageId;
 
     /** IDs no player may ever read. */
     private final List<String> hiddenFromAll = new ArrayList<>();
@@ -123,7 +125,7 @@ class JournalSecretsIntegrationTest {
         }
 
         String endpoint() {
-            return method + " " + pattern;
+            return method + " " + pattern.replaceFirst("\\?.*", "");
         }
     }
 
@@ -143,7 +145,13 @@ class JournalSecretsIntegrationTest {
     }
 
     private List<Call> journalCalls() {
-        return Stream.of(readerCalls(), gameMasterCalls()).flatMap(List::stream).toList();
+        List<Call> calls = new ArrayList<>(readerCalls());
+        calls.addAll(gameMasterCalls());
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/status", campaign.getId()));
+        for (String pageId : allPageIds()) {
+            calls.add(new Call(HttpMethod.PUT, JOURNAL + "/pages/{pageId}/seen", campaign.getId(), pageId));
+        }
+        return calls;
     }
 
     /** What players call, and game masters who read as one of them. */
@@ -153,15 +161,28 @@ class JournalSecretsIntegrationTest {
         for (String pageId : allPageIds()) {
             calls.add(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), pageId));
         }
+        for (String word : List.of(MARKER, SAM_ONLY, NPC, "words", "harbor", "page")) {
+            calls.add(new Call(HttpMethod.GET, JOURNAL + "/search?q=" + word, campaign.getId()));
+        }
         return calls;
     }
 
     /** What only game masters may call. The bodies are valid, so that nothing but the caller is wrong. */
     private List<Call> gameMasterCalls() {
+        List<Call> calls = new ArrayList<>();
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm", campaign.getId()));
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm/search?q=" + MARKER, campaign.getId()));
+        calls.add(new Call(HttpMethod.POST, JOURNAL + "/gm/pages", campaign.getId())
+                .withBody("{ \"kind\": \"OTHER\", \"title\": \"Mine\" }"));
+        for (String pageId : allPageIds()) {
+            calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId));
+            calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId)
+                    .withBody("{ \"version\": 0, \"kind\": \"OTHER\", \"title\": \"Mine\", \"parts\": [] }"));
+            calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId));
+        }
         String hiddenPage = "{ \"type\": \"PAGE\", \"id\": \"%s\", \"audience\": { \"kind\": \"%s\" } }";
         String asItIs = hiddenPage.formatted(hiddenFromAll.getFirst(), "GM");
         String forEveryone = hiddenPage.formatted(hiddenFromAll.getFirst(), "ALL");
-        List<Call> calls = new ArrayList<>();
         calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/audience", campaign.getId()).withBody(forEveryone));
         calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/audience/undo", campaign.getId())
                 .withBody("{ \"now\": [%s], \"before\": [%s] }".formatted(asItIs, forEveryone)));
@@ -210,7 +231,8 @@ class JournalSecretsIntegrationTest {
 
         Campaign elsewhere = fixture.campaign("Another campaign", stranger);
         JournalPage foreign = fixture.openPage(elsewhere, JournalPageKind.OTHER, MARKER);
-        hiddenFromAll.add(foreign.getId());
+        foreignPageId = foreign.getId();
+        hiddenFromAll.add(foreignPageId);
 
         pageForSam = fixture.pageFor(campaign, JournalPageKind.HISTORY, SAM_ONLY, sam);
         pageForSam.setSummary(SAM_ONLY);
@@ -228,6 +250,16 @@ class JournalSecretsIntegrationTest {
         fixture.part(secret, JournalAudienceKind.ALL, MARKER,
                 "%s went to the [harbor](page:%s)".formatted(MARKER, harbor.getId()));
         fixture.done();
+        makeEverythingNew();
+    }
+
+    /** So that whatever somebody may see is among their news. */
+    private void makeEverythingNew() {
+        LocalDateTime now = LocalDateTime.now();
+        for (String update : List.of("JournalPage p SET p.audienceAt", "JournalPart p SET p.audienceAt",
+                "JournalGrant p SET p.grantedAt")) {
+            entityManager.createQuery("UPDATE " + update + " = :now").setParameter("now", now).executeUpdate();
+        }
     }
 
     /** A page for nobody. Everything on it is hidden with it, whatever its own audience says. */
@@ -365,6 +397,17 @@ class JournalSecretsIntegrationTest {
         }
     }
 
+    /** One campaign's game master is nobody in another one, also with an ID from there. */
+    @Test
+    void aGameMasterReachesNoPageOfAnotherCampaign() throws Exception {
+        Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), UNKNOWN_ID), gameMaster, null);
+        for (Call call : gameMasterCalls()) {
+            if (List.of(call.variables()).contains(foreignPageId)) {
+                assertThat(ask(call, gameMaster, null)).as(call.endpoint()).isEqualTo(unknown);
+            }
+        }
+    }
+
     @Test
     void aHiddenPageLooksLikeOneThatDoesNotExist() throws Exception {
         Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), UNKNOWN_ID),
@@ -398,6 +441,10 @@ class JournalSecretsIntegrationTest {
                 new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), harbor.getId()), sam, null);
 
         assertThat(answer.body()).contains(SAM_ONLY).contains(onlyForSam);
+        assertThat(ask(new Call(HttpMethod.GET, JOURNAL, campaign.getId()), sam, null).body())
+                .contains("\"news\":[{").contains(pageForSam.getId());
+        assertThat(ask(new Call(HttpMethod.GET, JOURNAL + "/search?q=" + SAM_ONLY, campaign.getId()), sam, null).body())
+                .contains(onlyForSam);
     }
 
     /**

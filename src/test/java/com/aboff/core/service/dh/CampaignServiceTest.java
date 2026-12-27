@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh;
 
 import com.aboff.core.event.CampaignMemberChanged;
+import com.aboff.core.event.CharacterApproved;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateCampaignRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCampaignRequest;
@@ -786,6 +787,7 @@ class CampaignServiceTest {
         // Assert
         assertThat(result.getPendingCharacterSheetIds()).doesNotContain(1L);
         assertThat(result.getPlayerCharacterIds()).contains(1L);
+        verify(eventPublisher).publishEvent(new CharacterApproved(1L, 1L, "Hero"));
     }
 
     @Test

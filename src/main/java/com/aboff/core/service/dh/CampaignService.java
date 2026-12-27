@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh;
 
 import com.aboff.core.event.CampaignMemberChanged;
+import com.aboff.core.event.CharacterApproved;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
@@ -526,6 +527,7 @@ public class CampaignService {
         campaign.getPendingCharacterSheets().remove(characterSheet);
         campaign.getPlayerCharacters().add(characterSheet);
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new CharacterApproved(campaignId, characterSheetId, characterSheet.getName()));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withCharacterSheetId(characterSheetId).build();
         auditLogger.log(AuditAction.CAMPAIGN_CHARACTER_APPROVED, ctx,

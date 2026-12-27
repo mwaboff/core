@@ -10,6 +10,7 @@ import com.aboff.core.model.entity.dh.JournalPart;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.Role;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -76,8 +77,10 @@ class JournalReadingIntegrationTest {
         read(get(JOURNAL, campaign.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
-                        { "campaignName": "Alpha", "pages": [], "characters": [] }
-                        """, JsonCompareMode.STRICT));
+                        { "campaignName": "Alpha", "pages": [], "characters": [], "news": [] }
+                        """))
+                .andExpect(jsonPath("$.revision").isNotEmpty())
+                .andExpect(jsonPath("$.lastTime").doesNotExist());
     }
 
     @Test
@@ -98,7 +101,7 @@ class JournalReadingIntegrationTest {
         read(get(JOURNAL, campaign.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
-                        { "campaignName": "Alpha",
+                        { "campaignName": "Alpha", "revision": "%s", "news": [],
                           "pages": [
                             { "id": "%s", "kind": "SESSION", "title": "The flood",
                               "session": { "number": 6, "date": "2026-12-20" } },
@@ -106,9 +109,11 @@ class JournalReadingIntegrationTest {
                             { "id": "%s", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn" } ],
                           "characters": [
                             { "sheetId": %d, "name": "bo", "level": 3 },
-                            { "sheetId": %d, "name": "Maren", "level": 3, "pageId": "%s" } ] }
-                        """.formatted(session.getId(), ofMaren.getId(), silas.getId(),
-                        bo.getId(), maren.getId(), ofMaren.getId()),
+                            { "sheetId": %d, "name": "Maren", "level": 3, "pageId": "%s" } ],
+                          "lastTime": { "id": "%s", "title": "The flood",
+                            "session": { "number": 6, "date": "2026-12-20" } } }
+                        """.formatted(revision(), session.getId(), ofMaren.getId(), silas.getId(),
+                        bo.getId(), maren.getId(), ofMaren.getId(), session.getId()),
                         JsonCompareMode.STRICT));
     }
 
@@ -248,6 +253,12 @@ class JournalReadingIntegrationTest {
     private ResultActions read(MockHttpServletRequestBuilder request) throws Exception {
         fixture.done();
         return mockMvc.perform(request.with(signedInAs(sam)));
+    }
+
+    /** The revision as the status tells it, which has to be the same everywhere. */
+    private String revision() throws Exception {
+        return JsonPath.read(read(get(JOURNAL + "/status", campaign.getId()))
+                .andReturn().getResponse().getContentAsString(), "$.revision");
     }
 
     private long storePagesAndCountQueries(int pages) throws Exception {

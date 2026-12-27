@@ -59,6 +59,23 @@ class JournalAccess {
     }
 
     /**
+     * Finds out who the current user is in the campaign.
+     *
+     * @param campaignId the ID of the campaign
+     * @param auth the current user
+     * @return the viewer, a game master or a player
+     * @throws EntityNotFoundException if the user has no access
+     */
+    JournalViewer member(Long campaignId, Authentication auth) {
+        Campaign campaign = campaignRepository.findActiveById(campaignId).orElseThrow(JournalAccess::notFound);
+        Long userId = userId(auth);
+        if (!campaign.isInvolved(userId)) {
+            throw notFound();
+        }
+        return new JournalViewer(campaignId, userId, campaign.isRunBy(userId));
+    }
+
+    /**
      * Makes sure that the current user runs the campaign, for reading.
      *
      * @param campaignId the ID of the campaign

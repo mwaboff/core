@@ -73,6 +73,27 @@ class JournalAccessTest {
         when(campaignRepository.findActiveByIdForUpdate(CAMPAIGN)).thenReturn(Optional.of(campaign));
     }
 
+    // ==================== member ====================
+
+    @Test
+    void aMemberIsAGameMasterOrAPlayer() {
+        for (User person : List.of(creator, gameMaster, gameMasterWhoPlays)) {
+            assertThat(access.member(CAMPAIGN, auth(person)))
+                    .isEqualTo(new JournalViewer(CAMPAIGN, person.getId(), true));
+        }
+        for (User person : List.of(sam, adminWhoPlays)) {
+            assertThat(access.member(CAMPAIGN, auth(person)))
+                    .isEqualTo(new JournalViewer(CAMPAIGN, person.getId(), false));
+        }
+    }
+
+    @Test
+    void whoIsNotInTheCampaignIsNoMember() {
+        assertThatThrownBy(() -> access.member(CAMPAIGN, auth(owner)))
+                .isInstanceOf(EntityNotFoundException.class).hasMessage("Not found");
+        assertThatThrownBy(() -> access.member(2L, auth(sam))).isInstanceOf(EntityNotFoundException.class);
+    }
+
     // ==================== reader ====================
 
     @Test
