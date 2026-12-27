@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import org.junit.jupiter.api.BeforeEach;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateExperienceRequest;
 import com.aboff.core.model.dto.dh.request.UpdateExperienceRequest;
@@ -14,6 +15,7 @@ import com.aboff.core.repository.dh.CharacterSheetRepository;
 import com.aboff.core.repository.dh.CompanionRepository;
 import com.aboff.core.repository.dh.ExperienceRepository;
 import com.aboff.core.repository.UserRepository;
+import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuditLogger;
 import com.aboff.core.service.RoleHierarchyService;
@@ -27,6 +29,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -37,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for ExperienceService.
@@ -61,9 +65,6 @@ class ExperienceServiceTest {
     private RoleHierarchyService roleHierarchyService;
 
     @Mock
-    private CharacterSheetAccessService characterSheetAccessService;
-
-    @Mock
     private AuditLogger auditLogger;
 
     @Mock
@@ -71,6 +72,13 @@ class ExperienceServiceTest {
 
     @InjectMocks
     private ExperienceService experienceService;
+
+    /** Who may do what is part of these tests, so the rule isn't mocked. No sheet here is an NPC. */
+    @BeforeEach
+    void useTheRealRule() {
+        ReflectionTestUtils.setField(experienceService, "characterSheetAccessService",
+                new CharacterSheetAccessService(mock(CampaignRepository.class), roleHierarchyService));
+    }
 
     // ==================== GET ALL EXPERIENCES TESTS ====================
     // Reads are intentionally public (character sheets, and everything attached to them, are

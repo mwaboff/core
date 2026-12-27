@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.CharacterSheet;
@@ -19,6 +20,7 @@ import org.springframework.security.core.Authentication;
 import java.util.List;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
@@ -31,6 +33,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class CharacterSheetAccessServiceTest {
 
     private static final String NOT_FOUND = "CharacterSheet not found with id: 1";
+    private static final String FORBIDDEN = "You do not have permission to update this character sheet";
 
     @Mock
     private CampaignRepository campaignRepository;
@@ -100,6 +103,45 @@ class CharacterSheetAccessServiceTest {
         inCampaigns(earlier, current);
 
         assertVisible(as(stranger));
+    }
+
+    @Test
+    void canEdit_OwnerOrModerator_WhateverTheCampaign() {
+        assertThat(service.canEdit(sheet, as(owner))).isTrue();
+        assertThat(service.canEdit(sheet, as(user(4L, Role.MODERATOR)))).isTrue();
+        assertThat(service.canEdit(sheet, as(stranger))).isFalse();
+        assertThat(service.canEdit(sheet, null)).isFalse();
+        assertThat(service.canEdit(sheet, new UsernamePasswordAuthenticationToken("someone", null))).isFalse();
+
+        verifyNoInteractions(campaignRepository);
+    }
+
+    @Test
+    void requireEditable_OwnerOrModerator_IsAllowed() {
+        assertThatCode(() -> requireEditable(as(owner))).doesNotThrowAnyException();
+        assertThatCode(() -> requireEditable(as(user(4L, Role.MODERATOR)))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void requireEditable_WhoeverMayOnlySeeTheSheet_IsForbidden() {
+        inCampaigns(npcCampaign());
+
+        assertThatThrownBy(() -> requireEditable(as(gameMaster)))
+                .isInstanceOf(InsufficientPermissionsException.class)
+                .hasMessage(FORBIDDEN);
+    }
+
+    @Test
+    void requireEditable_WhoeverMayNotEvenSeeIt_GetsNotFound() {
+        inCampaigns(npcCampaign());
+
+        assertThatThrownBy(() -> requireEditable(as(stranger)))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage(NOT_FOUND);
+    }
+
+    private void requireEditable(Authentication auth) {
+        service.requireEditable(sheet, auth, FORBIDDEN, NOT_FOUND);
     }
 
     private Campaign npcCampaign() {

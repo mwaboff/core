@@ -211,8 +211,8 @@ public class ExperienceService {
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Companion not found with id: " + request.getCompanionId()));
 
-            requireOwnerOrModerator(companion.getCharacterSheet(), auth,
-                    "create an experience for this companion",
+            characterSheetAccessService.requireEditable(companion.getCharacterSheet(), auth,
+                    "You do not have permission to create an experience for this companion",
                     "Companion not found with id: " + request.getCompanionId());
 
             // The printed companion sheet has exactly MAX_EXPERIENCES Experience lines -- shared
@@ -232,8 +232,8 @@ public class ExperienceService {
                             "CharacterSheet not found with id: " + request.getCharacterSheetId()));
             characterSheet = lockedSheet;
 
-            requireOwnerOrModerator(characterSheet, auth,
-                    "create an experience for this character sheet",
+            characterSheetAccessService.requireEditable(characterSheet, auth,
+                    "You do not have permission to create an experience for this character sheet",
                     "CharacterSheet not found with id: " + request.getCharacterSheetId());
         }
 
@@ -355,29 +355,6 @@ public class ExperienceService {
     }
 
     /**
-     * Validates that the current user owns the given character sheet or holds a
-     * MODERATOR/ADMIN/OWNER role, throwing otherwise.
-     *
-     * @param characterSheet The character sheet being acted on, directly or through a companion
-     * @param auth The authentication object containing the current user
-     * @param operation Describes what is being attempted, for the error message
-     * @param notFoundMessage The message for a user who may not see the character sheet
-     * @throws EntityNotFoundException if the user may not see the character sheet
-     * @throws InsufficientPermissionsException if the user may see it but is neither its owner nor privileged
-     */
-    private void requireOwnerOrModerator(
-            CharacterSheet characterSheet, Authentication auth, String operation, String notFoundMessage) {
-        CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
-        boolean isOwner = characterSheet.getOwner().getId().equals(userDetails.getUserId());
-        boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
-
-        if (!isOwner && !isModerator) {
-            characterSheetAccessService.requireVisible(characterSheet, auth, notFoundMessage);
-            throw new InsufficientPermissionsException("You do not have permission to " + operation);
-        }
-    }
-
-    /**
      * Validates that the current user has access to modify the experience.
      * <p>
      * Access is granted if the user is the character sheet owner OR has a
@@ -392,7 +369,8 @@ public class ExperienceService {
      * @throws InsufficientPermissionsException if the user may see it but lacks permission
      */
     private void validateAccess(Experience experience, Authentication auth, String operation) {
-        requireOwnerOrModerator(sheetOf(experience), auth, operation + " this experience",
+        characterSheetAccessService.requireEditable(sheetOf(experience), auth,
+                "You do not have permission to " + operation + " this experience",
                 "Experience not found with id: " + experience.getId());
     }
 

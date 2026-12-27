@@ -19,9 +19,7 @@ import com.aboff.core.model.enums.CompanionTrainingOption;
 import com.aboff.core.model.enums.DamageType;
 import com.aboff.core.repository.dh.CharacterSheetRepository;
 import com.aboff.core.repository.dh.CompanionRepository;
-import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuditLogger;
-import com.aboff.core.service.RoleHierarchyService;
 import com.aboff.core.util.ExpandUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -65,7 +63,6 @@ public class CompanionService {
 
     private final CompanionRepository companionRepository;
     private final CharacterSheetRepository characterSheetRepository;
-    private final RoleHierarchyService roleHierarchyService;
     private final CharacterSheetAccessService characterSheetAccessService;
     private final AuditLogger auditLogger;
 
@@ -162,7 +159,8 @@ public class CompanionService {
         CharacterSheet characterSheet = characterSheetRepository.findActiveByIdForUpdate(request.getCharacterSheetId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "CharacterSheet not found with id: " + request.getCharacterSheetId()));
-        validateSheetAccess(characterSheet, auth, "create a companion for",
+        characterSheetAccessService.requireEditable(characterSheet, auth,
+                "You do not have permission to create a companion for this character sheet",
                 "CharacterSheet not found with id: " + characterSheet.getId());
 
         DamageType damageType = request.getDamageType() != null ? request.getDamageType() : DamageType.PHYSICAL;
@@ -461,38 +459,8 @@ public class CompanionService {
     }
 
     /**
-     * Validates that the current user has access to act on a character sheet's companions.
-     * Access is granted if the user is the character sheet owner OR has a
-     * MODERATOR/ADMIN/OWNER role. This is the single authorization pattern reused by every
-     * companion operation, including the companion-scoped overload below.
-     *
-     * @param characterSheet The character sheet whose companions are being acted on
-     * @param auth The authentication object containing the current user
-     * @param operation The operation being performed (for the error message)
-     * @param notFoundMessage The message for a user who may not see the character sheet
-     * @throws EntityNotFoundException if the user may not see the character sheet
-     * @throws InsufficientPermissionsException if the user may see it but lacks permission
-     */
-    private void validateSheetAccess(
-            CharacterSheet characterSheet, Authentication auth, String operation, String notFoundMessage) {
-        CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
-        Long userId = userDetails.getUserId();
-
-        Long ownerId = characterSheet.getOwner().getId();
-        boolean isOwner = ownerId.equals(userId);
-        boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
-
-        if (!isOwner && !isModerator) {
-            characterSheetAccessService.requireVisible(characterSheet, auth, notFoundMessage);
-            throw new InsufficientPermissionsException(
-                    "You do not have permission to " + operation + " this character sheet");
-        }
-    }
-
-    /**
-     * Validates that the current user has access to act on a specific companion, by deferring
-     * to {@link #validateSheetAccess(CharacterSheet, Authentication, String, String)} on the
-     * companion's owning character sheet.
+     * Validates that the current user has access to act on a specific companion.
+     * What counts is its character sheet.
      *
      * @param companion The companion to validate access for
      * @param auth The authentication object containing the current user
@@ -500,13 +468,9 @@ public class CompanionService {
      * @throws InsufficientPermissionsException if the user lacks permission
      */
     private void validateAccess(Companion companion, Authentication auth, String operation) {
-        try {
-            validateSheetAccess(companion.getCharacterSheet(), auth, operation,
-                    "Companion not found with id: " + companion.getId());
-        } catch (InsufficientPermissionsException e) {
-            throw new InsufficientPermissionsException(
-                    "You do not have permission to " + operation + " this companion");
-        }
+        characterSheetAccessService.requireEditable(companion.getCharacterSheet(), auth,
+                "You do not have permission to " + operation + " this companion",
+                "Companion not found with id: " + companion.getId());
     }
 
     /**
