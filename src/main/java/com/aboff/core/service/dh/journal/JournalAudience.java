@@ -1,8 +1,11 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.enums.JournalAudienceKind;
 
+import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Who a page of the journal, or something on it, is for.
@@ -27,7 +30,7 @@ record JournalAudience(JournalAudienceKind kind, Set<Long> userIds) {
         }
         return grantedTo.isEmpty()
                 ? new JournalAudience(JournalAudienceKind.GM, Set.of())
-                : new JournalAudience(JournalAudienceKind.SOME, grantedTo);
+                : new JournalAudience(JournalAudienceKind.SOME, new TreeSet<>(grantedTo));
     }
 
     /**
@@ -56,5 +59,14 @@ record JournalAudience(JournalAudienceKind kind, Set<Long> userIds) {
      */
     boolean isForSome() {
         return kind == JournalAudienceKind.SOME;
+    }
+
+    /**
+     * Makes the form game masters read.
+     *
+     * @return the audience, with IDs only if it names somebody
+     */
+    JournalAudienceDto toDto() {
+        return new JournalAudienceDto(kind, isForSome() ? List.copyOf(userIds) : null);
     }
 }
