@@ -115,6 +115,7 @@ class JournalVisibilityTest {
 
     @BeforeEach
     void setUp() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
         when(campaignRepository.getReferenceById(CAMPAIGN)).thenReturn(campaign);
         when(stateRepository.findById(CAMPAIGN)).thenReturn(Optional.of(state));
         when(pageRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(pages);
@@ -563,7 +564,14 @@ class JournalVisibilityTest {
     void aTransactionThatOnlyReadsHasToReadAtOnePointInTime(Integer isolation) {
         beginToRead(isolation);
 
-        assertThatThrownBy(() -> visibility.of(SAM_READS)).isInstanceOf(IllegalStateException.class);
+        assertReadingIsRefused();
+    }
+
+    @Test
+    void withoutATransactionNothingIsRead() {
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+
+        assertReadingIsRefused();
     }
 
     @Test
@@ -571,6 +579,11 @@ class JournalVisibilityTest {
         beginToRead(ReadsJournal.class.getAnnotation(Transactional.class).isolation().value());
 
         assertThat(visibility.of(SAM_READS).pages()).isEmpty();
+    }
+
+    private void assertReadingIsRefused() {
+        assertThatThrownBy(() -> visibility.of(SAM_READS)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> visibility.isMapVisible(SAM_READS, "map")).isInstanceOf(IllegalStateException.class);
     }
 
     private void beginToRead(Integer isolation) {

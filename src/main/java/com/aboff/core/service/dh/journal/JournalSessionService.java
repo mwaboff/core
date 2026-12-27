@@ -87,7 +87,7 @@ public class JournalSessionService {
 
     /**
      * Ends the running session, if there is one, and leaves nothing on the table. The session's page and
-     * lines stay.
+     * lines stay. Deleting that page ends the session as well, but leaves the table as it is.
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user

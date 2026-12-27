@@ -91,7 +91,7 @@ class JournalVisibility {
      *
      * @param viewer whose rights count
      * @return the journal for this viewer
-     * @throws IllegalStateException if the transaction only reads, but not at one point in time
+     * @throws IllegalStateException if there is no transaction, or one that only reads, but not at one point in time
      */
     VisibleJournal of(JournalViewer viewer) {
         checkReadsAtOnePointInTime();
@@ -126,8 +126,10 @@ class JournalVisibility {
      * @param viewer whose rights count
      * @param pageId the ID of a page
      * @return false also if the campaign has no such page, or it isn't a map
+     * @throws IllegalStateException if there is no transaction, or one that only reads, but not at one point in time
      */
     boolean isMapVisible(JournalViewer viewer, String pageId) {
+        checkReadsAtOnePointInTime();
         return pageRepository.findOfCampaign(viewer.campaignId(), pageId)
                 .filter(page -> page.getKind() == JournalPageKind.MAP)
                 .filter(page -> viewer.isGameMaster() || JournalAudience
@@ -157,9 +159,15 @@ class JournalVisibility {
         return page.audience().isForEveryone() && part.audience().isForEveryone();
     }
 
+    /**
+     * Notices a missing {@link ReadsJournal}. A transaction that may write passes, because it can't be seen
+     * here whether it has locked the campaign. So nothing would notice if the annotation were missing at
+     * {@link JournalTableService#getTable}, whose class has such transactions.
+     */
     private void checkReadsAtOnePointInTime() {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
-        if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
                 && !Objects.equals(isolation, TransactionDefinition.ISOLATION_REPEATABLE_READ)) {
             throw new IllegalStateException("Whoever only reads the journal needs @ReadsJournal");
         }
