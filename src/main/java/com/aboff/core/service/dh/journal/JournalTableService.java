@@ -103,8 +103,21 @@ public class JournalTableService {
      */
     public void clear(Long campaignId, Authentication auth) {
         journalAccess.gameMasterForChange(campaignId, auth);
-        stateWriter.clearTable(stateWriter.of(campaignId));
-        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_TABLE_CLEARED, campaignId, "table empty", auth);
+        clear(campaignId, stateWriter.of(campaignId), auth);
+    }
+
+    /**
+     * Leaves nothing on the table, as a step of a larger change. If nothing is on it, nothing happens.
+     *
+     * @param campaignId the ID of the campaign
+     * @param state the state of its journal
+     * @param auth the current user
+     */
+    void clear(Long campaignId, JournalState state, Authentication auth) {
+        if (state.getShownPage() != null) {
+            stateWriter.clearTable(state);
+            journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_TABLE_CLEARED, campaignId, "table empty", auth);
+        }
     }
 
     /**

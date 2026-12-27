@@ -86,7 +86,8 @@ public class JournalSessionService {
     }
 
     /**
-     * Ends the running session, if there is one. Its page and lines stay.
+     * Ends the running session, if there is one, and leaves nothing on the table. The session's page and
+     * lines stay.
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user
@@ -100,6 +101,7 @@ public class JournalSessionService {
             String pageId = state.getRunningPage().getId();
             stateWriter.endLiveLine(state);
             state.setRunningPage(null);
+            tableService.clear(campaignId, state, auth);
             journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_SESSION_ENDED, campaignId, "journal_page_id: " + pageId, auth);
         }
     }

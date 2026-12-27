@@ -9,6 +9,7 @@ import com.aboff.core.model.dto.dh.request.journal.CreateJournalPageRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalPinRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalPingRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalSessionRequest;
+import com.aboff.core.model.dto.dh.request.journal.ShowJournalPageRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalAudienceRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalLineRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalPictureRequest;
@@ -99,6 +100,9 @@ class JournalStreamIntegrationTest {
 
     @Autowired
     private JournalSessionService sessionService;
+
+    @Autowired
+    private JournalTableService tableService;
 
     @Autowired
     private JournalPinService pinService;
@@ -246,6 +250,23 @@ class JournalStreamIntegrationTest {
         campaignService.endCampaign(campaignId, asGameMaster);
         assertThat(forGameMaster.next().data()).contains(revisionOf(gameMaster));
         assertThat(forSam.next().data()).contains(revisionOf(sam));
+    }
+
+    /** Players don't see this session, so all they hear of its end is the table. */
+    @Test
+    void theEndOfASessionTellsWhoeverSawTheTable() throws Exception {
+        String pageId = shareNewPage();
+        sessionService.startSession(campaignId, new JournalSessionRequest(1, null), asGameMaster);
+        LiveListener player = listenFromNowOn(sam);
+        tableService.show(campaignId, new ShowJournalPageRequest(pageId, false, null), asGameMaster);
+        assertThat(player.next().name()).isEqualTo("changed");
+
+        sessionService.endSession(campaignId, asGameMaster);
+
+        assertThat(player.next()).isEqualTo(new Event("changed", "{\"revision\":\"%s\"}".formatted(revisionOf(sam))));
+        sessionService.startSession(campaignId, new JournalSessionRequest(2, null), asGameMaster);
+        sessionService.endSession(campaignId, asGameMaster);
+        player.hearsNothing();
     }
 
     // ==================== THE LIVE LINE ====================

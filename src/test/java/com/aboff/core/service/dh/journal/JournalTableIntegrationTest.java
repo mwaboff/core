@@ -13,8 +13,11 @@ import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.json.JsonCompareMode;
@@ -45,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(locations = "classpath:application-test.properties")
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class JournalTableIntegrationTest {
 
     private static final String CAMPAIGN = "/api/dh/campaigns/{campaignId}";
@@ -267,6 +271,56 @@ class JournalTableIntegrationTest {
                 .andExpect(jsonPath("$.shown[*].title", contains("Harbor")));
     }
 
+    // ==================== the end of a session ====================
+
+    @Test
+    void theEndOfASessionLeavesNothingOnTheTable(CapturedOutput output) throws Exception {
+        succeed(requests.asGameMaster(put(JOURNAL + "/gm/fear", campaign.getId()), "{ \"shared\": true }"));
+        startSession();
+        succeed(show(harbor, false));
+
+        endSession();
+
+        assertNothingIsShown();
+        requests.as(sam, get(JOURNAL + "/pages/{pageId}", campaign.getId(), harbor.getId())).andExpect(status().isOk());
+        assertThat(fearSeenBySam()).containsOnly(7);
+        assertThat(output.getOut()).containsOnlyOnce("journal table cleared");
+    }
+
+    @Test
+    void aSessionEndsWithAnEmptyTableAsWell(CapturedOutput output) throws Exception {
+        startSession();
+
+        endSession();
+
+        assertNothingIsShown();
+        assertThat(output.getOut()).contains("journal session ended").doesNotContain("journal table cleared");
+    }
+
+    @Test
+    void whatIsShownAfterASessionStays() throws Exception {
+        String session = startSession();
+        endSession();
+        succeed(show(harbor, false));
+
+        succeed(requests.asGameMaster(put(JOURNAL + "/gm/pages/{pageId}", campaign.getId(), session), """
+                { "version": 0, "kind": "SESSION", "title": "Session 1", "summary": "A storm", "session": { "number": 1 },
+                  "parts": [] }"""));
+        endSession();
+
+        requests.as(sam, get(TABLE, campaign.getId())).andExpect(jsonPath("$.page.title").value("Harbor"));
+    }
+
+    @Test
+    void aNewSessionLeavesTheTableAsItIs() throws Exception {
+        succeed(show(harbor, false));
+
+        startSession();
+        startSession();
+
+        requests.as(sam, get(TABLE, campaign.getId())).andExpect(jsonPath("$.page.title").value("Harbor"));
+    }
+
     // ==================== Fear ====================
 
     @Test
@@ -343,6 +397,14 @@ class JournalTableIntegrationTest {
     private ResultActions showFor(String readers, JournalPage page) throws Exception {
         return requests.asGameMaster(put(GM_TABLE, campaign.getId()),
                 "{ \"pageId\": \"%s\", \"share\": true, \"readers\": \"%s\" }".formatted(page.getId(), readers));
+    }
+
+    private String startSession() throws Exception {
+        return JsonPath.read(succeed(requests.asGameMaster(post(JOURNAL + "/gm/sessions", campaign.getId()), "{}")), "$.id");
+    }
+
+    private void endSession() throws Exception {
+        succeed(requests.asGameMaster(delete(JOURNAL + "/gm/sessions/running", campaign.getId())));
     }
 
     private void assertNothingIsShown() throws Exception {
