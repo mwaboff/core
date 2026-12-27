@@ -44,7 +44,10 @@ jobs:
           app=$!
           trap 'kill $app 2>/dev/null || true' EXIT
           for i in $(seq 90); do
-            [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' localhost:8080/api/auth/me)" = 401 ] && exit 0
+            if [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' localhost:8080/api/auth/me)" = 401 ]; then
+              grep -E 'Successfully applied|Started CoreApplication' start.log || true
+              exit 0
+            fi
             kill -0 $app 2>/dev/null || break
             sleep 1
           done

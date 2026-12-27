@@ -103,6 +103,7 @@ class LiveConnectionsTest {
     void warnsOfALookThatTakesLong(CapturedOutput log) throws Exception {
         mayGoOn.drainPermits();
         connections.open(WEATHER, auth(7));
+        awaitLooks(1);
         Thread.sleep(1_100);
         assertThat(log.getOut()).doesNotContain("weather:1");
 
@@ -112,7 +113,7 @@ class LiveConnectionsTest {
             assertThat(i).as("tries").isLessThan(100);
             Thread.sleep(20);
         }
-        assertThat(log.getOut()).containsPattern(" WARN .*weather:1 took \\d{4,} ms");
+        assertThat(log.getOut()).containsPattern(" WARN .*weather:1 took \\d{4} ms");
     }
 
     @Test
