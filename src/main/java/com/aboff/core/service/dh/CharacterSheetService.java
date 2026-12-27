@@ -757,37 +757,9 @@ public class CharacterSheetService {
      * @throws InsufficientPermissionsException if the user may see it but lacks permission
      */
     void validateAccess(CharacterSheet characterSheet, Authentication auth, String operation) {
-        if (!hasOwnerOrModeratorAccess(characterSheet, auth)) {
-            characterSheetAccessService.requireVisible(characterSheet, auth,
-                    "CharacterSheet not found with id: " + characterSheet.getId());
-            throw new InsufficientPermissionsException(
-                    "You do not have permission to " + operation + " this character sheet");
-        }
-    }
-
-    /**
-     * Determines, without throwing, whether the current user is the character sheet's owner or
-     * holds MODERATOR/ADMIN/OWNER role.
-     * <p>
-     * Backs both {@link #validateAccess} (which throws) and the private-field gating in
-     * {@link #toResponse}, so notes visibility is defined in exactly one place. Fails closed for
-     * an absent or unrecognized principal, e.g. the unauthenticated overload of
-     * {@link #getCharacterSheetById(Long, String)}.
-     * </p>
-     *
-     * @param characterSheet The character sheet to check access against
-     * @param auth The authentication object containing the current user, may be null
-     * @return true if the user owns the sheet or is MODERATOR/ADMIN/OWNER
-     */
-    private boolean hasOwnerOrModeratorAccess(CharacterSheet characterSheet, Authentication auth) {
-        if (auth == null || !(auth.getPrincipal() instanceof CustomUserDetails userDetails)) {
-            return false;
-        }
-
-        Long ownerId = characterSheet.getOwner().getId();
-        boolean isOwner = ownerId.equals(userDetails.getUserId());
-        boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
-        return isOwner || isModerator;
+        characterSheetAccessService.requireEditable(characterSheet, auth,
+                "You do not have permission to " + operation + " this character sheet",
+                "CharacterSheet not found with id: " + characterSheet.getId());
     }
 
     /**
@@ -1062,7 +1034,7 @@ public class CharacterSheetService {
      * </p>
      * <p>
      * {@code notes} is a private field, not an expansion: it is populated only when {@code auth}
-     * identifies the sheet owner or a MODERATOR+ viewer (see {@link #hasOwnerOrModeratorAccess}),
+     * identifies the sheet owner or a MODERATOR+ viewer (see {@link CharacterSheetAccessService#canEdit}),
      * and otherwise left {@code null} so it is dropped from the serialized JSON.
      * </p>
      *
@@ -1096,7 +1068,7 @@ public class CharacterSheetService {
                 // Presence of this field is the client's authorization signal: an authorized
                 // viewer always receives it, as "" when nothing is written, so an owner with
                 // empty notes still gets an editor. NON_NULL strips null but keeps "".
-                .notes(hasOwnerOrModeratorAccess(sheet, auth)
+                .notes(characterSheetAccessService.canEdit(sheet, auth)
                         ? (sheet.getNotes() != null ? sheet.getNotes() : "")
                         : null)
                 .level(sheet.getLevel())

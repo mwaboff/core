@@ -25,7 +25,6 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -35,7 +34,7 @@ import java.util.List;
 
 import static com.aboff.core.model.enums.JournalAudienceKind.ALL;
 import static com.aboff.core.model.enums.JournalAudienceKind.GM;
-import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static com.aboff.core.service.dh.journal.JournalRequests.body;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -68,6 +67,7 @@ class JournalPageIntegrationTest {
     private EntityManager entityManager;
 
     private JournalFixture fixture;
+    private JournalRequests requests;
     private User gameMaster;
     private User sam;
     private User kim;
@@ -82,6 +82,7 @@ class JournalPageIntegrationTest {
         sam = fixture.person("pages-sam", Role.USER);
         kim = fixture.person("pages-kim", Role.USER);
         campaign = fixture.campaign("Alpha", gameMaster, sam, kim);
+        requests = new JournalRequests(mockMvc, fixture, campaign, gameMaster);
         maren = fixture.sheet("Maren", sam);
         campaign.getPlayerCharacters().add(maren);
         npc = fixture.sheet("Silas the smith", gameMaster);
@@ -102,9 +103,8 @@ class JournalPageIntegrationTest {
         silas.setSummary("Runs the forge");
         silas.setCharacterSheet(npc);
 
-        String revision = JsonPath.read(send(get(STATUS, campaign.getId()))
-                .andReturn().getResponse().getContentAsString(), "$.revision");
-        send(get(JOURNAL, campaign.getId()))
+        String revision = JsonPath.read(body(requests.asGameMaster(get(STATUS, campaign.getId()))), "$.revision");
+        requests.asGameMaster(get(JOURNAL, campaign.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         { "campaignName": "Alpha", "revision": "%8$s", "isEnded": false,
@@ -127,7 +127,7 @@ class JournalPageIntegrationTest {
 
     @Test
     void theFirstSessionIsNumberOne() throws Exception {
-        send(get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.nextSessionNumber").value(1));
+        requests.asGameMaster(get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.nextSessionNumber").value(1));
     }
 
     // ==================== GET /gm/pages/{pageId} ====================
@@ -138,7 +138,7 @@ class JournalPageIntegrationTest {
         JournalPart open = fixture.part(page, ALL, "Rooms", "See [nobody](page:zzzzzzzzzzzz)");
         JournalPart hidden = fixture.part(page, GM, null, "A cellar");
 
-        send(get(PAGE, campaign.getId(), page.getId()))
+        requests.asGameMaster(get(PAGE, campaign.getId(), page.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         { "id": "%s", "version": 0, "kind": "PLACE", "title": "The inn", "audience": { "kind": "ALL" },
@@ -155,7 +155,7 @@ class JournalPageIntegrationTest {
 
     @Test
     void aNewPageIsHiddenAndItsPartsAreForWhoeverGetsIt() throws Exception {
-        send(post(PAGES, campaign.getId()), """
+        requests.asGameMaster(post(PAGES, campaign.getId()), """
                 { "kind": "PERSON", "title": "  Silas ", "summary": " ", "sheetId": %d,
                   "parts": [ { "heading": "A debt", "text": "One\\r\\ntwo" },
                              { "text": "Secret", "audience": { "kind": "GM" } },
@@ -176,7 +176,7 @@ class JournalPageIntegrationTest {
 
     @Test
     void aPageNeedsOnlyKindAndTitle() throws Exception {
-        send(post(PAGES, campaign.getId()), "{ \"kind\": \"FRAME\", \"title\": \"Our world\" }")
+        requests.asGameMaster(post(PAGES, campaign.getId()), "{ \"kind\": \"FRAME\", \"title\": \"Our world\" }")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.parts").isEmpty());
     }
@@ -185,20 +185,20 @@ class JournalPageIntegrationTest {
     void aSessionGetsTheNextNumberUnlessItSaysOne() throws Exception {
         fixture.page(campaign, JournalPageKind.SESSION, "Earlier").setSessionNumber(6);
 
-        send(post(PAGES, campaign.getId()), "{ \"kind\": \"SESSION\", \"title\": \"A\" }")
+        requests.asGameMaster(post(PAGES, campaign.getId()), "{ \"kind\": \"SESSION\", \"title\": \"A\" }")
                 .andExpect(jsonPath("$.session.number").value(7));
-        send(post(PAGES, campaign.getId()),
+        requests.asGameMaster(post(PAGES, campaign.getId()),
                 "{ \"kind\": \"SESSION\", \"title\": \"B\", \"session\": { \"date\": \"2026-12-20\" } }")
                 .andExpect(jsonPath("$.session.number").value(8))
                 .andExpect(jsonPath("$.session.date").value("2026-12-20"));
-        send(post(PAGES, campaign.getId()),
+        requests.asGameMaster(post(PAGES, campaign.getId()),
                 "{ \"kind\": \"SESSION\", \"title\": \"C\", \"session\": { \"number\": 0 } }")
                 .andExpect(jsonPath("$.session.number").value(0));
     }
 
     @Test
     void aCharactersPageIsCalledLikeTheCharacter() throws Exception {
-        String id = idOf(send(post(PAGES, campaign.getId()),
+        String id = idOf(requests.asGameMaster(post(PAGES, campaign.getId()),
                 "{ \"kind\": \"CHARACTER\", \"title\": \"Ignored\", \"sheetId\": %d }".formatted(maren.getId()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("Maren"))
@@ -281,7 +281,7 @@ class JournalPageIntegrationTest {
         JournalPart second = fixture.partFor(page, "Two", "second", sam);
         JournalPart gone = fixture.partFor(page, null, "gone", sam);
 
-        send(put(PAGE, campaign.getId(), page.getId()), """
+        requests.asGameMaster(put(PAGE, campaign.getId(), page.getId()), """
                 { "version": 0, "kind": "PLACE", "title": "The inn",
                   "parts": [ { "id": "%s", "text": "second, changed" }, { "text": "new" }, { "id": "%s", "heading": "One", "text": "first" } ] }
                 """.formatted(second.getId(), first.getId()))
@@ -339,19 +339,18 @@ class JournalPageIntegrationTest {
         String old = fixture.part(page, ALL, null, "old").getId();
         String given = fixture.part(page, GM, null, "given").getId();
 
-        String answer = save(page, 0, """
+        String answer = body(save(page, 0, """
                 { "id": "%s", "text": "old, but longer" }, { "text": "hidden" },
                 { "id": "%s", "text": "given", "audience": { "kind": "ALL" } },
                 { "text": "new", "audience": { "kind": "SOME", "userIds": [%d] } }
                 """.formatted(old, given, sam.getId()))
                 .andExpect(jsonPath("$.change.now[*].audience.kind", contains("ALL", "SOME")))
                 .andExpect(jsonPath("$.change.before[*].audience.kind", contains("GM", "GM")))
-                .andExpect(jsonPath("$.change.now[0].id").value(given))
-                .andReturn().getResponse().getContentAsString();
+                .andExpect(jsonPath("$.change.now[0].id").value(given)));
 
         String change = answer.substring(answer.indexOf("\"change\":") + 9, answer.length() - 1);
-        send(put(JOURNAL + "/audience/undo", campaign.getId()), change).andExpect(status().isOk());
-        send(get(PAGE, campaign.getId(), page.getId()))
+        requests.asGameMaster(put(JOURNAL + "/audience/undo", campaign.getId()), change).andExpect(status().isOk());
+        requests.asGameMaster(get(PAGE, campaign.getId(), page.getId()))
                 .andExpect(jsonPath("$.change").doesNotExist())
                 .andExpect(jsonPath("$.parts[*].audience.kind", contains("ALL", "GM", "GM", "GM")));
     }
@@ -365,7 +364,7 @@ class JournalPageIntegrationTest {
         fixture.grant(part, kim);
         LocalDateTime givenAt = part.getAudienceAt();
 
-        String id = JsonPath.read(save(page, 0, """
+        String id = JsonPath.read(body(save(page, 0, """
                 { "id": "%1$s", "text": "a", "audience": { "kind": "GM" } },
                 { "text": "b", "audience": { "kind": "GM" } },
                 { "text": "c", "likePart": "%1$s" }
@@ -373,8 +372,7 @@ class JournalPageIntegrationTest {
                 .andExpect(jsonPath("$.parts[0].audience.kind").value("GM"))
                 .andExpect(jsonPath("$.parts[1].audience.kind").value("GM"))
                 .andExpect(jsonPath("$.parts[2].audience.kind").value("SOME"))
-                .andExpect(jsonPath("$.parts[2].audience.userIds", contains(kim.getId().intValue())))
-                .andReturn().getResponse().getContentAsString(), "$.parts[2].id");
+                .andExpect(jsonPath("$.parts[2].audience.userIds", contains(kim.getId().intValue())))), "$.parts[2].id");
 
         assertThat(entityManager.find(JournalPart.class, id).getAudienceAt()).isEqualTo(givenAt);
     }
@@ -443,8 +441,7 @@ class JournalPageIntegrationTest {
         JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
         String readers = readersOf(page);
         String parts = "{ \"text\": \"new\", \"audience\": { \"kind\": \"ALL\" } }";
-        String id = JsonPath.read(saveFor(readers, page, 0, parts).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(), "$.parts[0].id");
+        String id = JsonPath.read(body(saveFor(readers, page, 0, parts).andExpect(status().isOk())), "$.parts[0].id");
         assertThat(readersOf(page)).isNotEqualTo(readers);
 
         saveFor(readers, page, 0, parts).andExpect(status().isOk())
@@ -462,8 +459,7 @@ class JournalPageIntegrationTest {
                 { "id": "%1$s", "heading": "H", "text": "a" }, { "text": "b", "likePart": "%1$s" }, { "text": "new " }
                 """.formatted(part.getId());
 
-        String answer = save(page, 0, parts).andExpect(jsonPath("$.version").value(1))
-                .andReturn().getResponse().getContentAsString();
+        String answer = body(save(page, 0, parts).andExpect(jsonPath("$.version").value(1)));
 
         String withoutChange = withoutChange(answer);
         save(page, 0, parts).andExpect(status().isOk()).andExpect(content().json(withoutChange, JsonCompareMode.STRICT));
@@ -482,8 +478,7 @@ class JournalPageIntegrationTest {
         String parts = (original + "{ 'text': 'b', 'audience': { 'kind': 'GM' } }, { 'text': 'c', 'likePart': 'ID' }")
                 .replace("ID", part.getId()).replace('\'', '"');
 
-        String answer = save(page, 0, parts).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+        String answer = body(save(page, 0, parts).andExpect(status().isOk()));
 
         assertThat(answer).contains("\"version\":1");
         save(page, 0, parts).andExpect(status().isOk())
@@ -529,7 +524,7 @@ class JournalPageIntegrationTest {
     void aSaveWithoutPartsIsRefusedInsteadOfDeletingThem() throws Exception {
         JournalPage page = fixture.page(campaign, JournalPageKind.OTHER, "Page");
 
-        send(put(PAGE, campaign.getId(), page.getId()), "{ \"kind\": \"OTHER\", \"title\": \"Page\" }")
+        requests.asGameMaster(put(PAGE, campaign.getId(), page.getId()), "{ \"kind\": \"OTHER\", \"title\": \"Page\" }")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.parts").exists())
                 .andExpect(jsonPath("$.fieldErrors.version").exists());
@@ -540,7 +535,7 @@ class JournalPageIntegrationTest {
     void onlySomeKindsCanBeExchanged(JournalPageKind from, JournalPageKind to) throws Exception {
         JournalPage page = fixture.page(campaign, from, "Page");
 
-        send(put(PAGE, campaign.getId(), page.getId()),
+        requests.asGameMaster(put(PAGE, campaign.getId(), page.getId()),
                 "{ \"version\": 0, \"kind\": \"%s\", \"title\": \"Page\", \"parts\": [] }".formatted(to))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.kind").exists());
@@ -552,7 +547,7 @@ class JournalPageIntegrationTest {
         String body = "\"kind\": \"MAP\", \"title\": \"Map\", \"pictureId\": \"%s\", \"parts\": [ { \"text\": \"a\" } ] }"
                 .formatted(fixture.picture(campaign, "Harbor").getId());
 
-        send(put(PAGE, campaign.getId(), map.getId()), "{ \"version\": 0, " + body)
+        requests.asGameMaster(put(PAGE, campaign.getId(), map.getId()), "{ \"version\": 0, " + body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.parts").exists());
         assertRefused("{ " + body, "parts");
@@ -565,7 +560,7 @@ class JournalPageIntegrationTest {
     void aPageCanHaveAPicture(JournalPageKind kind) throws Exception {
         String pictureId = fixture.picture(campaign, "Harbor").getId();
 
-        send(post(PAGES, campaign.getId()),
+        requests.asGameMaster(post(PAGES, campaign.getId()),
                 "{ \"kind\": \"%s\", \"title\": \"A\", \"pictureId\": \"%s\" }".formatted(kind, pictureId))
                 .andExpect(status().isCreated())
                 .andExpect(content().json("""
@@ -603,7 +598,7 @@ class JournalPageIntegrationTest {
         JournalPage map = fixture.page(campaign, JournalPageKind.MAP, "Map");
         map.setPicture(fixture.picture(campaign, "Harbor"));
 
-        send(put(PAGE, campaign.getId(), map.getId()),
+        requests.asGameMaster(put(PAGE, campaign.getId(), map.getId()),
                 "{ \"version\": 0, \"kind\": \"MAP\", \"title\": \"Map\", \"parts\": [] }")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.pictureId").exists());
@@ -618,7 +613,7 @@ class JournalPageIntegrationTest {
         page.setCharacterSheet(maren);
         campaign.getPlayerCharacters().clear();
 
-        send(put(PAGE, campaign.getId(), page.getId()),
+        requests.asGameMaster(put(PAGE, campaign.getId(), page.getId()),
                 "{ \"version\": 0, \"kind\": \"CHARACTER\", \"title\": \"Maren the lost\", \"parts\": [] }")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Maren the lost"));
@@ -631,13 +626,13 @@ class JournalPageIntegrationTest {
         JournalPage page = fixture.pageFor(campaign, JournalPageKind.OTHER, "Page", sam);
         fixture.partFor(page, null, "text", sam);
 
-        send(delete(PAGE, campaign.getId(), page.getId())).andExpect(status().isNoContent());
+        requests.asGameMaster(delete(PAGE, campaign.getId(), page.getId())).andExpect(status().isNoContent());
 
         for (String entity : List.of("JournalPage", "JournalPart", "JournalGrant")) {
             assertThat(entityManager.createQuery("SELECT COUNT(e) FROM " + entity + " e", Long.class)
                     .getSingleResult()).as(entity).isZero();
         }
-        send(delete(PAGE, campaign.getId(), page.getId())).andExpect(status().isNotFound());
+        requests.asGameMaster(delete(PAGE, campaign.getId(), page.getId())).andExpect(status().isNotFound());
     }
 
     // ==================== an ended campaign ====================
@@ -647,12 +642,12 @@ class JournalPageIntegrationTest {
         JournalPage page = fixture.page(campaign, JournalPageKind.OTHER, "Page");
         campaign.endCampaign();
 
-        send(get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.isEnded").value(true));
-        send(get(PAGE, campaign.getId(), page.getId())).andExpect(status().isOk());
+        requests.asGameMaster(get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.isEnded").value(true));
+        requests.asGameMaster(get(PAGE, campaign.getId(), page.getId())).andExpect(status().isOk());
         for (ResultActions change : List.of(
-                send(post(PAGES, campaign.getId()), "{ \"kind\": \"OTHER\", \"title\": \"A\" }"),
+                requests.asGameMaster(post(PAGES, campaign.getId()), "{ \"kind\": \"OTHER\", \"title\": \"A\" }"),
                 save(page, 0, ""),
-                send(delete(PAGE, campaign.getId(), page.getId())))) {
+                requests.asGameMaster(delete(PAGE, campaign.getId(), page.getId())))) {
             change.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("Invalid Operation"));
         }
     }
@@ -661,14 +656,14 @@ class JournalPageIntegrationTest {
 
     @Test
     void thePageOfACharacterKeepsTheLastName() throws Exception {
-        String pageId = idOf(send(post(PAGES, campaign.getId()),
+        String pageId = idOf(requests.asGameMaster(post(PAGES, campaign.getId()),
                 "{ \"kind\": \"CHARACTER\", \"sheetId\": %d }".formatted(maren.getId())));
 
         rename("Maren the brave");
         assertThat(page(pageId).getTitle()).isEqualTo("Maren the brave");
 
         leave();
-        send(get(PAGE, campaign.getId(), pageId))
+        requests.asGameMaster(get(PAGE, campaign.getId(), pageId))
                 .andExpect(jsonPath("$.title").value("Maren the brave"))
                 .andExpect(jsonPath("$.character").doesNotExist());
 
@@ -678,31 +673,33 @@ class JournalPageIntegrationTest {
 
     @Test
     void aCharacterWhoComesBackBringsTheirNewName() throws Exception {
-        String pageId = idOf(send(post(PAGES, campaign.getId()),
+        String pageId = idOf(requests.asGameMaster(post(PAGES, campaign.getId()),
                 "{ \"kind\": \"CHARACTER\", \"sheetId\": %d }".formatted(maren.getId())));
         leave();
         rename("Maren the grey");
 
         String sheet = "/api/dh/campaigns/{campaignId}/character-sheets/{sheetId}/";
-        perform(post(sheet + "submit", campaign.getId(), maren.getId()), sam)
+        requests.as(sam, post(sheet + "submit", campaign.getId(), maren.getId()))
                 .andExpect(status().isOk());
-        perform(post(sheet + "approve", campaign.getId(), maren.getId()), gameMaster)
+        requests.asGameMaster(post(sheet + "approve", campaign.getId(), maren.getId()))
                 .andExpect(status().isOk());
         leave();
 
-        send(get(PAGE, campaign.getId(), pageId)).andExpect(jsonPath("$.title").value("Maren the grey"));
+        requests.asGameMaster(get(PAGE, campaign.getId(), pageId))
+                .andExpect(jsonPath("$.title").value("Maren the grey"));
     }
 
     // ==================== helpers ====================
 
     private void rename(String name) throws Exception {
-        perform(put("/api/dh/character-sheets/{id}", maren.getId())
-                .contentType(MediaType.APPLICATION_JSON).content("{ \"name\": \"%s\" }".formatted(name)), sam)
+        requests.as(sam, put("/api/dh/character-sheets/{id}", maren.getId())
+                .contentType(MediaType.APPLICATION_JSON).content("{ \"name\": \"%s\" }".formatted(name)))
                 .andExpect(status().isOk());
     }
 
     private void leave() throws Exception {
-        perform(delete("/api/dh/campaigns/{campaignId}/character-sheets/{sheetId}", campaign.getId(), maren.getId()), sam)
+        requests.as(sam, delete("/api/dh/campaigns/{campaignId}/character-sheets/{sheetId}",
+                campaign.getId(), maren.getId()))
                 .andExpect(status().isOk());
     }
 
@@ -712,7 +709,7 @@ class JournalPageIntegrationTest {
     }
 
     private void assertRefused(String body, String field) throws Exception {
-        send(post(PAGES, campaign.getId()), body)
+        requests.asGameMaster(post(PAGES, campaign.getId()), body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
                 .andExpect(jsonPath("$.fieldErrors['%s']".formatted(field)).exists());
@@ -720,44 +717,30 @@ class JournalPageIntegrationTest {
 
     /** Saves a page of the kind OTHER with this picture. */
     private ResultActions savePicture(JournalPage page, int version, String pictureId) throws Exception {
-        return send(put(PAGE, campaign.getId(), page.getId()),
+        return requests.asGameMaster(put(PAGE, campaign.getId(), page.getId()),
                 "{ \"version\": %d, \"kind\": \"OTHER\", \"title\": \"Page\", \"pictureId\": \"%s\", \"parts\": [] }"
                         .formatted(version, pictureId));
     }
 
     /** Saves a page of the kind OTHER with these parts. */
     private ResultActions save(JournalPage page, int version, String parts) throws Exception {
-        return send(put(PAGE, campaign.getId(), page.getId()),
+        return requests.asGameMaster(put(PAGE, campaign.getId(), page.getId()),
                 "{ \"version\": %d, \"kind\": \"OTHER\", \"title\": \"Page\", \"parts\": [ %s ] }".formatted(version, parts));
     }
 
     /** Saves as an author who saw these readers. */
     private ResultActions saveFor(String readers, JournalPage page, int version, String parts) throws Exception {
-        return send(put(PAGE, campaign.getId(), page.getId()), """
+        return requests.asGameMaster(put(PAGE, campaign.getId(), page.getId()), """
                 { "version": %d, "kind": "OTHER", "title": "Page", "readers": "%s", "parts": [ %s ] }
                 """.formatted(version, readers, parts));
     }
 
     private String readersOf(JournalPage page) throws Exception {
-        return JsonPath.read(send(get(PAGE, campaign.getId(), page.getId()))
-                .andReturn().getResponse().getContentAsString(), "$.readers");
-    }
-
-    private ResultActions send(MockHttpServletRequestBuilder request, String body) throws Exception {
-        return send(request.contentType(MediaType.APPLICATION_JSON).content(body));
-    }
-
-    private ResultActions send(MockHttpServletRequestBuilder request) throws Exception {
-        return perform(request, gameMaster);
-    }
-
-    private ResultActions perform(MockHttpServletRequestBuilder request, User person) throws Exception {
-        fixture.done();
-        return mockMvc.perform(request.with(signedInAs(person)));
+        return JsonPath.read(body(requests.asGameMaster(get(PAGE, campaign.getId(), page.getId()))), "$.readers");
     }
 
     private String idOf(ResultActions answer) throws Exception {
-        return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.id");
+        return JsonPath.read(body(answer), "$.id");
     }
 
     private JournalPage page(String id) {

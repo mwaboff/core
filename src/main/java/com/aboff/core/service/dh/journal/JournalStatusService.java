@@ -12,8 +12,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -37,15 +35,14 @@ public class JournalStatusService {
     private final Clock clock;
 
     /**
-     * Reads the state of the journal for the current user. The isolation matters, see
-     * {@link JournalVisibility}.
+     * Reads the state of the journal for the current user.
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user
      * @return their role, revision, whether they have news, and what is on the table
      * @throws EntityNotFoundException if the user has no access
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @ReadsJournal
     public JournalStatusResponse getStatus(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.member(campaignId, auth);
         VisibleJournal journal = journalVisibility.of(viewer);
@@ -57,15 +54,14 @@ public class JournalStatusService {
     }
 
     /**
-     * Reads what a live connection has to know about the current user's journal. The isolation matters,
-     * see {@link JournalVisibility}.
+     * Reads what a live connection has to know about the current user's journal.
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user
      * @return who they are in the journal, and what is in it now
      * @throws EntityNotFoundException if the user has no access
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @ReadsJournal
     JournalLiveView getStreamState(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.member(campaignId, auth);
         VisibleJournal journal = journalVisibility.of(viewer);
@@ -81,8 +77,8 @@ public class JournalStatusService {
      * Remembers that a player has opened a page. For a game master nothing happens. This belongs to
      * reading, so it works in an ended campaign too.
      * <p>
-     * Reading and storing are two transactions, so that nobody waits for the reading. If the player
-     * loses the page in between, a mark is left that shows them nothing.
+     * Reading, as in {@link ReadsJournal}, and storing are two transactions, so that nobody waits for the
+     * reading. If the player loses the page in between, a mark is left that shows them nothing.
      * </p>
      *
      * @param campaignId the ID of the campaign

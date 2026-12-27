@@ -3,7 +3,6 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.exception.ReadersChangedException;
-import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalPageRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalSessionRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalPageRequest;
@@ -17,13 +16,11 @@ import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.CharacterSheetRepository;
-import com.aboff.core.service.AuditLogger;
 import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -42,8 +39,7 @@ import java.util.stream.IntStream;
 import static java.util.stream.Collectors.toMap;
 
 /**
- * Reads and writes the pages of a campaign's journal for those who run it. The isolation of the
- * reading methods matters, see {@link JournalVisibility}.
+ * Reads and writes the pages of a campaign's journal for those who run it.
  */
 @Service
 @RequiredArgsConstructor
@@ -64,7 +60,7 @@ public class JournalPageService {
     private final JournalPlayers journalPlayers;
     private final CampaignRepository campaignRepository;
     private final CharacterSheetRepository characterSheetRepository;
-    private final AuditLogger auditLogger;
+    private final JournalAudit journalAudit;
     private final Clock clock;
 
     /** What stands on a page besides its parts. A sheet that isn't in the campaign any more is left out. */
@@ -115,7 +111,7 @@ public class JournalPageService {
      * @return the journal
      * @throws EntityNotFoundException if the user doesn't run the campaign
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @ReadsJournal
     public GmJournalResponse getJournal(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.gameMaster(campaignId, auth);
         return mapper.toJournal(
@@ -133,7 +129,7 @@ public class JournalPageService {
      * @return the page
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such page
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @ReadsJournal
     public GmJournalPageResponse getPage(Long campaignId, String pageId, Authentication auth) {
         return read(journalAccess.gameMaster(campaignId, auth), pageId);
     }
@@ -179,7 +175,7 @@ public class JournalPageService {
         }
         JournalLimits.checkText(partRepository.countCharacters(campaignId), "parts");
 
-        log(AuditAction.CAMPAIGN_JOURNAL_PAGE_CREATED, campaignId, page.getId(), auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PAGE_CREATED, campaignId, "journal_page_id: " + page.getId(), auth);
         return read(viewer, page.getId());
     }
 
@@ -239,7 +235,7 @@ public class JournalPageService {
         storeParts(parts, page, stored);
         JournalLimits.checkText(partRepository.countCharacters(campaignId), "parts");
 
-        log(AuditAction.CAMPAIGN_JOURNAL_PAGE_UPDATED, campaignId, pageId, auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PAGE_UPDATED, campaignId, "journal_page_id: " + pageId, auth);
         return toSavedPage(stored, journalVisibility.of(viewer));
     }
 
@@ -258,7 +254,7 @@ public class JournalPageService {
         if (pageRepository.deleteOfCampaign(campaignId, pageId) == 0) {
             throw JournalAccess.notFound();
         }
-        log(AuditAction.CAMPAIGN_JOURNAL_PAGE_DELETED, campaignId, pageId, auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PAGE_DELETED, campaignId, "journal_page_id: " + pageId, auth);
     }
 
     private GmJournalPageResponse read(JournalViewer viewer, String pageId) {
@@ -292,11 +288,11 @@ public class JournalPageService {
         }
         String shownTitle = kind == JournalPageKind.CHARACTER && sheetId != null
                 ? character(sheetId, journal).name()
-                : line(title);
+                : PlainTextUtil.tidyLine(title);
         if (shownTitle == null) {
             throw new InvalidFieldException("title", "Title is required");
         }
-        return new Contents(kind, shownTitle, line(summary), pictureId, sheetId,
+        return new Contents(kind, shownTitle, PlainTextUtil.tidyLine(summary), pictureId, sheetId,
                 session == null ? null : session.number(),
                 session == null ? null : session.date());
     }
@@ -333,9 +329,10 @@ public class JournalPageService {
         for (int i = 0; i < sent.size(); i++) {
             CreateJournalPageRequest.Part part = sent.get(i);
             JournalAudience audience = part.audience() == null
-                    ? JournalAudience.of(JournalAudienceKind.ALL, Set.of())
+                    ? JournalAudience.EVERYONE
                     : audienceWriter.read(campaignId, part.audience(), "parts[%d].audience".formatted(i));
-            parts.add(new NewPart(null, line(part.heading()), PlainTextUtil.tidy(part.text()), audience, null));
+            parts.add(new NewPart(null, PlainTextUtil.tidyLine(part.heading()), PlainTextUtil.tidy(part.text()),
+                    audience, null));
         }
         return parts;
     }
@@ -345,9 +342,9 @@ public class JournalPageService {
         checkMayHaveParts(request.kind(), request.parts());
         Map<String, JournalAudience> storedAudiences = audiencesOf(stored);
         // On a page somebody can read already, a new part stays hidden until the game master gives it.
-        JournalAudience forNewParts = JournalAudience.of(
-                stored.audience().kind() == JournalAudienceKind.GM ? JournalAudienceKind.ALL : JournalAudienceKind.GM,
-                Set.of());
+        JournalAudience forNewParts = stored.audience().kind() == JournalAudienceKind.GM
+                ? JournalAudience.EVERYONE
+                : JournalAudience.GAME_MASTERS;
 
         Set<String> ids = new HashSet<>();
         List<NewPart> parts = new ArrayList<>();
@@ -368,8 +365,8 @@ public class JournalPageService {
             if (part.audience() != null) {
                 audience = audienceWriter.read(campaignId, part.audience(), field + ".audience");
             }
-            parts.add(new NewPart(part.id(), line(part.heading()), PlainTextUtil.tidy(part.text()), audience,
-                    part.likePart()));
+            parts.add(new NewPart(part.id(), PlainTextUtil.tidyLine(part.heading()), PlainTextUtil.tidy(part.text()),
+                    audience, part.likePart()));
         }
         return parts;
     }
@@ -382,12 +379,6 @@ public class JournalPageService {
 
     private Map<String, JournalAudience> audiencesOf(VisiblePage page) {
         return page.parts().stream().collect(toMap(VisiblePart::id, VisiblePart::audience));
-    }
-
-    /** Tidies a title, summary or heading; nothing but spaces becomes null. */
-    private String line(String text) {
-        String tidied = text == null ? "" : PlainTextUtil.tidy(text).strip();
-        return tidied.isEmpty() ? null : tidied;
     }
 
     /** Compares each part with the stored one at the same place. */
@@ -460,10 +451,5 @@ public class JournalPageService {
         } else {
             audienceWriter.set(entity, part.audience());
         }
-    }
-
-    private void log(AuditAction action, Long campaignId, String pageId, Authentication auth) {
-        auditLogger.log(action, AuditContext.forUser(auth).withCampaignId(campaignId).build(),
-                "journal_page_id: " + pageId);
     }
 }

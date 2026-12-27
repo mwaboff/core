@@ -3,13 +3,12 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.JournalPicture;
 import com.aboff.core.repository.dh.CampaignRepository;
+import com.aboff.core.util.AfterTransaction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -95,12 +94,9 @@ class JournalPictureCleanup {
             return;
         }
         pictureRepository.deleteAllByIdInBatch(pictureIds);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                pictureIds.forEach(pictureFolder::delete);
-                log.info("Deleted {} pictures of campaign {}", pictureIds.size(), campaignId);
-            }
+        AfterTransaction.onCommit(() -> {
+            pictureIds.forEach(pictureFolder::delete);
+            log.info("Deleted {} pictures of campaign {}", pictureIds.size(), campaignId);
         });
     }
 }

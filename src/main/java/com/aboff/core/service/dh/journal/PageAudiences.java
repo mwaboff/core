@@ -1,14 +1,12 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
-import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalItemType;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -106,7 +104,7 @@ record PageAudiences(JournalItem page, Map<JournalItem, JournalAudience> audienc
     }
 
     private JournalAudience audienceBefore(JournalItem item) {
-        return audiences.getOrDefault(item, JournalAudience.of(JournalAudienceKind.GM, Set.of()));
+        return audiences.getOrDefault(item, JournalAudience.GAME_MASTERS);
     }
 
     private static JournalAudienceChangeDto.Item toDto(JournalItem item, JournalAudience audience) {

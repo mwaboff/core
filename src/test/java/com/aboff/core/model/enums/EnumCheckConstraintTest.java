@@ -32,7 +32,7 @@ class EnumCheckConstraintTest {
                 .getResources("classpath:db/migration/V*.sql");
         Arrays.sort(migrations, Comparator.comparing(Resource::getFilename));
 
-        Pattern check = Pattern.compile("CONSTRAINT " + constraint + " CHECK \\([^)]*?IN \\(([^)]*)\\)");
+        Pattern check = Pattern.compile("CONSTRAINT " + constraint + "\\s+CHECK \\([^)]*?IN \\(([^)]*)\\)");
         String allowedValues = null;
         for (Resource migration : migrations) {
             Matcher matcher = check.matcher(migration.getContentAsString(StandardCharsets.UTF_8));
@@ -72,7 +72,11 @@ class EnumCheckConstraintTest {
                 // Input validation rejects OUT_OF_RANGE, which only weapons use.
                 constraint("chk_feature_action_steps_range",
                         Arrays.stream(Range.values()).filter(range -> range != Range.OUT_OF_RANGE)
-                                .toArray(Enum<?>[]::new)));
+                                .toArray(Enum<?>[]::new)),
+                constraint("check_journal_page_kind", JournalPageKind.values()),
+                constraint("check_journal_page_audience", JournalAudienceKind.values()),
+                constraint("check_journal_part_audience", JournalAudienceKind.values()),
+                constraint("check_journal_pin_audience", JournalAudienceKind.values()));
     }
 
     private static Arguments constraint(String name, Enum<?>[] values) {

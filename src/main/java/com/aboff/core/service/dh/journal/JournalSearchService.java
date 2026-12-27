@@ -7,18 +7,16 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /**
  * Searches a campaign's journal, for a player or for a game master. How the words are found is in
- * {@link JournalSearch}. The isolation matters, see {@link JournalVisibility}.
+ * {@link JournalSearch}.
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@ReadsJournal
 public class JournalSearchService {
 
     private final JournalAccess journalAccess;

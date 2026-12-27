@@ -8,6 +8,7 @@ import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
+import com.aboff.core.model.enums.JournalItemType;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.Role;
 import com.jayway.jsonpath.JsonPath;
@@ -19,20 +20,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
-import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static com.aboff.core.service.dh.journal.JournalRequests.body;
+import static com.aboff.core.service.dh.journal.JournalRequests.succeed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -69,6 +69,7 @@ class JournalSessionIntegrationTest {
     private ApplicationEvents events;
 
     private JournalFixture fixture;
+    private JournalRequests requests;
     private User gameMaster;
     private User sam;
     private User kim;
@@ -81,6 +82,7 @@ class JournalSessionIntegrationTest {
         sam = fixture.person("session-sam", Role.USER);
         kim = fixture.person("session-kim", Role.USER);
         campaign = fixture.campaign("Alpha", gameMaster, sam, kim);
+        requests = new JournalRequests(mockMvc, fixture, campaign, gameMaster);
     }
 
     // ==================== sessions ====================
@@ -89,7 +91,7 @@ class JournalSessionIntegrationTest {
     void aSessionStartsHiddenWithTheNextNumber() throws Exception {
         session(6);
 
-        send(post(SESSIONS, campaign.getId()), "{ \"date\": \"2026-12-20\" }")
+        requests.asGameMaster(post(SESSIONS, campaign.getId()), "{ \"date\": \"2026-12-20\" }")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("Session 7"))
                 .andExpect(jsonPath("$.session.number").value(7))
@@ -106,10 +108,10 @@ class JournalSessionIntegrationTest {
         String lineId = JsonPath.read(write("a", "GM"), "$.line.id");
         fillJournal();
 
-        send(put(LINE, campaign.getId(), lineId), "{ \"text\": \"b\" }").andExpect(status().isOk());
-        send(put(LINE, campaign.getId(), lineId), "{ \"text\": \"bb\" }")
+        requests.asGameMaster(put(LINE, campaign.getId(), lineId), "{ \"text\": \"b\" }").andExpect(status().isOk());
+        requests.asGameMaster(put(LINE, campaign.getId(), lineId), "{ \"text\": \"bb\" }")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.text").exists());
-        send(post(LINES, campaign.getId()), line("c", "GM"))
+        requests.asGameMaster(post(LINES, campaign.getId()), line("c", "GM"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.text").exists());
     }
 
@@ -118,8 +120,10 @@ class JournalSessionIntegrationTest {
         String first = start(6);
         String second = start(7);
 
-        send(get(GM_PAGE, campaign.getId(), first)).andExpect(jsonPath("$.session.running").value(false));
-        send(get(GM_PAGE, campaign.getId(), second)).andExpect(jsonPath("$.session.running").value(true));
+        requests.asGameMaster(get(GM_PAGE, campaign.getId(), first))
+                .andExpect(jsonPath("$.session.running").value(false));
+        requests.asGameMaster(get(GM_PAGE, campaign.getId(), second))
+                .andExpect(jsonPath("$.session.running").value(true));
     }
 
     @Test
@@ -135,10 +139,10 @@ class JournalSessionIntegrationTest {
         write("GM only", "GM");
 
         for (int i = 0; i < 2; i++) {
-            send(delete(SESSIONS + "/running", campaign.getId())).andExpect(status().isNoContent());
+            requests.asGameMaster(delete(SESSIONS + "/running", campaign.getId())).andExpect(status().isNoContent());
         }
 
-        send(get(GM_PAGE, campaign.getId(), session))
+        requests.asGameMaster(get(GM_PAGE, campaign.getId(), session))
                 .andExpect(jsonPath("$.session.running").value(false))
                 .andExpect(jsonPath("$.lines[*].text", contains("GM only")));
     }
@@ -148,12 +152,12 @@ class JournalSessionIntegrationTest {
         String session = start(6);
         writeLive("Now");
 
-        send(delete(GM_PAGE, campaign.getId(), session)).andExpect(status().isNoContent());
+        requests.asGameMaster(delete(GM_PAGE, campaign.getId(), session)).andExpect(status().isNoContent());
 
         fixture.done();
         assertThat(state().getRunningPage()).isNull();
         assertThat(state().getLiveLine()).isNull();
-        send(post(LINES, campaign.getId()), line("Too late", "GM")).andExpect(status().isBadRequest());
+        requests.asGameMaster(post(LINES, campaign.getId()), line("Too late", "GM")).andExpect(status().isBadRequest());
     }
 
     // ==================== new lines ====================
@@ -162,7 +166,7 @@ class JournalSessionIntegrationTest {
     void aLineForTheGameMasterIsSeenByNobodyElse() throws Exception {
         String session = start(6);
 
-        send(post(LINES, campaign.getId()), line("They lie", "GM"))
+        requests.asGameMaster(post(LINES, campaign.getId()), line("They lie", "GM"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.line.text").value("They lie"))
                 .andExpect(jsonPath("$.line.at").isNotEmpty())
@@ -184,7 +188,8 @@ class JournalSessionIntegrationTest {
         String answer = write("The river runs backwards", "ALL");
 
         assertThat(linesSeenBy(sam, session)).containsExactly("The river runs backwards");
-        read(get(JOURNAL + "/pages/{pageId}", campaign.getId(), session), sam).andExpect(jsonPath("$.parts").isEmpty());
+        requests.as(sam, get(JOURNAL + "/pages/{pageId}", campaign.getId(), session))
+                .andExpect(jsonPath("$.parts").isEmpty());
         assertThat(JsonPath.<List<String>>read(answer, "$.change.now[*].type")).containsExactly("PAGE", "PART", "PART");
         assertThat(JsonPath.<List<String>>read(answer, "$.change.before[*].audience.kind"))
                 .containsExactly("GM", "ALL", "GM");
@@ -212,9 +217,8 @@ class JournalSessionIntegrationTest {
         write("For everyone", "ALL");
         String id = JsonPath.read(write("For Sam", "GM"), "$.line.id");
 
-        send(put(JOURNAL + "/gm/audience", campaign.getId()), """
-                { "type": "PART", "id": "%s", "audience": { "kind": "SOME", "userIds": [%d] }, "openPage": true }
-                """.formatted(id, sam.getId())).andExpect(status().isOk());
+        succeed(requests.openWith(JournalItemType.PART, id,
+                "{ \"kind\": \"SOME\", \"userIds\": [%d] }".formatted(sam.getId())));
 
         assertThat(linesSeenBy(sam, session)).containsExactly("For everyone", "For Sam");
         assertThat(linesSeenBy(kim, session)).containsExactly("For everyone");
@@ -224,20 +228,21 @@ class JournalSessionIntegrationTest {
     void theRepeatOfALineIsNotWrittenAgain() throws Exception {
         String session = start(6);
         String body = "{ \"text\": \"Boom\", \"audience\": { \"kind\": \"ALL\" }, \"key\": \"abc\" }";
-        String first = body(send(post(LINES, campaign.getId()), body));
-        String repeat = body(send(post(LINES, campaign.getId()), body).andExpect(status().isCreated()));
+        String first = body(requests.asGameMaster(post(LINES, campaign.getId()), body));
+        String repeat = body(requests.asGameMaster(post(LINES, campaign.getId()), body)
+                .andExpect(status().isCreated()));
 
         assertThat(JsonPath.<String>read(repeat, "$.line.id")).isEqualTo(JsonPath.<String>read(first, "$.line.id"));
         assertThat(JsonPath.<List<String>>read(repeat, "$.change.before[*].audience.kind")).containsExactly("GM");
 
         // Also when the answer was lost so long that another session runs.
         start(7);
-        send(post(LINES, campaign.getId()), body).andExpect(status().isCreated());
+        requests.asGameMaster(post(LINES, campaign.getId()), body).andExpect(status().isCreated());
         assertThat(count("JournalPart")).isEqualTo(1);
 
         undo(repeat);
         assertThat(linesSeenBy(sam, session)).isEmpty();
-        send(post(LINES, campaign.getId()), body).andExpect(jsonPath("$.change.now").isEmpty());
+        requests.asGameMaster(post(LINES, campaign.getId()), body).andExpect(jsonPath("$.change.now").isEmpty());
     }
 
     @Test
@@ -256,7 +261,7 @@ class JournalSessionIntegrationTest {
         asLine(fixture.part(foreign, JournalAudienceKind.GM, null, "Foreign")).setSentKey("abc");
         start(6);
 
-        send(post(LINES, campaign.getId()), line("Mine", "GM").replaceFirst("}$", ", \"key\": \"abc\" }"))
+        requests.asGameMaster(post(LINES, campaign.getId()), line("Mine", "GM").replaceFirst("}$", ", \"key\": \"abc\" }"))
                 .andExpect(jsonPath("$.line.text").value("Mine"));
     }
 
@@ -264,7 +269,7 @@ class JournalSessionIntegrationTest {
     void withoutARunningSessionThereIsNoLine() throws Exception {
         session(6);
 
-        send(post(LINES, campaign.getId()), line("Nowhere", "GM"))
+        requests.asGameMaster(post(LINES, campaign.getId()), line("Nowhere", "GM"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid Operation"));
     }
@@ -283,7 +288,7 @@ class JournalSessionIntegrationTest {
         start(6);
 
         String sent = body.replace('\'', '"').replace("KEYS", "k".repeat(37)).replace("LONG", "a".repeat(2001));
-        send(post(LINES, campaign.getId()), sent)
+        requests.asGameMaster(post(LINES, campaign.getId()), sent)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors['%s']".formatted(field)).exists());
     }
@@ -296,7 +301,7 @@ class JournalSessionIntegrationTest {
                     .audience(JournalAudienceKind.GM).audienceAt(session.getAudienceAt()).build());
         }
 
-        send(post(LINES, campaign.getId()), line("One more", "GM"))
+        requests.asGameMaster(post(LINES, campaign.getId()), line("One more", "GM"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.text").exists());
     }
@@ -307,15 +312,15 @@ class JournalSessionIntegrationTest {
     void aLineCanBeChangedAlsoAfterTheSession() throws Exception {
         String session = start(6);
         String id = JsonPath.read(write("Tpyo", "ALL"), "$.line.id");
-        send(delete(SESSIONS + "/running", campaign.getId()));
+        requests.asGameMaster(delete(SESSIONS + "/running", campaign.getId()));
 
-        send(put(LINE, campaign.getId(), id), "{ \"text\": \"Typo\" }")
+        requests.asGameMaster(put(LINE, campaign.getId(), id), "{ \"text\": \"Typo\" }")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.text").value("Typo"))
                 .andExpect(jsonPath("$.audience.kind").value("ALL"));
 
         assertThat(linesSeenBy(sam, session)).containsExactly("Typo");
-        send(put(LINE, campaign.getId(), id), "{ \"text\": \"\" }")
+        requests.asGameMaster(put(LINE, campaign.getId(), id), "{ \"text\": \"\" }")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.text").exists());
     }
@@ -325,11 +330,11 @@ class JournalSessionIntegrationTest {
         String session = start(6);
         String id = JsonPath.read(writeLive("Now"), "$.line.id");
 
-        send(delete(LINE, campaign.getId(), id)).andExpect(status().isNoContent());
+        requests.asGameMaster(delete(LINE, campaign.getId(), id)).andExpect(status().isNoContent());
 
         assertThat(linesOf(session)).isEmpty();
         assertThat(state().getLiveLine()).isNull();
-        send(delete(LINE, campaign.getId(), id)).andExpect(status().isNotFound());
+        requests.asGameMaster(delete(LINE, campaign.getId(), id)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -337,8 +342,9 @@ class JournalSessionIntegrationTest {
         JournalPage page = entityManager.find(JournalPage.class, start(6));
         String part = fixture.part(page, JournalAudienceKind.GM, null, "Recap").getId();
 
-        send(put(LINE, campaign.getId(), part), "{ \"text\": \"a\" }").andExpect(status().isNotFound());
-        send(delete(LINE, campaign.getId(), part)).andExpect(status().isNotFound());
+        requests.asGameMaster(put(LINE, campaign.getId(), part), "{ \"text\": \"a\" }")
+                .andExpect(status().isNotFound());
+        requests.asGameMaster(delete(LINE, campaign.getId(), part)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -349,11 +355,12 @@ class JournalSessionIntegrationTest {
         String page = """
                 { "version": %d, "kind": "SESSION", "title": "The flood", "session": { "number": 6 }, "parts": [ %s ] }
                 """;
-        send(put(GM_PAGE, campaign.getId(), session), page.formatted(0, "{ \"text\": \"The recap\" }"))
+        requests.asGameMaster(put(GM_PAGE, campaign.getId(), session), page.formatted(0, "{ \"text\": \"The recap\" }"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.parts[*].text", contains("The recap")))
                 .andExpect(jsonPath("$.lines[*].text", contains("A line")));
-        send(put(GM_PAGE, campaign.getId(), session), page.formatted(1, "{ \"id\": \"%s\", \"text\": \"a\" }".formatted(id)))
+        requests.asGameMaster(put(GM_PAGE, campaign.getId(), session),
+                page.formatted(1, "{ \"id\": \"%s\", \"text\": \"a\" }".formatted(id)))
                 .andExpect(status().isConflict());
     }
 
@@ -448,12 +455,11 @@ class JournalSessionIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({ "PART", "PAGE" })
-    void whatIsWrittenAfterTheLineWasHiddenStaysHidden(String type) throws Exception {
+    void whatIsWrittenAfterTheLineWasHiddenStaysHidden(JournalItemType type) throws Exception {
         String session = start(6);
         String id = JsonPath.read(writeLive("The"), "$.line.id");
-        String audience = "{ \"type\": \"%s\", \"id\": \"%s\", \"audience\": { \"kind\": \"%s\" } }";
-        String target = type.equals("PAGE") ? session : id;
-        send(put(JOURNAL + "/gm/audience", campaign.getId()), audience.formatted(type, target, "GM"));
+        String target = type == JournalItemType.PAGE ? session : id;
+        succeed(requests.giveTo(type, target, "{ \"kind\": \"GM\" }"));
         events.clear();
 
         type(id, "The secret", true, 1)
@@ -466,7 +472,7 @@ class JournalSessionIntegrationTest {
         assertThat(linesSeenBy(sam, session)).isIn(null, List.of());
 
         // Given again it is an ordinary line, and typing goes to nobody live.
-        send(put(JOURNAL + "/gm/audience", campaign.getId()), audience.formatted(type, target, "ALL"));
+        succeed(requests.giveTo(type, target, "{ \"kind\": \"ALL\" }"));
         type(id, "The secret is", true, 2).andExpect(jsonPath("$.live").doesNotExist());
         assertThat(typed()).isEmpty();
     }
@@ -496,7 +502,7 @@ class JournalSessionIntegrationTest {
         assertThat(linesOf(session)).containsExactly("Another");
 
         type(state().getLiveLine().getId(), "  ", true, 1);
-        send(delete(SESSIONS + "/running", campaign.getId())).andExpect(status().isNoContent());
+        requests.asGameMaster(delete(SESSIONS + "/running", campaign.getId())).andExpect(status().isNoContent());
         assertThat(linesOf(session)).isEmpty();
     }
 
@@ -510,16 +516,16 @@ class JournalSessionIntegrationTest {
         entityManager.find(Campaign.class, campaign.getId()).endCampaign();
 
         for (ResultActions refused : List.of(
-                send(post(SESSIONS, campaign.getId()), "{}"),
-                send(delete(SESSIONS + "/running", campaign.getId())),
-                send(post(LINES, campaign.getId()), line("a", "GM")),
+                requests.asGameMaster(post(SESSIONS, campaign.getId()), "{}"),
+                requests.asGameMaster(delete(SESSIONS + "/running", campaign.getId())),
+                requests.asGameMaster(post(LINES, campaign.getId()), line("a", "GM")),
                 type(id, "a", true, 1),
-                send(delete(LINE, campaign.getId(), id)))) {
+                requests.asGameMaster(delete(LINE, campaign.getId(), id)))) {
             refused.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("Invalid Operation"));
         }
 
         assertThat(linesSeenBy(sam, session)).containsExactly("Now");
-        read(get(JOURNAL, campaign.getId()), sam)
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(jsonPath("$.pages[0].session.running").value(false))
                 .andExpect(jsonPath("$.lastTime.id").value(session));
     }
@@ -532,7 +538,7 @@ class JournalSessionIntegrationTest {
         String session = start(6);
         String id = JsonPath.read(write("They arrive", "GM"), "$.line.id");
         assertThat(readersOf(session)).containsExactly("GM");
-        give("PART", id, "{ \"kind\": \"ALL\" }", true);
+        succeed(requests.openWith(JournalItemType.PART, id, "{ \"kind\": \"ALL\" }"));
 
         typeFor("GM", id, "They lie").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Readers Changed"));
@@ -550,11 +556,11 @@ class JournalSessionIntegrationTest {
         String id = JsonPath.read(write("They arrive", "ALL"), "$.line.id");
         String readByAll = readersOf(session).getFirst();
 
-        give("PAGE", session, "{ \"kind\": \"GM\" }", false);
+        succeed(requests.giveTo(JournalItemType.PAGE, session, "{ \"kind\": \"GM\" }"));
         assertThat(readersOf(session)).containsExactly("GM");
         typeFor("GM", id, "They lie").andExpect(status().isOk());
 
-        give("PAGE", session, "{ \"kind\": \"ALL\" }", false);
+        succeed(requests.giveTo(JournalItemType.PAGE, session, "{ \"kind\": \"ALL\" }"));
         assertThat(readersOf(session)).containsExactly(readByAll);
         typeFor("GM", id, "All of them").andExpect(status().isConflict());
     }
@@ -569,7 +575,7 @@ class JournalSessionIntegrationTest {
         typeFor(seen, id, "They", 3).andExpect(status().isOk())
                 .andExpect(jsonPath("$.live").value(true)).andExpect(jsonPath("$.step").value(3));
 
-        give("PART", id, "{ \"kind\": \"GM\" }", false);
+        succeed(requests.giveTo(JournalItemType.PART, id, "{ \"kind\": \"GM\" }"));
 
         typeFor(seen, id, "The", 2).andExpect(status().isOk()).andExpect(jsonPath("$.text").value("They"));
         typeFor(seen, id, "They lie", 4).andExpect(status().isConflict());
@@ -579,28 +585,21 @@ class JournalSessionIntegrationTest {
 
     // ==================== helpers ====================
 
-    private void give(String type, String id, String audience, boolean opensPage) throws Exception {
-        send(put(JOURNAL + "/gm/audience", campaign.getId()),
-                "{ \"type\": \"%s\", \"id\": \"%s\", \"audience\": %s, \"openPage\": %b }"
-                        .formatted(type, id, audience, opensPage)).andExpect(status().isOk());
-    }
-
     /** Changes a line as an author who saw these readers. */
     private ResultActions typeFor(String readers, String lineId, String text) throws Exception {
-        return send(put(LINE, campaign.getId(), lineId),
+        return requests.asGameMaster(put(LINE, campaign.getId(), lineId),
                 "{ \"text\": \"%s\", \"readers\": \"%s\" }".formatted(text, readers));
     }
 
     private ResultActions typeFor(String readers, String lineId, String text, int step) throws Exception {
-        return send(put(LINE, campaign.getId(), lineId),
+        return requests.asGameMaster(put(LINE, campaign.getId(), lineId),
                 "{ \"text\": \"%s\", \"live\": true, \"step\": %d, \"readers\": \"%s\" }".formatted(text, step, readers));
     }
 
     /** Those of each line. */
     private List<String> readersOf(String pageId) throws Exception {
-        return JsonPath.read(body(send(get(GM_PAGE, campaign.getId(), pageId))), "$.lines[*].readers");
+        return JsonPath.read(body(requests.asGameMaster(get(GM_PAGE, campaign.getId(), pageId))), "$.lines[*].readers");
     }
-
 
     private void session(int number) {
         fixture.page(campaign, JournalPageKind.SESSION, "Session " + number).setSessionNumber(number);
@@ -615,7 +614,8 @@ class JournalSessionIntegrationTest {
     }
 
     private String start(int number) throws Exception {
-        return JsonPath.read(body(send(post(SESSIONS, campaign.getId()), "{ \"number\": %d }".formatted(number))
+        return JsonPath.read(body(requests.asGameMaster(post(SESSIONS, campaign.getId()),
+                "{ \"number\": %d }".formatted(number))
                 .andExpect(status().isCreated())), "$.id");
     }
 
@@ -624,29 +624,30 @@ class JournalSessionIntegrationTest {
     }
 
     private String write(String text, String audience) throws Exception {
-        return body(send(post(LINES, campaign.getId()), line(text, audience)).andExpect(status().isCreated()));
+        return body(requests.asGameMaster(post(LINES, campaign.getId()), line(text, audience))
+                .andExpect(status().isCreated()));
     }
 
     private String writeLive(String text) throws Exception {
         String line = line(text, "ALL").replaceFirst("}$", ", \"live\": true }");
-        return body(send(post(LINES, campaign.getId()), line)
+        return body(requests.asGameMaster(post(LINES, campaign.getId()), line)
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.line.live").value(true)));
     }
 
     private ResultActions type(String lineId, String text, boolean isLive, int step) throws Exception {
-        return send(put(LINE, campaign.getId(), lineId),
+        return requests.asGameMaster(put(LINE, campaign.getId(), lineId),
                 "{ \"text\": \"%s\", \"live\": %b, \"step\": %d }".formatted(text, isLive, step));
     }
 
     /** Sends back the change in an answer. */
     private void undo(String answer) throws Exception {
         String change = answer.substring(answer.indexOf("\"change\":") + 9, answer.length() - 1);
-        send(put(JOURNAL + "/gm/audience/undo", campaign.getId()), change).andExpect(status().isOk());
+        requests.asGameMaster(put(JOURNAL + "/gm/audience/undo", campaign.getId()), change).andExpect(status().isOk());
     }
 
     /** The lines a player reads, null if the player doesn't have the page. */
     private List<String> linesSeenBy(User player, String pageId) throws Exception {
-        String body = body(read(get(JOURNAL + "/pages/{pageId}", campaign.getId(), pageId), player));
+        String body = body(requests.as(player, get(JOURNAL + "/pages/{pageId}", campaign.getId(), pageId)));
         if (body.contains("\"error\"")) {
             return null;
         }
@@ -656,7 +657,7 @@ class JournalSessionIntegrationTest {
     }
 
     private List<String> linesOf(String pageId) throws Exception {
-        return JsonPath.read(body(send(get(GM_PAGE, campaign.getId(), pageId))), "$.lines[*].text");
+        return JsonPath.read(body(requests.asGameMaster(get(GM_PAGE, campaign.getId(), pageId))), "$.lines[*].text");
     }
 
     private List<JournalLineTyped> typed() {
@@ -669,22 +670,5 @@ class JournalSessionIntegrationTest {
 
     private long count(String entity) {
         return entityManager.createQuery("SELECT COUNT(e) FROM " + entity + " e", Long.class).getSingleResult();
-    }
-
-    private static String body(ResultActions result) throws Exception {
-        return result.andReturn().getResponse().getContentAsString();
-    }
-
-    private ResultActions send(MockHttpServletRequestBuilder request, String body) throws Exception {
-        return send(request.contentType(MediaType.APPLICATION_JSON).content(body));
-    }
-
-    private ResultActions send(MockHttpServletRequestBuilder request) throws Exception {
-        return read(request, gameMaster);
-    }
-
-    private ResultActions read(MockHttpServletRequestBuilder request, User person) throws Exception {
-        fixture.done();
-        return mockMvc.perform(request.with(signedInAs(person)));
     }
 }

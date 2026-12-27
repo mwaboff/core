@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.event.CampaignChanged;
 import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.event.JournalChanged;
 import com.aboff.core.event.JournalLineTyped;
@@ -53,6 +54,17 @@ class JournalLive implements LiveFeature {
      */
     @EventListener
     void onJournalChanged(JournalChanged event) {
+        liveConnections.look(topic(event.campaignId()));
+    }
+
+    /**
+     * Lets everyone look again when something about the campaign has changed that the journal shows, or that
+     * decides who has access.
+     *
+     * @param event the campaign
+     */
+    @EventListener
+    void onCampaignChanged(CampaignChanged event) {
         liveConnections.look(topic(event.campaignId()));
     }
 

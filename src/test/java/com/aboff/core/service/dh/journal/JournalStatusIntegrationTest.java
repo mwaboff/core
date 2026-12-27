@@ -19,7 +19,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,7 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
-import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static com.aboff.core.service.dh.journal.JournalRequests.body;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
@@ -65,6 +64,7 @@ class JournalStatusIntegrationTest {
     private EntityManager entityManager;
 
     private JournalFixture fixture;
+    private JournalRequests requests;
     private User gameMaster;
     private User sam;
     private Campaign campaign;
@@ -75,6 +75,7 @@ class JournalStatusIntegrationTest {
         gameMaster = fixture.person("status-gm", Role.USER);
         sam = fixture.person("status-sam", Role.USER);
         campaign = fixture.campaign("Alpha", gameMaster, sam);
+        requests = new JournalRequests(mockMvc, fixture, campaign, gameMaster);
     }
 
     // ==================== status ====================
@@ -83,10 +84,10 @@ class JournalStatusIntegrationTest {
     void theStatusIsSmall() throws Exception {
         String revision = revisionFor(sam);
 
-        ask(get(STATUS, campaign.getId()), sam).andExpect(status().isOk()).andExpect(content().json("""
+        requests.as(sam, get(STATUS, campaign.getId())).andExpect(status().isOk()).andExpect(content().json("""
                 { "role": "PLAYER", "revision": "%s", "hasNews": false }
                 """.formatted(revision), JsonCompareMode.STRICT));
-        ask(get(STATUS, campaign.getId()), gameMaster).andExpect(jsonPath("$.role").value("GM"));
+        requests.asGameMaster(get(STATUS, campaign.getId())).andExpect(jsonPath("$.role").value("GM"));
     }
 
     @Test
@@ -112,7 +113,7 @@ class JournalStatusIntegrationTest {
         entityManager.find(JournalPage.class, secret.getId()).setAudienceAt(LocalDateTime.now());
         assertThat(revisionFor(sam)).isEqualTo(forSam);
         assertThat(startFor(sam)).isEqualTo(startForSam).contains("\"news\":[]");
-        ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
+        requests.as(sam, get(STATUS, campaign.getId())).andExpect(jsonPath("$.hasNews").value(false));
     }
 
     @Test
@@ -145,20 +146,20 @@ class JournalStatusIntegrationTest {
         List<String> forGameMaster = new ArrayList<>(List.of(revisionFor(gameMaster)));
 
         for (int i = 0; i < 2; i++) {
-            String invite = JsonPath.read(ask(post(CAMPAIGN + "/invites", campaign.getId()), gameMaster)
-                    .andReturn().getResponse().getContentAsString(), "$.token");
-            ask(post("/api/dh/campaigns/join/{token}", invite), kim).andExpect(status().isOk());
+            String invite = JsonPath.read(
+                    body(requests.asGameMaster(post(CAMPAIGN + "/invites", campaign.getId()))), "$.token");
+            requests.as(kim, post("/api/dh/campaigns/join/{token}", invite)).andExpect(status().isOk());
             forGameMaster.add(revisionFor(gameMaster));
             assertThat(revisionFor(sam)).isEqualTo(forSam);
 
-            ask(i == 0
+            requests.as(i == 0 ? kim : gameMaster, i == 0
                     ? post(CAMPAIGN + "/leave", campaign.getId())
-                    : delete(CAMPAIGN + "/players/{userId}", campaign.getId(), kim.getId()), i == 0 ? kim : gameMaster)
+                    : delete(CAMPAIGN + "/players/{userId}", campaign.getId(), kim.getId()))
                     .andExpect(status().is2xxSuccessful());
             forGameMaster.add(revisionFor(gameMaster));
             assertThat(revisionFor(sam)).isEqualTo(forSam);
         }
-        ask(post(CAMPAIGN + "/end", campaign.getId()), gameMaster).andExpect(status().is2xxSuccessful());
+        requests.asGameMaster(post(CAMPAIGN + "/end", campaign.getId())).andExpect(status().is2xxSuccessful());
         forGameMaster.add(revisionFor(gameMaster));
 
         String withoutKim = forGameMaster.get(0);
@@ -176,9 +177,9 @@ class JournalStatusIntegrationTest {
         JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
         silas.setAudienceAt(LocalDateTime.now());
 
-        ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(true));
-        ask(get(STATUS, campaign.getId()), gameMaster).andExpect(jsonPath("$.hasNews").value(false));
-        ask(get(JOURNAL, campaign.getId()), sam)
+        requests.as(sam, get(STATUS, campaign.getId())).andExpect(jsonPath("$.hasNews").value(true));
+        requests.asGameMaster(get(STATUS, campaign.getId())).andExpect(jsonPath("$.hasNews").value(false));
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(jsonPath("$.pages[0].isNew").value(true))
                 .andExpect(jsonPath("$.news.length()").value(1))
                 .andExpect(jsonPath("$.news[0].partId").doesNotExist())
@@ -186,13 +187,13 @@ class JournalStatusIntegrationTest {
                         { "news": [ { "pageId": "%s", "kind": "PERSON", "title": "Silas", "forYou": false } ] }
                         """.formatted(silas.getId())));
 
-        ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
+        requests.as(sam, put(SEEN, campaign.getId(), silas.getId())).andExpect(status().isNoContent());
         LocalDateTime first = seen().getFirst().getSeenAt();
-        ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
+        requests.as(sam, put(SEEN, campaign.getId(), silas.getId())).andExpect(status().isNoContent());
 
         assertThat(seen()).singleElement().satisfies(mark -> assertThat(mark.getSeenAt()).isAfter(first));
-        ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
-        ask(get(JOURNAL, campaign.getId()), sam)
+        requests.as(sam, get(STATUS, campaign.getId())).andExpect(jsonPath("$.hasNews").value(false));
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(jsonPath("$.pages[0].isNew").doesNotExist())
                 .andExpect(jsonPath("$.news").isEmpty());
     }
@@ -204,7 +205,7 @@ class JournalStatusIntegrationTest {
         fixture.persist(new JournalSeen(sam, silas, LocalDateTime.now().minusDays(2)));
         giveAt(LocalDateTime.now().minusDays(1));
 
-        ask(get(JOURNAL, campaign.getId()), sam)
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(jsonPath("$.pages[0].isNew").value(true))
                 .andExpect(content().json("""
                         { "news": [ { "pageId": "%s", "partId": "%s", "kind": "PERSON", "title": "Silas",
@@ -217,7 +218,7 @@ class JournalStatusIntegrationTest {
     void whatThePlayerHadAllAlongIsNeverNewAgain() throws Exception {
         JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
         JournalPart debt = fixture.part(silas, JournalAudienceKind.ALL, "A debt", "text");
-        ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
+        requests.as(sam, put(SEEN, campaign.getId(), silas.getId())).andExpect(status().isNoContent());
 
         JournalPart narrowed = entityManager.find(JournalPart.class, debt.getId());
         LocalDateTime givenAt = narrowed.getAudienceAt();
@@ -225,12 +226,12 @@ class JournalStatusIntegrationTest {
         narrowed.setAudienceAt(LocalDateTime.now().plusSeconds(1));
         fixture.grant(narrowed, entityManager.find(User.class, sam.getId()));
         giveAt(givenAt);
-        ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
+        requests.as(sam, get(STATUS, campaign.getId())).andExpect(jsonPath("$.hasNews").value(false));
 
         JournalPart widened = entityManager.find(JournalPart.class, debt.getId());
         widened.setAudience(JournalAudienceKind.ALL);
         widened.setAudienceAt(LocalDateTime.now().plusSeconds(1));
-        ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
+        requests.as(sam, get(STATUS, campaign.getId())).andExpect(jsonPath("$.hasNews").value(false));
     }
 
     /** Narrowed to Sam, widened again, and cut in two: the text was there before. */
@@ -238,7 +239,7 @@ class JournalStatusIntegrationTest {
     void savingAPageDoesNotMakeOldTextNew() throws Exception {
         JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
         JournalPart debt = fixture.part(silas, JournalAudienceKind.ALL, null, "One. Two.");
-        ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
+        requests.as(sam, put(SEEN, campaign.getId(), silas.getId())).andExpect(status().isNoContent());
         String part = "{ \"id\": \"%s\", \"text\": \"One.\"%s }";
 
         List<String> saves = List.of(
@@ -247,12 +248,12 @@ class JournalStatusIntegrationTest {
                 part.formatted(debt.getId(), "") + ", { \"text\": \"Two.\", \"likePart\": \"%s\" }".formatted(debt.getId()));
         for (String parts : saves) {
             int version = entityManager.find(JournalPage.class, silas.getId()).getVersion();
-            ask(put(JOURNAL + "/gm/pages/{pageId}", campaign.getId(), silas.getId())
+            requests.asGameMaster(put(JOURNAL + "/gm/pages/{pageId}", campaign.getId(), silas.getId())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{ \"version\": %d, \"kind\": \"PERSON\", \"title\": \"Silas\", \"parts\": [%s] }"
-                            .formatted(version, parts)), gameMaster).andExpect(status().isOk());
+                            .formatted(version, parts))).andExpect(status().isOk());
 
-            ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
+            requests.as(sam, get(STATUS, campaign.getId())).andExpect(jsonPath("$.hasNews").value(false));
         }
     }
 
@@ -263,7 +264,7 @@ class JournalStatusIntegrationTest {
                     .setAudienceAt(LocalDateTime.now().minusDays(i));
         }
 
-        ask(get(JOURNAL, campaign.getId()), sam)
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(content().json("""
                         { "news": [ { "title": "Page 1" }, { "title": "Page 2" }, { "title": "Page 3" } ] }
                         """))
@@ -275,7 +276,7 @@ class JournalStatusIntegrationTest {
     void aGameMasterWhoOpensAPageLeavesNoMark() throws Exception {
         JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
 
-        ask(put(SEEN, campaign.getId(), silas.getId()), gameMaster).andExpect(status().isNoContent());
+        requests.asGameMaster(put(SEEN, campaign.getId(), silas.getId())).andExpect(status().isNoContent());
 
         assertThat(seen()).isEmpty();
     }
@@ -285,7 +286,7 @@ class JournalStatusIntegrationTest {
         JournalPage hidden = fixture.page(campaign, JournalPageKind.PERSON, "Silas");
 
         for (String pageId : List.of(hidden.getId(), UNKNOWN_ID)) {
-            ask(put(SEEN, campaign.getId(), pageId), sam)
+            requests.as(sam, put(SEEN, campaign.getId(), pageId))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value("Not found"));
         }
@@ -297,8 +298,8 @@ class JournalStatusIntegrationTest {
         JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
         campaign.endCampaign();
 
-        ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
-        ask(get(STATUS, campaign.getId()), sam).andExpect(status().isOk());
+        requests.as(sam, put(SEEN, campaign.getId(), silas.getId())).andExpect(status().isNoContent());
+        requests.as(sam, get(STATUS, campaign.getId())).andExpect(status().isOk());
     }
 
     @Test
@@ -327,7 +328,7 @@ class JournalStatusIntegrationTest {
         fixture.part(flood, JournalAudienceKind.ALL, null, "![map](picture:p4)");
         fixture.part(flood, JournalAudienceKind.ALL, null, "**Maren** is free. " + "And more. ".repeat(20));
 
-        ask(get(JOURNAL, campaign.getId()), sam)
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(jsonPath("$.lastTime.id").value(flood.getId()))
                 .andExpect(jsonPath("$.lastTime.title").value("The flood"))
                 .andExpect(jsonPath("$.lastTime.session.number").value(7))
@@ -343,7 +344,7 @@ class JournalStatusIntegrationTest {
         asLine(fixture.part(flood, JournalAudienceKind.ALL, null, "Maren is *free*"));
         fixture.state(campaign, running, null, null);
 
-        ask(get(JOURNAL, campaign.getId()), sam)
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(jsonPath("$.pages[0].session.running").value(true))
                 .andExpect(jsonPath("$.lastTime.id").value(flood.getId()))
                 .andExpect(jsonPath("$.lastTime.excerpt").value("Maren is free"));
@@ -355,7 +356,8 @@ class JournalStatusIntegrationTest {
         flood.setSummary("Maren is free");
         fixture.part(flood, JournalAudienceKind.ALL, null, "Something else");
 
-        ask(get(JOURNAL, campaign.getId()), sam).andExpect(jsonPath("$.lastTime.excerpt").value("Maren is free"));
+        requests.as(sam, get(JOURNAL, campaign.getId()))
+                .andExpect(jsonPath("$.lastTime.excerpt").value("Maren is free"));
     }
 
     // ==================== search ====================
@@ -367,15 +369,15 @@ class JournalStatusIntegrationTest {
         User kim = fixture.person("status-kim", Role.USER);
         JournalPart hidden = fixture.partFor(silas, null, "He is a traitor", kim);
 
-        ask(get(JOURNAL + "/search", campaign.getId()).param("q", "pell"), sam)
+        requests.as(sam, get(JOURNAL + "/search", campaign.getId()).param("q", "pell"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         [ { "pageId": "%s", "partId": "%s", "kind": "PERSON", "title": "Silas",
                             "snippet": "A debt: He owes Pell money" } ]
                         """.formatted(silas.getId(), debt.getId()), JsonCompareMode.STRICT));
-        ask(get(JOURNAL + "/search", campaign.getId()).param("q", "traitor"), sam)
+        requests.as(sam, get(JOURNAL + "/search", campaign.getId()).param("q", "traitor"))
                 .andExpect(content().json("[]", JsonCompareMode.STRICT));
-        ask(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "traitor"), gameMaster)
+        requests.asGameMaster(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "traitor"))
                 .andExpect(content().json("""
                         [ { "pageId": "%s", "partId": "%s", "kind": "PERSON", "title": "Silas",
                             "snippet": "He is a traitor", "audience": { "kind": "SOME", "userIds": [%d] } } ]
@@ -387,7 +389,7 @@ class JournalStatusIntegrationTest {
         JournalPage silas = fixture.page(campaign, JournalPageKind.PERSON, "Silas");
         silas.setSummary("Runs the inn");
 
-        ask(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "inn"), gameMaster)
+        requests.asGameMaster(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "inn"))
                 .andExpect(content().json("""
                         [ { "pageId": "%s", "kind": "PERSON", "title": "Silas", "snippet": "Runs the inn",
                             "audience": { "kind": "GM" } } ]
@@ -400,10 +402,11 @@ class JournalStatusIntegrationTest {
         String line = asLine(fixture.part(session, JournalAudienceKind.ALL, null, "The bell rings")).getId();
         String hidden = asLine(fixture.part(session, JournalAudienceKind.GM, null, "A second bell")).getId();
 
-        ask(get(JOURNAL + "/search", campaign.getId()).param("q", "bell"), sam)
+        requests.as(sam, get(JOURNAL + "/search", campaign.getId()).param("q", "bell"))
                 .andExpect(jsonPath("$[*].partId", contains(line)));
-        ask(get(JOURNAL + "/search", campaign.getId()).param("q", "second"), sam).andExpect(jsonPath("$").isEmpty());
-        ask(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "second"), gameMaster)
+        requests.as(sam, get(JOURNAL + "/search", campaign.getId()).param("q", "second"))
+                .andExpect(jsonPath("$").isEmpty());
+        requests.asGameMaster(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "second"))
                 .andExpect(jsonPath("$[0].partId").value(hidden))
                 .andExpect(jsonPath("$[0].audience.kind").value("GM"));
     }
@@ -411,16 +414,16 @@ class JournalStatusIntegrationTest {
     @Test
     void aSearchNeedsAFewLetters() throws Exception {
         for (String query : new String[] {"a", "a".repeat(101)}) {
-            ask(get(JOURNAL + "/search", campaign.getId()).param("q", query), sam)
+            requests.as(sam, get(JOURNAL + "/search", campaign.getId()).param("q", query))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fieldErrors.q").exists());
         }
-        ask(get(JOURNAL + "/search", campaign.getId()), sam).andExpect(status().isBadRequest());
+        requests.as(sam, get(JOURNAL + "/search", campaign.getId())).andExpect(status().isBadRequest());
     }
 
     @Test
     void aPlayerCannotSearchLikeAGameMaster() throws Exception {
-        ask(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "a"), sam)
+        requests.as(sam, get(JOURNAL + "/gm/search", campaign.getId()).param("q", "a"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Not found"));
     }
@@ -454,24 +457,18 @@ class JournalStatusIntegrationTest {
 
     /** The revision in the status, which has to be the one at the start of the person's journal. */
     private String revisionFor(User person) throws Exception {
-        String revision = JsonPath.read(ask(get(STATUS, campaign.getId()), person)
-                .andReturn().getResponse().getContentAsString(), "$.revision");
-        ask(get(person == gameMaster ? JOURNAL + "/gm" : JOURNAL, campaign.getId()), person)
+        String revision = JsonPath.read(body(requests.as(person, get(STATUS, campaign.getId()))), "$.revision");
+        requests.as(person, get(person == gameMaster ? JOURNAL + "/gm" : JOURNAL, campaign.getId()))
                 .andExpect(jsonPath("$.revision").value(revision));
         return revision;
     }
 
     private String startFor(User person) throws Exception {
-        return ask(get(JOURNAL, campaign.getId()), person).andReturn().getResponse().getContentAsString();
+        return body(requests.as(person, get(JOURNAL, campaign.getId())));
     }
 
     private List<JournalSeen> seen() {
         fixture.done();
         return entityManager.createQuery("SELECT s FROM JournalSeen s", JournalSeen.class).getResultList();
-    }
-
-    private ResultActions ask(MockHttpServletRequestBuilder request, User person) throws Exception {
-        fixture.done();
-        return mockMvc.perform(request.with(signedInAs(person)));
     }
 }

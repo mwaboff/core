@@ -13,13 +13,14 @@ import com.aboff.core.model.entity.dh.JournalPin;
 import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.entity.User;
-import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.NameRow;
 import com.aboff.core.service.dh.journal.JournalText.Targets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -27,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -54,9 +56,8 @@ import static java.util.stream.Collectors.toSet;
  * made from the result has to look again.
  * </p>
  * <p>
- * Call it in a transaction that reads at one point in time ({@code REPEATABLE_READ}), or in one that
- * has locked the campaign. The rows come from several queries, and a page from before a change must
- * not meet a part from after it.
+ * Call it in a method that {@link ReadsJournal}, or in a transaction that has locked the campaign. The rows
+ * come from several queries, and a page from before a change must not meet a part from after it.
  * </p>
  */
 @Component
@@ -90,8 +91,10 @@ class JournalVisibility {
      *
      * @param viewer whose rights count
      * @return the journal for this viewer
+     * @throws IllegalStateException if there is no transaction, or one that only reads, but not at one point in time
      */
     VisibleJournal of(JournalViewer viewer) {
+        checkReadsAtOnePointInTime();
         if (viewer.isGameMaster()) {
             return load(viewer.campaignId(), grantRepository.findAllOfCampaign(viewer.campaignId()),
                     loadNpcs(viewer.campaignId()), showingRepository.findAllOfCampaign(viewer.campaignId()),
@@ -123,12 +126,15 @@ class JournalVisibility {
      * @param viewer whose rights count
      * @param pageId the ID of a page
      * @return false also if the campaign has no such page, or it isn't a map
+     * @throws IllegalStateException if there is no transaction, or one that only reads, but not at one point in time
      */
     boolean isMapVisible(JournalViewer viewer, String pageId) {
+        checkReadsAtOnePointInTime();
         return pageRepository.findOfCampaign(viewer.campaignId(), pageId)
                 .filter(page -> page.getKind() == JournalPageKind.MAP)
-                .filter(page -> viewer.isGameMaster()
-                        || audience(page.getAudience(), grantRepository.findOfTarget(pageId)).includes(viewer.userId()))
+                .filter(page -> viewer.isGameMaster() || JournalAudience
+                        .ofGrants(page.getAudience(), grantRepository.findOfTarget(pageId))
+                        .includes(viewer.userId()))
                 .isPresent();
     }
 
@@ -151,6 +157,20 @@ class JournalVisibility {
      */
     boolean isForEveryone(VisiblePage page, VisiblePart part) {
         return page.audience().isForEveryone() && part.audience().isForEveryone();
+    }
+
+    /**
+     * Notices a missing {@link ReadsJournal}. A transaction that may write passes, because it can't be seen
+     * here whether it has locked the campaign. So nothing would notice if the annotation were missing at
+     * {@link JournalTableService#getTable}, whose class has such transactions.
+     */
+    private void checkReadsAtOnePointInTime() {
+        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                && !Objects.equals(isolation, TransactionDefinition.ISOLATION_REPEATABLE_READ)) {
+            throw new IllegalStateException("Whoever only reads the journal needs @ReadsJournal");
+        }
     }
 
     private VisibleJournal only(VisibleJournal journal, Predicate<JournalAudience> isAllowed) {
@@ -307,7 +327,7 @@ class JournalVisibility {
                 state.getRunningPage() != null && state.getRunningPage().getId().equals(page.getId()),
                 character,
                 npcOf(page, npcs),
-                audience(page.getAudience(), grants),
+                JournalAudience.ofGrants(page.getAudience(), grants),
                 givenAt(page.getAudienceAt(), grants),
                 page.getVersion(),
                 parts.stream()
@@ -335,7 +355,7 @@ class JournalVisibility {
                 part.getId(),
                 part.getHeading(),
                 part.getBody(),
-                audience(part.getAudience(), grants),
+                JournalAudience.ofGrants(part.getAudience(), grants),
                 givenAt(part.getAudienceAt(), grants));
     }
 
@@ -347,15 +367,11 @@ class JournalVisibility {
                 pin.getLabel(),
                 pin.getSign(),
                 pin.getLinkPage() == null ? null : pin.getLinkPage().getId(),
-                audience(pin.getAudience(), grants));
+                JournalAudience.ofGrants(pin.getAudience(), grants));
     }
 
     private List<JournalGrant> grantsOn(String id, Map<String, List<JournalGrant>> grantsByTarget) {
         return grantsByTarget.getOrDefault(id, List.of());
-    }
-
-    private JournalAudience audience(JournalAudienceKind kind, List<JournalGrant> grants) {
-        return JournalAudience.of(kind, grants.stream().map(grant -> grant.getUser().getId()).collect(toSet()));
     }
 
     /**

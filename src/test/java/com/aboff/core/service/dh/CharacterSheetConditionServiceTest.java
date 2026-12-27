@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import org.junit.jupiter.api.BeforeEach;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateCharacterSheetConditionRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCharacterSheetConditionRequest;
@@ -12,6 +13,7 @@ import com.aboff.core.model.entity.dh.CharacterSheetCondition;
 import com.aboff.core.model.entity.dh.Condition;
 import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.enums.Role;
+import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.CharacterSheetConditionRepository;
 import com.aboff.core.repository.dh.CharacterSheetRepository;
 import com.aboff.core.repository.dh.ConditionRepository;
@@ -28,6 +30,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for CharacterSheetConditionService.
@@ -62,9 +66,6 @@ class CharacterSheetConditionServiceTest {
     private RoleHierarchyService roleHierarchyService;
 
     @Mock
-    private CharacterSheetAccessService characterSheetAccessService;
-
-    @Mock
     private AuditLogger auditLogger;
 
     @Mock
@@ -72,6 +73,13 @@ class CharacterSheetConditionServiceTest {
 
     @InjectMocks
     private CharacterSheetConditionService characterSheetConditionService;
+
+    /** Who may do what is part of these tests, so the rule isn't mocked. No sheet here is an NPC. */
+    @BeforeEach
+    void useTheRealRule() {
+        ReflectionTestUtils.setField(characterSheetConditionService, "characterSheetAccessService",
+                new CharacterSheetAccessService(mock(CampaignRepository.class), roleHierarchyService));
+    }
 
     private Expansion expansion;
     private User owner;
