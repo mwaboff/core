@@ -1,8 +1,11 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -12,8 +15,10 @@ import java.util.Optional;
  * @param pages the pages: sessions first, the newest on top, then all others by title
  * @param characters the player characters of the campaign by name, each with the ID of its page if
  *                   the viewer may see that page
+ * @param npcs the NPCs of the campaign by name; always empty in a player's journal
  */
-record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> characters) {
+record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> characters,
+                      List<JournalNpcResponse> npcs) {
 
     /**
      * Finds a page.
@@ -23,6 +28,19 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
      */
     Optional<VisiblePage> page(String pageId) {
         return pages.stream().filter(page -> page.id().equals(pageId)).findFirst();
+    }
+
+    /**
+     * Works out the number of the next session. For a game master's journal: a player's may lack some.
+     *
+     * @return the highest number plus one
+     */
+    int nextSessionNumber() {
+        return 1 + pages.stream()
+                .map(VisiblePage::sessionNumber)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(0);
     }
 
     /**

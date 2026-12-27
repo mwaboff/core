@@ -23,6 +23,15 @@ interface JournalGrantRepository extends JpaRepository<JournalGrant, Long> {
     List<JournalGrant> findAllOfCampaign(@Param("campaignId") Long campaignId);
 
     /**
+     * Finds the grants on one page or part.
+     *
+     * @param targetId the ID of the page or part
+     * @return its grants, those that don't count at the moment included
+     */
+    @Query("SELECT g FROM JournalGrant g WHERE g.page.id = :targetId OR g.part.id = :targetId")
+    List<JournalGrant> findOfTarget(@Param("targetId") String targetId);
+
+    /**
      * Finds the grants one player has in a campaign's journal.
      *
      * @param campaignId the ID of the campaign
