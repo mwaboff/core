@@ -17,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -49,7 +50,7 @@ class JournalStreamsTest {
     void setUp() {
         lenient().when(authenticationService.isSignedIn(anyLong())).thenReturn(true);
         lenient().when(statusService.getStreamState(anyLong(), any()))
-                .thenReturn(new JournalStreamState(true, "r1", "r1", null));
+                .thenReturn(new JournalStreamState(true, "r1", "r1", null, Set.of()));
         streams = new JournalStreams(statusService, authenticationService, Duration.ofMinutes(5));
     }
 
@@ -80,7 +81,7 @@ class JournalStreamsTest {
         lenient().when(statusService.getStreamState(anyLong(), any())).thenAnswer(_ -> {
             reading.incrementAndGet();
             mayGoOn.acquire();
-            return new JournalStreamState(true, "r1", "r1", null);
+            return new JournalStreamState(true, "r1", "r1", null, Set.of());
         });
 
         for (long userId = 1; userId <= 20; userId++) {

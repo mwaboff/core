@@ -5,6 +5,7 @@ import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.model.enums.JournalPinSign;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -17,6 +18,7 @@ import static com.aboff.core.service.dh.journal.JournalExamples.FOR_SAM;
 import static com.aboff.core.service.dh.journal.JournalExamples.NOW;
 import static com.aboff.core.service.dh.journal.JournalExamples.journal;
 import static com.aboff.core.service.dh.journal.JournalExamples.line;
+import static com.aboff.core.service.dh.journal.JournalExamples.map;
 import static com.aboff.core.service.dh.journal.JournalExamples.page;
 import static com.aboff.core.service.dh.journal.JournalExamples.part;
 import static com.aboff.core.service.dh.journal.JournalExamples.session;
@@ -76,7 +78,16 @@ class JournalRevisionTest {
                 session("s", true, line("a", "text", FOR_ALL, NOW)),
                 session("s", true, line("b", "text", FOR_ALL, NOW)),
                 session("s", true, line("a", "text!", FOR_ALL, NOW)),
-                session("s", true, line("a", "text", FOR_SAM, NOW)));
+                session("s", true, line("a", "text", FOR_SAM, NOW)),
+                map("m", "M"),
+                map("m", "M", new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, null, FOR_ALL)),
+                map("m", "M", new VisiblePin("b", 0.1, 0.2, "Inn", JournalPinSign.INN, null, FOR_ALL)),
+                map("m", "M", new VisiblePin("a", 0.2, 0.2, "Inn", JournalPinSign.INN, null, FOR_ALL)),
+                map("m", "M", new VisiblePin("a", 0.1, 0.1, "Inn", JournalPinSign.INN, null, FOR_ALL)),
+                map("m", "M", new VisiblePin("a", 0.1, 0.2, null, JournalPinSign.INN, null, FOR_ALL)),
+                map("m", "M", new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.BELL, null, FOR_ALL)),
+                map("m", "M", new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, "p", FOR_ALL)),
+                map("m", "M", new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, null, FOR_SAM)));
 
         assertThat(pages.stream().map(JournalRevision::of)).doesNotHaveDuplicates();
         assertThat(pages.stream().map(page -> JournalRevision.of("Alpha", journal(page)))).doesNotHaveDuplicates();
@@ -130,11 +141,11 @@ class JournalRevisionTest {
 
     private static VisiblePage pageWith(JournalPageKind kind, Integer number, LocalDate date, JournalAudience audience) {
         return new VisiblePage("p", kind, "P", null, null, number, date, false, null, null, audience, NOW, 0,
-                List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of());
     }
 
     private static VisiblePage pageOf(JournalNpcResponse npc, int version) {
         return new VisiblePage("p", JournalPageKind.PERSON, "P", null, null, null, null, false, null, npc, FOR_ALL, NOW, version,
-                List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of());
     }
 }

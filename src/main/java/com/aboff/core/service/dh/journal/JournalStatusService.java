@@ -86,7 +86,7 @@ public class JournalStatusService {
                 .map(JournalPart::getId)
                 .orElse(null);
         return new JournalStreamState(!viewer.isGameMaster(), revisionOf(viewer, journal),
-                revisionOf(viewer, journal.withoutUnannounced(liveLineId)), liveLineId);
+                revisionOf(viewer, journal.withoutUnannounced(liveLineId)), liveLineId, journal.mapIds());
     }
 
     /**

@@ -59,7 +59,6 @@ public class JournalSearchService {
     }
 
     private GmJournalHitResponse toGameMastersHit(JournalSearch.Hit hit) {
-        JournalAudience audience = hit.part() != null ? hit.part().audience() : hit.page().audience();
         return new GmJournalHitResponse(
                 hit.page().id(),
                 hit.part() != null ? hit.part().id() : null,
@@ -67,6 +66,6 @@ public class JournalSearchService {
                 hit.page().title(),
                 hit.page().picture(),
                 hit.snippet(),
-                audience.toDto());
+                hit.audience().toDto());
     }
 }

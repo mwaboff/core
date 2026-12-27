@@ -3,6 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.event.JournalLineTyped;
 import com.aboff.core.model.dto.dh.response.journal.JournalChangedMessage;
 import com.aboff.core.model.dto.dh.response.journal.JournalLineMessage;
+import com.aboff.core.model.dto.dh.response.journal.JournalPingMessage;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -36,6 +37,13 @@ final class JournalStream {
 
     private static final String LOOK = "look";
     private static final String LINE = "line ";
+    private static final String PING = "ping ";
+
+    /** When more pings wait, a new one takes the place of an old one, so that they don't end the connection. */
+    private static final int MOST_PINGS_WAITING = 8;
+
+    /** Later nobody would know what was meant. */
+    private static final long PING_NANOS = Duration.ofSeconds(3).toNanos();
 
     /** Something this connection still has to do. */
     @FunctionalInterface
@@ -53,6 +61,7 @@ final class JournalStream {
     /** By what they are about: a newer one takes the place of one that waits. A look is always the first. */
     private final LinkedHashMap<String, Task> waiting = new LinkedHashMap<>();
     private final Map<String, Integer> lastSteps = new HashMap<>();
+    private int pings;
     private boolean isClosed;
 
     // Only the connection's own thread uses these.
@@ -121,6 +130,17 @@ final class JournalStream {
             lastSteps.put(line.lineId(), line.step());
             add(LINE + line.lineId(), () -> sendLine(line));
         }
+    }
+
+    /**
+     * Leaves a ping to be passed on, if the reader still sees the map when its turn comes.
+     *
+     * @param ping the ping
+     */
+    synchronized void pass(JournalPingMessage ping) {
+        long arrivedAt = System.nanoTime();
+        pings = (pings + 1) % MOST_PINGS_WAITING;
+        add(PING + pings, () -> sendPing(ping, arrivedAt));
     }
 
     /** Ends the connection. Nothing that still waits is sent. */
@@ -205,6 +225,13 @@ final class JournalStream {
     private void sendLine(JournalLineTyped line) throws IOException {
         if (told.isPlayer()) {
             send("line", new JournalLineMessage(line.pageId(), line.lineId(), line.text(), line.isLive()));
+        }
+    }
+
+    /** Whatever hides a map leaves word to look, and that goes first. So what was told last is still true. */
+    private void sendPing(JournalPingMessage ping, long arrivedAt) throws IOException {
+        if (told.mapIds().contains(ping.pageId()) && System.nanoTime() - arrivedAt < PING_NANOS) {
+            send("ping", ping);
         }
     }
 

@@ -38,6 +38,7 @@ public class JournalAudienceService {
     private final JournalAudienceWriter audienceWriter;
     private final JournalPageRepository pageRepository;
     private final JournalPartRepository partRepository;
+    private final JournalPinRepository pinRepository;
     private final AuditLogger auditLogger;
 
     /**
@@ -135,6 +136,7 @@ public class JournalAudienceService {
         switch (item.type()) {
             case PAGE -> audienceWriter.set(pageRepository.getReferenceById(item.id()), audience);
             case PART -> audienceWriter.set(partRepository.getReferenceById(item.id()), audience);
+            case PIN -> audienceWriter.set(pinRepository.getReferenceById(item.id()), audience);
         }
     }
 

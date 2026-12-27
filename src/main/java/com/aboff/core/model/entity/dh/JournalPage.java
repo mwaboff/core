@@ -37,7 +37,7 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class JournalPage {
+public class JournalPage implements JournalAudienceHolder {
 
     @Id
     @RandomId

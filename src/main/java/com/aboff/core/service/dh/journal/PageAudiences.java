@@ -31,6 +31,7 @@ record PageAudiences(JournalItem page, Map<JournalItem, JournalAudience> audienc
         Map<JournalItem, JournalAudience> audiences = new LinkedHashMap<>();
         audiences.put(pageItem, page.audience());
         page.texts().forEach(part -> audiences.put(new JournalItem(JournalItemType.PART, part.id()), part.audience()));
+        page.pins().forEach(pin -> audiences.put(new JournalItem(JournalItemType.PIN, pin.id()), pin.audience()));
         return new PageAudiences(pageItem, Collections.unmodifiableMap(audiences));
     }
 

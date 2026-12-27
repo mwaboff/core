@@ -34,6 +34,7 @@ import java.util.stream.Stream;
  * @param version goes up with each change of the contents; null in a player's journal
  * @param parts the parts of the page, in order
  * @param lines the lines of the session, the oldest first
+ * @param pins the pins on a map, from top to bottom
  * @param shown the IDs of the pages that were on the table while the session ran, the first one first;
  *              always empty in a player's journal
  */
@@ -53,6 +54,7 @@ record VisiblePage(
         Integer version,
         List<VisiblePart> parts,
         List<VisibleLine> lines,
+        List<VisiblePin> pins,
         List<String> shown) {
 
     /**
@@ -73,7 +75,7 @@ record VisiblePage(
     VisiblePage withoutUnannounced(String liveLineId) {
         List<VisibleLine> otherLines = lines.stream().filter(line -> !line.part().id().equals(liveLineId)).toList();
         return new VisiblePage(id, kind, title, summary, picture, sessionNumber, sessionDate, isRunning, null, npc,
-                audience, givenAt, version, parts, otherLines, shown);
+                audience, givenAt, version, parts, otherLines, pins, shown);
     }
 
     /**

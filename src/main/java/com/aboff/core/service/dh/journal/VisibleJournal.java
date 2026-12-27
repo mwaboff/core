@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import static java.util.stream.Collectors.toSet;
+
 /**
  * A campaign's journal as one viewer may see it. {@link JournalVisibility} makes it, and everything
  * that is sent to somebody is made from it and from nothing else.
@@ -35,6 +37,25 @@ record VisibleJournal(List<VisiblePage> pages, Set<String> pictureIds, List<Jour
      */
     Optional<VisiblePage> page(String pageId) {
         return pages.stream().filter(page -> page.id().equals(pageId)).findFirst();
+    }
+
+    /**
+     * Finds the maps.
+     *
+     * @return the IDs of their pages
+     */
+    Set<String> mapIds() {
+        return pages.stream().filter(page -> page.kind() == JournalPageKind.MAP).map(VisiblePage::id).collect(toSet());
+    }
+
+    /**
+     * Finds the page a pin leads to.
+     *
+     * @param pin a pin of this journal
+     * @return the page, empty if the pin leads nowhere as far as the viewer may know
+     */
+    Optional<VisiblePage> pageBehind(VisiblePin pin) {
+        return Optional.ofNullable(pin.linkPageId()).flatMap(this::page);
     }
 
     /**
@@ -97,16 +118,17 @@ record VisibleJournal(List<VisiblePage> pages, Set<String> pictureIds, List<Jour
     }
 
     /**
-     * Finds the other pages that link to a page from the text of a part or line. Titles, headings
-     * and summaries are plain text and don't count.
+     * Finds the other pages that link to a page from a pin or from the text of a part or line. Titles,
+     * headings, summaries and labels are plain text and don't count.
      *
      * @param pageId the ID of the page
-     * @return the pages with a link in a text the viewer may see
+     * @return the pages with such a link that the viewer may see
      */
     List<VisiblePage> pagesMentioning(String pageId) {
         return pages.stream()
                 .filter(page -> !page.id().equals(pageId))
-                .filter(page -> page.texts().stream().anyMatch(part -> JournalText.mentions(part.text(), pageId)))
+                .filter(page -> page.texts().stream().anyMatch(part -> JournalText.mentions(part.text(), pageId))
+                        || page.pins().stream().anyMatch(pin -> pageId.equals(pin.linkPageId())))
                 .toList();
     }
 }

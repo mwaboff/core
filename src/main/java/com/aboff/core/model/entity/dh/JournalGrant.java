@@ -19,7 +19,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "journal_grants", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"page_id", "user_id"}),
-        @UniqueConstraint(columnNames = {"part_id", "user_id"})
+        @UniqueConstraint(columnNames = {"part_id", "user_id"}),
+        @UniqueConstraint(columnNames = {"pin_id", "user_id"})
 })
 @Getter
 @Setter
@@ -47,6 +48,11 @@ public class JournalGrant {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private JournalPart part;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pin_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private JournalPin pin;
+
     @Column(name = "granted_at", nullable = false)
     private LocalDateTime grantedAt;
 
@@ -54,9 +60,12 @@ public class JournalGrant {
      * Returns the id of what the player was given. Ids are random, so no two kinds of things share
      * one.
      *
-     * @return the id of the page or part
+     * @return the id of the page, part or pin
      */
     public String getTargetId() {
-        return page != null ? page.getId() : part.getId();
+        if (page != null) {
+            return page.getId();
+        }
+        return part != null ? part.getId() : pin.getId();
     }
 }

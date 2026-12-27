@@ -4,6 +4,7 @@ import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.event.JournalChanged;
 import com.aboff.core.event.JournalLineTyped;
 import com.aboff.core.event.UserSignedOut;
+import com.aboff.core.model.dto.dh.response.journal.JournalPingMessage;
 import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuthenticationService;
 import jakarta.persistence.EntityNotFoundException;
@@ -110,6 +111,17 @@ public class JournalStreams {
     @TransactionalEventListener
     void onLineTyped(JournalLineTyped event) {
         forEach(stream -> stream.isOfCampaign(event.campaignId()), stream -> stream.pass(event));
+    }
+
+    /**
+     * Passes on that somebody points at a spot on a map. Each connection finds out whether its reader sees
+     * the map.
+     *
+     * @param campaignId the campaign
+     * @param ping the spot
+     */
+    void ping(Long campaignId, JournalPingMessage ping) {
+        forEach(stream -> stream.isOfCampaign(campaignId), stream -> stream.pass(ping));
     }
 
     /**

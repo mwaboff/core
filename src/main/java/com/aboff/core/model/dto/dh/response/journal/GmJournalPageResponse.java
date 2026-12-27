@@ -3,6 +3,7 @@ package com.aboff.core.model.dto.dh.response.journal;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.model.enums.JournalPinSign;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.LocalDateTime;
@@ -23,6 +24,7 @@ import java.util.List;
  * @param audience who the page is for
  * @param parts all parts in order
  * @param lines all lines of the session, the oldest first
+ * @param pins all pins on a map, from top to bottom
  * @param shown the pages that were on the table while the session ran, only on a {@code SESSION} page
  * @param mentionedIn the other pages with a link to this one
  * @param change the parts whose audience a save has changed, only in the answer to it
@@ -41,6 +43,7 @@ public record GmJournalPageResponse(
         JournalAudienceDto audience,
         List<Part> parts,
         List<Line> lines,
+        List<Pin> pins,
         List<JournalPageRefResponse> shown,
         List<JournalPageRefResponse> mentionedIn,
         JournalAudienceChangeDto change) {
@@ -69,5 +72,21 @@ public record GmJournalPageResponse(
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Line(String id, String text, LocalDateTime at, Boolean live, int step, JournalAudienceDto audience) {
+    }
+
+    /**
+     * A pin on a map.
+     *
+     * @param id the ID of the pin
+     * @param x its place from the left, 0 to 1 of the picture's width
+     * @param y its place from the top, 0 to 1 of the picture's height
+     * @param label its name
+     * @param sign what it looks like
+     * @param link the page it leads to
+     * @param audience who the pin is for among those who have the map
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Pin(String id, double x, double y, String label, JournalPinSign sign, JournalPageRefResponse link,
+                      JournalAudienceDto audience) {
     }
 }

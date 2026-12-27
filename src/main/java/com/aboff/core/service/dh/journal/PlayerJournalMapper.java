@@ -69,7 +69,8 @@ class PlayerJournalMapper {
      * @return the answer
      */
     PlayerJournalPageResponse toPage(VisiblePage page, VisibleJournal journal) {
-        return toPageMentionedIn(page, journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList());
+        return toPageMentionedIn(page, journal,
+                journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList());
     }
 
     /**
@@ -82,12 +83,13 @@ class PlayerJournalMapper {
         List<VisibleLine> lines = journal.runningSession().map(VisiblePage::lines).orElse(List.of());
         VisiblePage page = journal.table() == null ? null : journal.page(journal.table().pageId()).orElseThrow();
         return new JournalTableResponse(
-                page == null ? null : toPageMentionedIn(page, null),
+                page == null ? null : toPageMentionedIn(page, journal, null),
                 lines.stream().skip(Math.max(0, lines.size() - LINES_ON_TABLE)).map(this::toLine).toList(),
                 toFear(journal.fear()));
     }
 
-    private PlayerJournalPageResponse toPageMentionedIn(VisiblePage page, List<JournalPageRefResponse> mentionedIn) {
+    private PlayerJournalPageResponse toPageMentionedIn(VisiblePage page, VisibleJournal journal,
+                                                        List<JournalPageRefResponse> mentionedIn) {
         List<PlayerJournalPageResponse.Part> parts = page.parts().stream()
                 .map(part -> new PlayerJournalPageResponse.Part(
                         part.id(), part.heading(), part.text(), part.audience().isForSome()))
@@ -103,12 +105,22 @@ class PlayerJournalMapper {
                 page.audience().isForSome(),
                 parts,
                 page.lines().stream().map(this::toLine).toList(),
+                page.pins().stream().map(pin -> toPin(pin, journal)).toList(),
                 mentionedIn);
     }
 
     private PlayerJournalPageResponse.Line toLine(VisibleLine line) {
         return new PlayerJournalPageResponse.Line(line.part().id(), line.part().text(), line.at(),
                 line.isLive() ? true : null, line.part().audience().isForSome());
+    }
+
+    private PlayerJournalPageResponse.Pin toPin(VisiblePin pin, VisibleJournal journal) {
+        return new PlayerJournalPageResponse.Pin(pin.id(), pin.x(), pin.y(), pin.label(), pin.sign(),
+                pin.audience().isForSome(), journal.pageBehind(pin).map(this::toPinLink).orElse(null));
+    }
+
+    private PlayerJournalPageResponse.PinLink toPinLink(VisiblePage page) {
+        return new PlayerJournalPageResponse.PinLink(page.id(), page.kind(), page.title(), page.summary(), page.picture());
     }
 
     private JournalFearResponse toFear(VisibleFear fear) {

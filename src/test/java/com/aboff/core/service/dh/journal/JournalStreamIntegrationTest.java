@@ -6,6 +6,8 @@ import com.aboff.core.model.dto.dh.request.UpdateCampaignFearRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCharacterSheetRequest;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalLineRequest;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalPageRequest;
+import com.aboff.core.model.dto.dh.request.journal.JournalPinRequest;
+import com.aboff.core.model.dto.dh.request.journal.JournalPingRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalSessionRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalAudienceRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalLineRequest;
@@ -25,6 +27,7 @@ import com.aboff.core.service.dh.journal.JournalListener.Event;
 import com.jayway.jsonpath.JsonPath;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +59,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Tests the live connection as browsers use it: over HTTP, with changes that are committed, and with
@@ -93,6 +97,12 @@ class JournalStreamIntegrationTest {
 
     @Autowired
     private JournalSessionService sessionService;
+
+    @Autowired
+    private JournalPinService pinService;
+
+    @Autowired
+    private JournalPingService pingService;
 
     @Autowired
     private JournalStatusService statusService;
@@ -299,13 +309,8 @@ class JournalStreamIntegrationTest {
     /** A sheet doesn't announce this, so it must not wait for a hidden change to be told. */
     @Test
     void aChangedCharacterDoesNotGiveAHiddenChangeAway() throws Exception {
-        Long sheetId = inTransaction(fixture -> {
-            CharacterSheet maren = fixture.sheet("Maren", entityManager.getReference(User.class, sam.getId()));
-            entityManager.find(Campaign.class, campaignId).getPlayerCharacters().add(maren);
-            return maren;
-        }).getId();
-        pageService.createPage(campaignId, new CreateJournalPageRequest(
-                JournalPageKind.CHARACTER, null, null, null, sheetId, null, null), asGameMaster);
+        Long sheetId = storeCharacter();
+        createPageOf(sheetId);
         String lineId = startLiveLine("T");
         JournalListener forSam = listenFromNowOn(sam);
         JournalListener forKim = listenFromNowOn(kim);
@@ -319,6 +324,21 @@ class JournalStreamIntegrationTest {
 
         assertNextIsTheLine(lineId, "words", forSam, forKim);
         assertThat(revisionOf(kim)).isNotEqualTo(before);
+    }
+
+    /** The page stays under the same title, but isn't about a character any more. */
+    @Test
+    void aDeletedCharacterDoesNotGiveAHiddenChangeAway() throws Exception {
+        Long sheetId = storeCharacter();
+        give(JournalItemType.PAGE, createPageOf(sheetId), FOR_ALL);
+        String lineId = startLiveLine("T");
+        JournalListener forSam = listenFromNowOn(sam);
+        JournalListener forKim = listenFromNowOn(kim);
+
+        sheetService.deleteCharacterSheet(sheetId, auth(sam));
+        createPage(MARKER);
+
+        assertNextIsTheLine(lineId, "words", forSam, forKim);
     }
 
     /** Players don't see an empty line any more after 30 seconds, but nothing announces that. */
@@ -336,6 +356,78 @@ class JournalStreamIntegrationTest {
         assertNextIsTheLine(lineId, "words", forSam);
         createPage(MARKER);
         assertNextIsTheLine(lineId, "more words", forSam);
+    }
+
+    /** Also not of the page a pin leads to, though they see the pin. */
+    @Test
+    void nobodyHearsThatAHiddenPinHasChanged() throws Exception {
+        String lineId = startLiveLine("T");
+        String mapId = shareNewMap();
+        String hiddenPage = createPage(MARKER);
+        String otherHiddenPage = createPage(MARKER);
+        String openPin = addPin(mapId, "The inn", hiddenPage);
+        give(JournalItemType.PIN, openPin, FOR_ALL);
+        JournalListener forKim = listenFromNowOn(kim);
+        JournalListener forSam = listenFromNowOn(sam);
+
+        String hiddenPin = addPin(mapId, MARKER, null);
+        assertNextIsTheLine(lineId, "added", forKim, forSam);
+        pinService.updatePin(campaignId, hiddenPin,
+                new JournalPinRequest(0.123456789, 0.1, MARKER, null, hiddenPage), asGameMaster);
+        assertNextIsTheLine(lineId, "moved", forKim, forSam);
+        pinService.updatePin(campaignId, openPin,
+                new JournalPinRequest(0.5, 0.5, "The inn", null, otherHiddenPage), asGameMaster);
+        assertNextIsTheLine(lineId, "leads elsewhere", forKim, forSam);
+        pageService.deletePage(campaignId, otherHiddenPage, asGameMaster);
+        assertNextIsTheLine(lineId, "leads nowhere", forKim, forSam);
+
+        give(JournalItemType.PIN, hiddenPin, new JournalAudienceDto(JournalAudienceKind.SOME, List.of(sam.getId())));
+        assertThat(forSam.next().data()).contains(revisionOf(sam));
+        assertNextIsTheLine(lineId, "given to Sam", forKim, forSam);
+        pinService.deletePin(campaignId, hiddenPin, asGameMaster);
+        assertThat(forSam.next().data()).contains(revisionOf(sam));
+        assertNextIsTheLine(lineId, "deleted", forKim, forSam);
+
+        assertThat(forKim.raw()).contains("deleted")
+                .doesNotContain(MARKER, hiddenPin, hiddenPage, otherHiddenPage, "0.123456789");
+    }
+
+    // ==================== PINGS ====================
+
+    /** Nothing but the pings arrives, so none of them looks like a change. */
+    @Test
+    void whoeverSeesTheMapSeesThePing() throws Exception {
+        String mapForAll = shareNewMap();
+        String mapForSam = createMap();
+        give(JournalItemType.PAGE, mapForSam, new JournalAudienceDto(JournalAudienceKind.SOME, List.of(sam.getId())));
+        JournalListener forGameMaster = listenFromNowOn(gameMaster);
+        JournalListener forSam = listenFromNowOn(sam);
+        JournalListener forKim = listenFromNowOn(kim);
+
+        ping(mapForSam, sam);
+        ping(mapForAll, gameMaster);
+
+        for (JournalListener listener : List.of(forGameMaster, forSam)) {
+            assertThat(listener.next()).isEqualTo(pingOf(mapForSam, sam.getUsername()));
+        }
+        for (JournalListener listener : List.of(forGameMaster, forSam, forKim)) {
+            assertThat(listener.next()).isEqualTo(pingOf(mapForAll, "GM"));
+        }
+        assertThat(forKim.raw()).doesNotContain(mapForSam, sam.getUsername());
+    }
+
+    @Test
+    void nobodySeesAPingOnAMapThatWasHidden() throws Exception {
+        String lineId = startLiveLine("T");
+        String mapId = shareNewMap();
+        JournalListener forSam = listenFromNowOn(sam);
+
+        give(JournalItemType.PAGE, mapId, FOR_GM);
+        ping(mapId, gameMaster);
+
+        assertThat(forSam.next().name()).isEqualTo("changed");
+        assertNextIsTheLine(lineId, "words", forSam);
+        assertThatThrownBy(() -> ping(mapId, sam)).isInstanceOf(EntityNotFoundException.class);
     }
 
     /** With this a stream drops a text that waits after its line was hidden. */
@@ -502,6 +594,47 @@ class JournalStreamIntegrationTest {
     private String createPage(String title) {
         return pageService.createPage(campaignId, new CreateJournalPageRequest(JournalPageKind.OTHER, title, title,
                 null, null, null, null), asGameMaster).id();
+    }
+
+    /** Stores a character of Sam's in the campaign. */
+    private Long storeCharacter() {
+        return inTransaction(fixture -> {
+            CharacterSheet maren = fixture.sheet("Maren", entityManager.getReference(User.class, sam.getId()));
+            entityManager.find(Campaign.class, campaignId).getPlayerCharacters().add(maren);
+            return maren;
+        }).getId();
+    }
+
+    private String createPageOf(Long sheetId) {
+        return pageService.createPage(campaignId, new CreateJournalPageRequest(
+                JournalPageKind.CHARACTER, null, null, null, sheetId, null, null), asGameMaster).id();
+    }
+
+    private String createMap() {
+        String pictureId = inTransaction(fixture ->
+                fixture.picture(entityManager.getReference(Campaign.class, campaignId), "Harbor")).getId();
+        return pageService.createPage(campaignId, new CreateJournalPageRequest(JournalPageKind.MAP, "Harbor", null,
+                pictureId, null, null, null), asGameMaster).id();
+    }
+
+    private String shareNewMap() {
+        String mapId = createMap();
+        give(JournalItemType.PAGE, mapId, FOR_ALL);
+        return mapId;
+    }
+
+    /** Sets a pin for game masters only. */
+    private String addPin(String mapId, String label, String linkPageId) {
+        return pinService.addPin(campaignId, mapId, new JournalPinRequest(0.5, 0.5, label, null, linkPageId), asGameMaster)
+                .id();
+    }
+
+    private void ping(String mapId, User user) {
+        pingService.ping(campaignId, mapId, new JournalPingRequest(0.25, 0.75), auth(user));
+    }
+
+    private static Event pingOf(String mapId, String name) {
+        return new Event("ping", "{\"pageId\":\"%s\",\"x\":0.25,\"y\":0.75,\"name\":\"%s\"}".formatted(mapId, name));
     }
 
     private String shareNewPage() {
