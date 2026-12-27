@@ -3,10 +3,12 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalTableNoteResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalTextPictureResponse;
 import com.aboff.core.model.enums.JournalPageKind;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -18,16 +20,17 @@ import static java.util.stream.Collectors.toSet;
  * that is sent to somebody is made from it and from nothing else.
  *
  * @param pages the pages: sessions first, the newest on top, then all others by title
- * @param pictureIds the pictures that are on the pages or in their texts. In a game master's journal all
- *                   pictures of the campaign
+ * @param pictures the pictures that are on the pages or in their texts, by ID. In a game master's journal
+ *                 all pictures of the campaign
  * @param characters the player characters of the campaign by name, each with the ID of its page if
  *                   the viewer may see that page
  * @param npcs the NPCs of the campaign by name; always empty in a player's journal
  * @param table what is on the table, or null
  * @param fear the Fear, null if the viewer may not see it
  */
-record VisibleJournal(List<VisiblePage> pages, Set<String> pictureIds, List<JournalCharacterResponse> characters,
-                      List<JournalNpcResponse> npcs, VisibleTable table, VisibleFear fear) {
+record VisibleJournal(List<VisiblePage> pages, Map<String, JournalTextPictureResponse> pictures,
+                      List<JournalCharacterResponse> characters, List<JournalNpcResponse> npcs,
+                      VisibleTable table, VisibleFear fear) {
 
     /**
      * Finds a page.
@@ -37,6 +40,31 @@ record VisibleJournal(List<VisiblePage> pages, Set<String> pictureIds, List<Jour
      */
     Optional<VisiblePage> page(String pageId) {
         return pages.stream().filter(page -> page.id().equals(pageId)).findFirst();
+    }
+
+    /**
+     * Finds which pictures the viewer may see.
+     *
+     * @return their IDs
+     */
+    Set<String> pictureIds() {
+        return pictures.keySet();
+    }
+
+    /**
+     * Finds the pictures that texts of this journal show, so that room can be made for them before
+     * they are loaded.
+     *
+     * @param texts parts, or the texts of lines
+     * @return each picture once, in the order of the texts
+     */
+    List<JournalTextPictureResponse> picturesIn(List<VisiblePart> texts) {
+        return texts.stream()
+                .flatMap(part -> JournalText.pictures(part.text()).stream())
+                .distinct()
+                .map(pictures::get)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     /**
@@ -69,7 +97,7 @@ record VisibleJournal(List<VisiblePage> pages, Set<String> pictureIds, List<Jour
      */
     VisibleJournal withoutUnannounced(String liveLineId) {
         return new VisibleJournal(pages.stream().map(page -> page.withoutUnannounced(liveLineId)).toList(),
-                pictureIds, List.of(), npcs, table, fear);
+                pictures, List.of(), npcs, table, fear);
     }
 
     /**

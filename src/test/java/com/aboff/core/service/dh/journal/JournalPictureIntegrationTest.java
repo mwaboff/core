@@ -325,27 +325,46 @@ class JournalPictureIntegrationTest {
     // ==================== in the other answers ====================
 
     @Test
-    void whereverAPageIsNamedItsPictureIsToo() throws Exception {
+    void whereverAPageIsNamedItsPictureIsTooAndOnlyGameMastersGetItsTitle() throws Exception {
         JournalPicture picture = fixture.picture(campaign, "The harbor");
         JournalPage session = fixture.openPage(campaign, JournalPageKind.SESSION, "The flood");
         session.setSessionNumber(5);
         session.setPicture(picture);
         session.setAudienceAt(LocalDateTime.now());
         fixture.state(campaign, null, session, null);
-        String expected = """
+        String forReaders = """
+                { "id": "%s", "width": 800, "height": 600 }""".formatted(picture.getId());
+        String forGameMasters = """
                 { "id": "%s", "title": "The harbor", "width": 800, "height": 600 }""".formatted(picture.getId());
 
         String start = body(perform(get(JOURNAL, campaign.getId()), sam));
         for (String place : List.of("pages[0]", "news[0]", "lastTime", "table")) {
-            assertPicture(start, place, expected);
+            assertPicture(start, place, forReaders);
         }
-        assertPicture(body(perform(get(JOURNAL + "/pages/{id}", campaign.getId(), session.getId()), sam)), null, expected);
-        assertPicture(body(perform(get(JOURNAL + "/table", campaign.getId()), sam)), "page", expected);
-        assertPicture(body(perform(get(JOURNAL + "/status", campaign.getId()), sam)), "table", expected);
-        assertPicture(body(perform(get(JOURNAL + "/search?q=flood", campaign.getId()), sam)), "[0]", expected);
-        assertPicture(body(send(get(JOURNAL + "/gm", campaign.getId()))), "pages[0]", expected);
-        assertPicture(body(send(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), session.getId()))), null, expected);
-        assertPicture(body(send(get(JOURNAL + "/gm/search?q=flood", campaign.getId()))), "[0]", expected);
+        assertPicture(body(perform(get(JOURNAL + "/pages/{id}", campaign.getId(), session.getId()), sam)), null, forReaders);
+        assertPicture(body(perform(get(JOURNAL + "/table", campaign.getId()), sam)), "page", forReaders);
+        assertPicture(body(perform(get(JOURNAL + "/status", campaign.getId()), sam)), "table", forReaders);
+        assertPicture(body(perform(get(JOURNAL + "/search?q=flood", campaign.getId()), sam)), "[0]", forReaders);
+        assertPicture(body(send(get(JOURNAL + "/gm", campaign.getId()))), "pages[0]", forGameMasters);
+        assertPicture(body(send(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), session.getId()))), null, forGameMasters);
+        assertPicture(body(send(get(JOURNAL + "/gm/search?q=flood", campaign.getId()))), "[0]", forGameMasters);
+    }
+
+    /** So that a browser can make room for each before it has loaded it. */
+    @Test
+    void theAnswersWithATextSayHowLargeItsPicturesAre() throws Exception {
+        String id = fixture.picture(campaign, "The harbor").getId();
+        JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
+        fixture.part(page, JournalAudienceKind.ALL, null,
+                "![x](picture:%s) ![y](picture:%s) ![z](picture:goneqqqqqqqq)".formatted(id, id));
+        String expected = """
+                [ { "id": "%s", "width": 800, "height": 600 } ]""".formatted(id);
+
+        for (String answer : List.of(
+                body(perform(get(JOURNAL + "/pages/{id}", campaign.getId(), page.getId()), sam)),
+                body(send(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), page.getId()))))) {
+            assertThat(JsonPath.<Object>read(answer, "$.pictures")).isEqualTo(JsonPath.read(expected, "$"));
+        }
     }
 
     /** Otherwise "Undo" could give back a page that got a secret map in the meantime. */

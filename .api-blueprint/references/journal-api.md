@@ -88,7 +88,7 @@ At most one is.
 ```json
 {
   "id": "n1x9m2qp7d4w", "x": 0.41, "y": 0.63, "label": "The inn", "sign": "INN", "forYou": false,
-  "link": { "id": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "picture": { "id": "p4d4wk3x9m2q", "title": "", "width": 1600, "height": 900 } }
+  "link": { "id": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "picture": { "id": "p4d4wk3x9m2q", "width": 1600, "height": 900 } }
 }
 ```
 
@@ -110,14 +110,16 @@ A pin on a `MAP` page.
 ```
 
 The `picture` of a page. It is there wherever the page is named with more than its title: in the lists, news, the last
-session, hits of a search, the table and the page itself. Left out if the page has none. `title` can be empty;
+session, hits of a search, the table and the page itself. Left out if the page has none. `title` is the game master's
+name for the picture and can be empty. Only answers for game masters have it: what players read, and what a game
+master reads as one of them or on the table, has `id`, `width` and `height` only.
 `width` and `height` are those of the large file in pixels. The files are at
 [`/journal/pictures/{pictureId}`](#get-apidhcampaignscampaignidjournalpicturespictureid).
 
 ### TableNote
 
 ```json
-{ "pageId": "k3x9m2qp7d4w", "kind": "MAP", "title": "The harbor", "picture": { "id": "p4d4wk3x9m2q", "title": "", "width": 1600, "height": 900 }, "since": "2026-12-20T20:30:00" }
+{ "pageId": "k3x9m2qp7d4w", "kind": "MAP", "title": "The harbor", "picture": { "id": "p4d4wk3x9m2q", "width": 1600, "height": 900 }, "since": "2026-12-20T20:30:00" }
 ```
 
 What is on the table. `since` is a new time whenever the page is shown again after it was taken away. Left out if
@@ -159,6 +161,19 @@ spelling, such as a reference link or an encoded address, the whole paragraph is
 
 A picture in a text a player may see is shown to them by that: it has no audience of its own. In titles, summaries
 and headings references to pictures are always taken out.
+
+### Pictures in texts
+
+An answer with the texts of a page has `pictures`, so that room can be made for each before it is loaded:
+
+```json
+"pictures": [ { "id": "p4d4wk3x9m2q", "width": 1600, "height": 900 } ]
+```
+
+One entry for each picture in the `text` of the `parts` and `lines` of that answer, so after what the reader may not
+see is taken out. Each once, the parts before the lines, in the order of the texts. A reference to a picture that
+doesn't exist has no entry. The list is always there. It is not the `picture` of the page, and has no `title`, for
+game masters either.
 
 ---
 
@@ -230,6 +245,7 @@ One page.
   ],
   "lines": [],
   "pins": [],
+  "pictures": [],
   "mentionedIn": [
     { "id": "s5m2qp7d4wk3", "kind": "SESSION", "title": "The flood" }
   ]
@@ -273,14 +289,16 @@ The table: the page that is shown, what was written last, and the Fear. The same
 
 ```json
 {
-  "page": { "id": "k3x9m2qp7d4w", "kind": "PLACE", "title": "The harbor", "forYou": false, "parts": [], "lines": [], "pins": [] },
+  "page": { "id": "k3x9m2qp7d4w", "kind": "PLACE", "title": "The harbor", "forYou": false, "parts": [], "lines": [], "pins": [], "pictures": [] },
   "lines": [ { "id": "m2qp7d4wk3x9", "text": "The river runs backwards.", "at": "2026-12-20T20:14:00", "forYou": false } ],
+  "pictures": [],
   "fear": { "value": 7, "max": 12 }
 }
 ```
 
 - `page`: as above, with only what everyone may see and without `mentionedIn`. Left out if nothing is on the table.
 - `lines`: the last three lines of the running session that are for everyone, the oldest first.
+- `pictures`: the [pictures in the texts](#pictures-in-texts) of these `lines`. Those of the page's texts are in `page.pictures`.
 - `fear`: left out unless the game master shares it.
 
 ---
@@ -407,6 +425,7 @@ One page with everything on it. Texts are as typed.
   ],
   "lines": [],
   "pins": [],
+  "pictures": [],
   "mentionedIn": []
 }
 ```

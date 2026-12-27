@@ -7,6 +7,7 @@ import com.aboff.core.model.enums.JournalPinSign;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -23,7 +24,7 @@ final class JournalExamples {
     }
 
     static VisibleJournal journal(VisiblePage... pages) {
-        return new VisibleJournal(List.of(pages), Set.of(), List.of(), List.of(), null, null);
+        return new VisibleJournal(List.of(pages), Map.of(), List.of(), List.of(), null, null);
     }
 
     static VisiblePage page(String id, String title, String summary, LocalDateTime givenAt, VisiblePart... parts) {

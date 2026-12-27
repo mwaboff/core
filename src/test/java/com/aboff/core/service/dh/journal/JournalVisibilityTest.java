@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalTextPictureResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.CharacterSheet;
@@ -264,7 +265,7 @@ class JournalVisibilityTest {
 
         assertThat(journal.pictureIds()).containsExactly("pageqqqqqqqq");
         assertThat(journal.toString()).doesNotContain("namedqqqqqqq");
-        assertThat(journal.page("open").orElseThrow().picture().title()).isEqualTo("x");
+        assertThat(journal.page("open").orElseThrow().picture().title()).isNull();
     }
 
     @Test
@@ -274,6 +275,25 @@ class JournalVisibilityTest {
 
         assertThat(visibility.of(SAM_READS).page("open").orElseThrow().parts().getFirst().text()).isEqualTo("One  two");
         assertThat(visibility.of(SAM_READS).pictureIds()).isEmpty();
+    }
+
+    @Test
+    void thePicturesOfTextsAreListedOnceInTheOrderOfTheTexts() {
+        for (String id : List.of("zzzzzzzzzzzz", "aaaaaaaaaaaa", "mmmmmmmmmmmm", "hiddenqqqqqq", "headqqqqqqqq")) {
+            picture(id);
+        }
+        page("open", ALL);
+        part("open", "a", ALL).setBody("![x](picture:zzzzzzzzzzzz) ![x](picture:aaaaaaaaaaaa) ![x](picture:deadqqqqqqqq)");
+        part("open", "b", GM).setBody("![x](picture:hiddenqqqqqq)");
+        JournalPart last = part("open", "c", ALL);
+        last.setHeading("picture:headqqqqqqqq");
+        last.setBody("![x](picture:aaaaaaaaaaaa) ![x](picture:mmmmmmmmmmmm) ![x](picture:zzzzzzzzzzzz)");
+
+        VisibleJournal journal = visibility.of(SAM_READS);
+
+        assertThat(journal.picturesIn(journal.page("open").orElseThrow().texts()))
+                .extracting(JournalTextPictureResponse::id)
+                .containsExactly("zzzzzzzzzzzz", "aaaaaaaaaaaa", "mmmmmmmmmmmm");
     }
 
     // ==================== Maps ====================

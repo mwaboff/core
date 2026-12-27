@@ -144,7 +144,7 @@ class JournalReadingIntegrationTest {
                           "parts": [
                             { "id": "%2$s", "heading": "A debt", "text": "He owes [himself](page:%1$s)", "forYou": true },
                             { "id": "%3$s", "text": "Second", "forYou": false } ],
-                          "lines": [], "pins": [],
+                          "lines": [], "pins": [], "pictures": [],
                           "mentionedIn": [ { "id": "%4$s", "kind": "PLACE", "title": "The inn" } ] }
                         """.formatted(silas.getId(), first.getId(), second.getId(), inn.getId()),
                         JsonCompareMode.STRICT));

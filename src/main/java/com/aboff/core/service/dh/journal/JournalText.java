@@ -4,13 +4,14 @@ import com.aboff.core.model.annotation.RandomIdGenerator;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static java.util.stream.Collectors.toSet;
+import static java.util.stream.Collectors.toCollection;
 
 /**
  * Finds the references in the journal's Markdown: {@code [words](page:ID)} links to another page,
@@ -179,13 +180,14 @@ final class JournalText {
      * Finds the pictures a text shows.
      *
      * @param text Markdown
-     * @return whatever stands where the ID of a picture belongs, in whichever way it is written
+     * @return whatever stands where the ID of a picture belongs, in whichever way it is written, each
+     *         once and in the order of the text
      */
     static Set<String> pictures(String text) {
         return REFERENCE.matcher(decoded(text)).results()
                 .filter(match -> match.group(1).equals("picture"))
                 .map(match -> match.group(3))
-                .collect(toSet());
+                .collect(toCollection(LinkedHashSet::new));
     }
 
     /**

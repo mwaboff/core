@@ -3,6 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalTextPictureResponse;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
@@ -158,7 +159,7 @@ class JournalVisibility {
         List<VisiblePage> pages = allowedPages.stream().map(page -> only(page, isAllowed, targets)).toList();
         return withCharacters(
                 pages,
-                picturesOn(pages, journal.pictureIds()),
+                picturesOn(pages, journal.pictures()),
                 journal.characters(),
                 List.of(),
                 journal.table() != null && pageIds.contains(journal.table().pageId()) ? journal.table() : null,
@@ -166,16 +167,18 @@ class JournalVisibility {
     }
 
     /** Finds the pictures that are left with these pages. */
-    private Set<String> picturesOn(List<VisiblePage> pages, Set<String> pictureIds) {
-        if (pictureIds.isEmpty()) {
-            return Set.of();
+    private Map<String, JournalTextPictureResponse> picturesOn(List<VisiblePage> pages,
+                                                               Map<String, JournalTextPictureResponse> pictures) {
+        if (pictures.isEmpty()) {
+            return Map.of();
         }
         return pages.stream()
                 .flatMap(page -> Stream.concat(
                         Stream.ofNullable(page.picture()).map(JournalPictureResponse::id),
                         page.texts().stream().flatMap(part -> JournalText.pictures(part.text()).stream())))
-                .filter(pictureIds::contains)
-                .collect(toSet());
+                .filter(pictures::containsKey)
+                .distinct()
+                .collect(toMap(id -> id, pictures::get));
     }
 
     private VisiblePage only(VisiblePage page, Predicate<JournalAudience> isAllowed, Targets targets) {
@@ -194,7 +197,7 @@ class JournalVisibility {
                 page.kind(),
                 lineForReader(page.title(), targets),
                 lineForReader(page.summary(), targets),
-                pictureForReader(page.picture(), targets),
+                pictureForReader(page.picture()),
                 page.sessionNumber(),
                 page.sessionDate(),
                 page.isRunning(),
@@ -227,11 +230,11 @@ class JournalVisibility {
                 leadsToVisiblePage ? pin.linkPageId() : null, pin.audience());
     }
 
-    private JournalPictureResponse pictureForReader(JournalPictureResponse picture, Targets targets) {
+    /** The title is the game master's name for the picture, so readers don't get it. */
+    private JournalPictureResponse pictureForReader(JournalPictureResponse picture) {
         return picture == null
                 ? null
-                : new JournalPictureResponse(picture.id(), lineForReader(picture.title(), targets),
-                        picture.width(), picture.height());
+                : new JournalPictureResponse(picture.id(), null, picture.width(), picture.height());
     }
 
     /** A title, summary, heading or label shows no pictures, so nobody sees a picture named there. */
@@ -264,7 +267,9 @@ class JournalVisibility {
                                 shownBySession.getOrDefault(page.getId(), List.of())))
                         .sorted(SESSIONS_THEN_TITLES)
                         .toList(),
-                pictures.keySet(),
+                pictures.values().stream()
+                        .map(picture -> new JournalTextPictureResponse(picture.id(), picture.width(), picture.height()))
+                        .collect(toMap(JournalTextPictureResponse::id, picture -> picture)),
                 characters,
                 npcs,
                 state.getShownPage() == null
@@ -382,13 +387,13 @@ class JournalVisibility {
     }
 
     /** Gives each character the ID of its page, if that is one of these. */
-    private VisibleJournal withCharacters(List<VisiblePage> pages, Set<String> pictureIds,
+    private VisibleJournal withCharacters(List<VisiblePage> pages, Map<String, JournalTextPictureResponse> pictures,
                                           List<JournalCharacterResponse> characters, List<JournalNpcResponse> npcs,
                                           VisibleTable table, VisibleFear fear) {
         Map<Long, String> pageIds = pages.stream()
                 .filter(page -> page.character() != null)
                 .collect(toMap(page -> page.character().sheetId(), VisiblePage::id));
-        return new VisibleJournal(pages, pictureIds, characters.stream()
+        return new VisibleJournal(pages, pictures, characters.stream()
                 .map(character -> character.withPageId(pageIds.get(character.sheetId())))
                 .toList(), npcs, table, fear);
     }
