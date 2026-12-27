@@ -17,7 +17,6 @@ import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.CharacterSheetRepository;
 import com.aboff.core.service.AuditLogger;
-import com.aboff.core.service.dh.journal.JournalCharacterRepository.OwnerRow;
 import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -39,9 +38,6 @@ import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.stream.IntStream;
 
-import static java.util.stream.Collectors.groupingBy;
-import static java.util.stream.Collectors.mapping;
-import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 
 /**
@@ -63,7 +59,7 @@ public class JournalPageService {
     private final GmJournalMapper mapper;
     private final JournalPageRepository pageRepository;
     private final JournalPartRepository partRepository;
-    private final JournalCharacterRepository characterRepository;
+    private final JournalPlayers journalPlayers;
     private final CampaignRepository campaignRepository;
     private final CharacterSheetRepository characterSheetRepository;
     private final AuditLogger auditLogger;
@@ -120,14 +116,10 @@ public class JournalPageService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public GmJournalResponse getJournal(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.gameMaster(campaignId, auth);
-        Map<Long, List<String>> characterNames = characterRepository.findOwners(campaignId).stream()
-                .collect(groupingBy(OwnerRow::ownerId, mapping(OwnerRow::name, toList())));
-        List<GmJournalResponse.Player> players = journalAccess.playersOf(campaignId).stream()
-                .map(player -> new GmJournalResponse.Player(player.getId(), player.getUsername(),
-                        characterNames.getOrDefault(player.getId(), List.of())))
-                .toList();
         return mapper.toJournal(
-                campaignRepository.getReferenceById(campaignId), journalVisibility.of(viewer), players);
+                campaignRepository.getReferenceById(campaignId),
+                journalVisibility.of(viewer),
+                journalPlayers.of(campaignId));
     }
 
     /**

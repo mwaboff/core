@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalStatusResponse;
+import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.enums.JournalRole;
 import com.aboff.core.repository.dh.CampaignRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -27,6 +28,7 @@ public class JournalStatusService {
     private final JournalSeenRepository seenRepository;
     private final JournalAccess journalAccess;
     private final JournalVisibility journalVisibility;
+    private final JournalPlayers journalPlayers;
     private final JournalNews journalNews;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -44,10 +46,12 @@ public class JournalStatusService {
     public JournalStatusResponse getStatus(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.member(campaignId, auth);
         VisibleJournal journal = journalVisibility.of(viewer);
-        String campaignName = campaignRepository.getReferenceById(campaignId).getName();
+        Campaign campaign = campaignRepository.getReferenceById(campaignId);
         return new JournalStatusResponse(
                 viewer.isGameMaster() ? JournalRole.GM : JournalRole.PLAYER,
-                JournalRevision.of(campaignName, journal),
+                viewer.isGameMaster()
+                        ? JournalRevision.forGameMaster(campaign, journal, journalPlayers.of(campaignId))
+                        : JournalRevision.of(campaign.getName(), journal),
                 !journalNews.of(viewer, journal).isEmpty());
     }
 

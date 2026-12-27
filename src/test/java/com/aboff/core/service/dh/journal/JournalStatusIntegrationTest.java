@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
@@ -32,7 +33,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,7 +50,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class JournalStatusIntegrationTest {
 
-    private static final String JOURNAL = "/api/dh/campaigns/{campaignId}/journal";
+    private static final String CAMPAIGN = "/api/dh/campaigns/{campaignId}";
+    private static final String JOURNAL = CAMPAIGN + "/journal";
     private static final String STATUS = JOURNAL + "/status";
     private static final String SEEN = JOURNAL + "/pages/{pageId}/seen";
     private static final String UNKNOWN_ID = "zzzzzzzzzzzz";
@@ -129,6 +133,37 @@ class JournalStatusIntegrationTest {
                 .add(fixture.sheet("Silas", entityManager.find(User.class, gameMaster.getId())));
 
         assertThat(revisionFor(gameMaster)).isNotEqualTo(forGameMaster);
+        assertThat(revisionFor(sam)).isEqualTo(forSam);
+    }
+
+    @Test
+    void whoPlaysAndWhetherTheCampaignEndedIsInTheGameMastersRevisionOnly() throws Exception {
+        User kim = fixture.person("status-kim", Role.USER);
+        String forSam = revisionFor(sam);
+        List<String> forGameMaster = new ArrayList<>(List.of(revisionFor(gameMaster)));
+
+        for (int i = 0; i < 2; i++) {
+            String invite = JsonPath.read(ask(post(CAMPAIGN + "/invites", campaign.getId()), gameMaster)
+                    .andReturn().getResponse().getContentAsString(), "$.token");
+            ask(post("/api/dh/campaigns/join/{token}", invite), kim).andExpect(status().isOk());
+            forGameMaster.add(revisionFor(gameMaster));
+            assertThat(revisionFor(sam)).isEqualTo(forSam);
+
+            ask(i == 0
+                    ? post(CAMPAIGN + "/leave", campaign.getId())
+                    : delete(CAMPAIGN + "/players/{userId}", campaign.getId(), kim.getId()), i == 0 ? kim : gameMaster)
+                    .andExpect(status().is2xxSuccessful());
+            forGameMaster.add(revisionFor(gameMaster));
+            assertThat(revisionFor(sam)).isEqualTo(forSam);
+        }
+        ask(post(CAMPAIGN + "/end", campaign.getId()), gameMaster).andExpect(status().is2xxSuccessful());
+        forGameMaster.add(revisionFor(gameMaster));
+
+        String withoutKim = forGameMaster.get(0);
+        String withKim = forGameMaster.get(1);
+        String ended = forGameMaster.get(5);
+        assertThat(forGameMaster).containsExactly(withoutKim, withKim, withoutKim, withKim, withoutKim, ended);
+        assertThat(List.of(withoutKim, withKim, ended)).doesNotHaveDuplicates();
         assertThat(revisionFor(sam)).isEqualTo(forSam);
     }
 
@@ -388,9 +423,13 @@ class JournalStatusIntegrationTest {
                 .setParameter("time", time).executeUpdate();
     }
 
+    /** The revision in the status, which has to be the one at the start of the person's journal. */
     private String revisionFor(User person) throws Exception {
-        return JsonPath.read(ask(get(STATUS, campaign.getId()), person)
+        String revision = JsonPath.read(ask(get(STATUS, campaign.getId()), person)
                 .andReturn().getResponse().getContentAsString(), "$.revision");
+        ask(get(person == gameMaster ? JOURNAL + "/gm" : JOURNAL, campaign.getId()), person)
+                .andExpect(jsonPath("$.revision").value(revision));
+        return revision;
     }
 
     private String startFor(User person) throws Exception {

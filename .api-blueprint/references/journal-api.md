@@ -245,7 +245,6 @@ All pages without their text, and what a page can be about and for.
 
 - `pages` and `characters` as for players, in the same order, plus `audience` and, on a `PERSON` page, `npc`.
 - `players`: without those who also run the campaign.
-- `revision` doesn't cover `isEnded` and `players`.
 
 ### GET /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
 

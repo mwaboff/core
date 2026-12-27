@@ -10,7 +10,7 @@ import java.util.List;
  * The start of a campaign's journal for its game masters.
  *
  * @param campaignName the name of the campaign
- * @param revision a new value whenever a page, character or NPC in the journal has changed
+ * @param revision a new value whenever something in this answer or on one of the pages has changed
  * @param isEnded whether the campaign has ended, so that nothing can be changed
  * @param pages all pages: sessions first, the newest on top, then all others by title
  * @param characters every player character of the campaign, each with the ID of its page if it has one

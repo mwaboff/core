@@ -1,7 +1,9 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.model.dto.dh.response.journal.GmJournalResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
+import com.aboff.core.model.entity.dh.Campaign;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +11,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 
 /**
  * Makes one short value of everything a viewer may see. It changes when something of that changes, and
@@ -34,7 +37,7 @@ final class JournalRevision {
     }
 
     /**
-     * Makes the revision of a journal.
+     * Makes the revision of a player's journal.
      *
      * @param campaignName the name of the campaign
      * @param journal the journal as the viewer sees it
@@ -43,6 +46,23 @@ final class JournalRevision {
     static String of(String campaignName, VisibleJournal journal) {
         JournalRevision revision = new JournalRevision();
         revision.add(campaignName);
+        revision.add(journal);
+        return revision.finish();
+    }
+
+    /**
+     * Makes the revision of a game master's journal. It also covers whether the campaign has ended
+     * and who its players are, which only game masters read in the journal.
+     *
+     * @param campaign the campaign
+     * @param journal the journal as the game master sees it
+     * @param players everyone a page can be for by name
+     * @return 22 letters, digits, "-" and "_"
+     */
+    static String forGameMaster(Campaign campaign, VisibleJournal journal, List<GmJournalResponse.Player> players) {
+        JournalRevision revision = new JournalRevision();
+        revision.add(campaign.getName(), campaign.isEnded(), players.size());
+        players.forEach(revision::add);
         revision.add(journal);
         return revision.finish();
     }
@@ -113,6 +133,15 @@ final class JournalRevision {
     private void add(JournalNpcResponse npc) {
         switch (npc) {
             case JournalNpcResponse(var sheetId, var name) -> add(sheetId, name);
+        }
+    }
+
+    private void add(GmJournalResponse.Player player) {
+        switch (player) {
+            case GmJournalResponse.Player(var userId, var name, var characterNames) -> {
+                add(userId, name, characterNames.size());
+                characterNames.forEach(this::add);
+            }
         }
     }
 
