@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.enums.JournalPageKind;
 
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,15 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
      */
     Optional<VisiblePage> page(String pageId) {
         return pages.stream().filter(page -> page.id().equals(pageId)).findFirst();
+    }
+
+    /**
+     * Finds the page of the latest session.
+     *
+     * @return the session with the highest number the viewer may see, empty if there is none
+     */
+    Optional<VisiblePage> lastSession() {
+        return pages.stream().filter(page -> page.kind() == JournalPageKind.SESSION).findFirst();
     }
 
     /**

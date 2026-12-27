@@ -23,10 +23,12 @@ public class JournalReadingService {
     private final CampaignRepository campaignRepository;
     private final JournalAccess journalAccess;
     private final JournalVisibility journalVisibility;
+    private final JournalNews journalNews;
     private final PlayerJournalMapper mapper;
 
     /**
-     * Reads the start of the journal: its pages, without their text, and the player characters.
+     * Reads the start of the journal: its pages, without their text, the player characters, and what
+     * is new.
      *
      * @param campaignId the ID of the campaign
      * @param asUserId the ID of the player a game master wants to read as, null for a player
@@ -37,8 +39,9 @@ public class JournalReadingService {
      */
     public PlayerJournalResponse getJournal(Long campaignId, Long asUserId, Authentication auth) {
         JournalViewer viewer = journalAccess.reader(campaignId, asUserId, auth);
+        VisibleJournal journal = journalVisibility.of(viewer);
         String campaignName = campaignRepository.getReferenceById(campaignId).getName();
-        return mapper.toJournal(campaignName, journalVisibility.of(viewer));
+        return mapper.toJournal(campaignName, journal, journalNews.of(viewer, journal));
     }
 
     /**

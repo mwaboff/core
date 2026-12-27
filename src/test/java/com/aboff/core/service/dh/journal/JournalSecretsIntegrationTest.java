@@ -28,6 +28,7 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -113,7 +114,7 @@ class JournalSecretsIntegrationTest {
     private record Call(HttpMethod method, String pattern, Object... variables) {
 
         String endpoint() {
-            return method + " " + pattern;
+            return method + " " + pattern.replaceFirst("\\?.*", "");
         }
     }
 
@@ -133,10 +134,24 @@ class JournalSecretsIntegrationTest {
     }
 
     private List<Call> journalCalls() {
+        List<Call> calls = new ArrayList<>(readerCalls());
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/status", campaign.getId()));
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm/search?q=" + MARKER, campaign.getId()));
+        for (String pageId : allPageIds()) {
+            calls.add(new Call(HttpMethod.PUT, JOURNAL + "/pages/{pageId}/seen", campaign.getId(), pageId));
+        }
+        return calls;
+    }
+
+    /** What a game master can read as one of the players. */
+    private List<Call> readerCalls() {
         List<Call> calls = new ArrayList<>();
         calls.add(new Call(HttpMethod.GET, JOURNAL, campaign.getId()));
         for (String pageId : allPageIds()) {
             calls.add(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), pageId));
+        }
+        for (String word : List.of(MARKER, SAM_ONLY, NPC, "words", "harbor", "page")) {
+            calls.add(new Call(HttpMethod.GET, JOURNAL + "/search?q=" + word, campaign.getId()));
         }
         return calls;
     }
@@ -201,6 +216,16 @@ class JournalSecretsIntegrationTest {
         fixture.part(secret, JournalAudienceKind.ALL, MARKER,
                 "%s went to the [harbor](page:%s)".formatted(MARKER, harbor.getId()));
         fixture.done();
+        makeEverythingNew();
+    }
+
+    /** So that whatever somebody may see is among their news. */
+    private void makeEverythingNew() {
+        LocalDateTime now = LocalDateTime.now();
+        for (String update : List.of("JournalPage p SET p.audienceAt", "JournalPart p SET p.audienceAt",
+                "JournalGrant p SET p.grantedAt")) {
+            entityManager.createQuery("UPDATE " + update + " = :now").setParameter("now", now).executeUpdate();
+        }
     }
 
     /** A page for nobody. Everything on it is hidden with it, whatever its own audience says. */
@@ -308,7 +333,7 @@ class JournalSecretsIntegrationTest {
     @Test
     void aGameMasterWhoReadsAsAPlayerGetsThatPlayersAnswers() throws Exception {
         for (User player : List.of(sam, kim, adminWhoPlays)) {
-            for (Call call : journalCalls()) {
+            for (Call call : readerCalls()) {
                 assertThat(ask(call, gameMaster, player))
                         .as("%s as %s", call.endpoint(), player.getUsername())
                         .isEqualTo(ask(call, player, null));
@@ -359,6 +384,10 @@ class JournalSecretsIntegrationTest {
                 new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), harbor.getId()), sam, null);
 
         assertThat(answer.body()).contains(SAM_ONLY).contains(onlyForSam);
+        assertThat(ask(new Call(HttpMethod.GET, JOURNAL, campaign.getId()), sam, null).body())
+                .contains("\"news\":[{").contains(pageForSam.getId());
+        assertThat(ask(new Call(HttpMethod.GET, JOURNAL + "/search?q=" + SAM_ONLY, campaign.getId()), sam, null).body())
+                .contains(onlyForSam);
     }
 
     /**

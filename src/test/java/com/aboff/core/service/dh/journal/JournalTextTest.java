@@ -160,6 +160,87 @@ class JournalTextTest {
         }
     }
 
+    // ==================== plain text ====================
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, quoteCharacter = '~', value = {
+            "Ask [Silas](page:HIDDEN \"secret\") or [Pell](page:OPEN)|Ask Silas or Pell",
+            "A ![map](picture:HIDDEN) here|A here",
+            "[The **rules**](https://example.test/a(b)) and [more](<https://example.test> \"secret\")|The rules and more",
+            "**Bold**, *italic*, __bold__, _italic_, `code`|Bold, italic, bold, italic, code",
+            "2 * 3, snake_case, \\*star\\*, a \\_ b|2 * 3, snake_case, *star*, a _ b",
+            "C:\\temp costs $1|C:\\temp costs $1",
+            "'quoted' <b>typed</b> & \"more\"|'quoted' <b>typed</b> & \"more\""
+    })
+    void plainTextIsTheWordsAReaderSees(String text, String expected) {
+        assertThat(JournalText.plain(text.replace("OPEN", OPEN).replace("HIDDEN", HIDDEN))).isEqualTo(expected);
+    }
+
+    @Test
+    void plainTextIsOneLineWithoutSignsAtTheStartOfLines() {
+        assertThat(JournalText.plain("""
+                # The *flood*
+
+                > It rained.
+                > - [x] boats
+                * nets
+                1. first
+
+                ---
+
+                | Who | Where |
+                |-----|:-----:|
+                | Pell | Inn |
+
+                ```text
+                code
+                ```
+                ~~gone~~
+
+                [r]: https://example.test "secret"
+                """)).isEqualTo("The flood It rained. boats nets 1. first Who Where Pell Inn code gone");
+    }
+
+    @Test
+    void plainTextOfNothingIsNothing() {
+        assertThat(JournalText.plain("")).isEmpty();
+        assertThat(JournalText.plain("![map](picture:" + HIDDEN + ")\n\n---\n")).isEmpty();
+    }
+
+    @Test
+    void theLongestTextBecomesPlainWithoutTrouble() {
+        for (String repeated : new String[] {"[", "](", "[a](b", "(a)", "[](", "*", "_", "a_", "`", "|", "\\", "> ", "- ",
+                "-", "[a]: ", "\n", " "}) {
+            assertThat(JournalText.plain("[x](" + repeated.repeat(50_000 / repeated.length()))).isNotNull();
+        }
+    }
+
+    @Test
+    void aShortTextIsItsOwnExcerpt() {
+        assertThat(JournalText.excerpt("He owes Pell money", 8)).isEqualTo("He owes Pell money");
+        assertThat(JournalText.excerpt("", 0)).isEmpty();
+    }
+
+    @Test
+    void anExcerptIsCutBetweenWordsAroundThePosition() {
+        String text = "word ".repeat(40) + "debt " + "more ".repeat(40).strip();
+
+        String excerpt = JournalText.excerpt(text, text.indexOf("debt"));
+
+        assertThat(excerpt).startsWith("…word ").contains(" debt ").endsWith(" more…").hasSizeBetween(100, 122);
+        assertThat(JournalText.excerpt(text, 0)).startsWith("word word").endsWith("word…");
+        assertThat(JournalText.excerpt(text, text.length() - 4)).startsWith("…more").endsWith("more");
+    }
+
+    @Test
+    void anExcerptNeverHoldsHalfACharacter() {
+        String dragons = "\uD83D\uDC09".repeat(200);
+        for (int position = 0; position < 200; position++) {
+            String excerpt = JournalText.excerpt(dragons, position).replace("…", "");
+            assertThat(excerpt).matches("(\uD83D\uDC09)+");
+        }
+    }
+
     // ==================== mentions ====================
 
     @Test

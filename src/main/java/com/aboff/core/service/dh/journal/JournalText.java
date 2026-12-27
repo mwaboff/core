@@ -31,6 +31,26 @@ final class JournalText {
 
     private static final Pattern BLANK_LINES = Pattern.compile("(?<=\\n)(?=[ \\t]*+\\n)");
 
+    /** A definition for reference links, or a line that only draws a rule, a table or a box of code. */
+    private static final Pattern LINES_WITHOUT_WORDS = Pattern.compile(
+            "(?m)^[ \\t>]*+(?:\\[[^\\]\\n]++\\]:.*+|[-*_=|: \\t]++|(?:`{3}|~{3}).*+)$");
+
+    private static final Pattern LINE_START = Pattern.compile(
+            "(?m)^[ \\t>]*+(?:#{1,6}[ \\t]++|[-*+][ \\t]++(?:\\[[ xX]\\][ \\t]++)?)?");
+
+    /** A link or picture with any address, once the journal's own are gone. */
+    private static final Pattern LINK = Pattern.compile("!?\\[([^\\[\\]\\n]*+)\\]\\([^()\\n]*+(?:\\([^()\\n]*+\\)[^()\\n]*+){0,5}+\\)");
+
+    /** An escaped sign, or signs for bold, italic, struck out, code and columns. */
+    private static final Pattern SIGNS = Pattern.compile("""
+            \\\\(\\p{Punct})|(?<=\\S)\\*++|\\*++(?=\\S)|~~|`++|\\|\
+            |(?<![\\p{L}\\p{N}_])_++(?=\\S)|(?<=\\S)_++(?![\\p{L}\\p{N}_])""");
+
+    private static final Pattern SPACES = Pattern.compile("\\s++");
+
+    private static final int EXCERPT_LENGTH = 120;
+    private static final int EXCERPT_LEAD = 40;
+
     private JournalText() {
         // Utility class — prevent instantiation.
     }
@@ -65,6 +85,48 @@ final class JournalText {
             }
         }
         return result.toString();
+    }
+
+    /**
+     * Makes plain text on one line: the words a reader sees, without the signs of Markdown and without
+     * addresses. Rare spellings may keep a sign.
+     *
+     * @param text Markdown
+     * @return the words
+     */
+    static String plain(String text) {
+        String words = LINES_WITHOUT_WORDS.matcher(withoutHiddenLinks(text, Set.of())).replaceAll("");
+        words = LINE_START.matcher(words).replaceAll("");
+        words = LINK.matcher(words).replaceAll("$1");
+        words = SIGNS.matcher(words).replaceAll(sign -> sign.group(1) != null
+                ? Matcher.quoteReplacement(sign.group(1))
+                : sign.group().equals("|") ? " " : "");
+        return SPACES.matcher(words).replaceAll(" ").strip();
+    }
+
+    /**
+     * Cuts about 120 characters out of a plain text, between words where possible, with "…" where
+     * something is missing.
+     *
+     * @param plain the text
+     * @param position what has to be in the excerpt, counted in characters
+     * @return the excerpt
+     */
+    static String excerpt(String plain, int position) {
+        int start = Math.max(0, position - EXCERPT_LEAD);
+        if (start > 0) {
+            int space = plain.indexOf(' ', start);
+            start = space >= 0 && space < position ? space + 1 : start;
+        }
+        int end = Math.min(plain.length(), start + EXCERPT_LENGTH);
+        if (end < plain.length()) {
+            int space = plain.lastIndexOf(' ', end);
+            end = space > position ? space : end;
+        }
+        // Never one half of a character such as an emoji.
+        start -= start > 0 && Character.isLowSurrogate(plain.charAt(start)) ? 1 : 0;
+        end -= end < plain.length() && Character.isLowSurrogate(plain.charAt(end)) ? 1 : 0;
+        return (start > 0 ? "…" : "") + plain.substring(start, end) + (end < plain.length() ? "…" : "");
     }
 
     /**
