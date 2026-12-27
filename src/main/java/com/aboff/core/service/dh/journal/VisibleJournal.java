@@ -87,7 +87,7 @@ record VisibleJournal(List<VisiblePage> pages, Map<String, JournalTextPictureRes
     }
 
     /**
-     * Leaves out what can change without a {@link com.aboff.core.event.JournalChanged}: the characters,
+     * Leaves out what can change without an event {@link JournalLive} listens to: the characters,
      * which belong to their sheets, and the line that is written live, which players get as it is typed.
      * If a live connection compared them, it would find out about such a change only with the next one,
      * and so let its reader notice when that is a hidden one.
