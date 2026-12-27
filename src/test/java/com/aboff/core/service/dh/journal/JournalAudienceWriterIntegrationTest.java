@@ -94,6 +94,24 @@ class JournalAudienceWriterIntegrationTest {
                         exception -> assertThat(exception.getField()).isEqualTo("audience.userIds"));
     }
 
+    // ==================== finding grants ====================
+
+    @Test
+    void theGrantsOfACampaignAreThoseOnPagesPartsAndPins(@Autowired JournalGrantRepository grants) {
+        List<String> targets = List.of(
+                fixture.pageFor(campaign, JournalPageKind.OTHER, "For Sam", sam).getId(),
+                fixture.partFor(page, null, "For Kim", kim).getId(),
+                fixture.pinFor(page, "For Sam", null, sam).getId());
+        Campaign other = fixture.campaign("Beta", gameMaster, sam);
+        JournalPage elsewhere = fixture.pageFor(other, JournalPageKind.MAP, "Elsewhere", sam);
+        fixture.partFor(elsewhere, null, "Elsewhere", sam);
+        fixture.pinFor(elsewhere, "Elsewhere", null, sam);
+        fixture.done();
+
+        assertThat(grants.findAllOfCampaign(campaign.getId())).extracting(JournalGrant::getTargetId)
+                .containsExactlyInAnyOrderElementsOf(targets);
+    }
+
     // ==================== set ====================
 
     @Test
