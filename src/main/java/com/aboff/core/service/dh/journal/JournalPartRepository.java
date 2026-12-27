@@ -23,6 +23,15 @@ interface JournalPartRepository extends JpaRepository<JournalPart, String> {
     List<JournalPart> findAllOfCampaign(@Param("campaignId") Long campaignId);
 
     /**
+     * Finds the text of every part of a campaign's journal.
+     *
+     * @param campaignId the ID of the campaign
+     * @return the texts as typed, without the headings
+     */
+    @Query("SELECT p.body FROM JournalPart p WHERE p.page.campaign.id = :campaignId")
+    List<String> findTexts(@Param("campaignId") Long campaignId);
+
+    /**
      * Finds a line.
      *
      * @param campaignId the ID of the campaign

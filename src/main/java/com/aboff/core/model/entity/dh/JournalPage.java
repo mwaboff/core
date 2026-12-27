@@ -76,6 +76,14 @@ public class JournalPage {
     private CharacterSheet characterSheet;
 
     /**
+     * The picture of the page. A {@code MAP} or {@code PICTURE} page is about nothing else.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "picture_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private JournalPicture picture;
+
+    /**
      * The number of the session. {@code SESSION} pages only.
      */
     @Column(name = "session_number")

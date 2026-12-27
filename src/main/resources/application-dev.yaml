@@ -4,3 +4,7 @@
 # Enables the /api/auth/dev-login endpoint for local development and testing.
 # Google OAuth credentials are optional in dev — the dev-login endpoint provides
 # authentication without requiring a real OAuth provider.
+
+application:
+  pictures:
+    max-disk-use: 100 # a developer's disk may be as full as it likes

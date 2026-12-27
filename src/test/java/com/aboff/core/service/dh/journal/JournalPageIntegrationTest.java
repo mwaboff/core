@@ -488,12 +488,67 @@ class JournalPageIntegrationTest {
     @Test
     void aMapTakesNoParts() throws Exception {
         JournalPage map = fixture.page(campaign, JournalPageKind.MAP, "Map");
+        String body = "\"kind\": \"MAP\", \"title\": \"Map\", \"pictureId\": \"%s\", \"parts\": [ { \"text\": \"a\" } ] }"
+                .formatted(fixture.picture(campaign, "Harbor").getId());
 
-        send(put(PAGE, campaign.getId(), map.getId()),
-                "{ \"version\": 0, \"kind\": \"MAP\", \"title\": \"Map\", \"parts\": [ { \"text\": \"a\" } ] }")
+        send(put(PAGE, campaign.getId(), map.getId()), "{ \"version\": 0, " + body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.parts").exists());
+        assertRefused("{ " + body, "parts");
     }
+
+    // ==================== the picture of a page ====================
+
+    @ParameterizedTest
+    @EnumSource(value = JournalPageKind.class, names = {"MAP", "PICTURE", "PLACE"})
+    void aPageCanHaveAPicture(JournalPageKind kind) throws Exception {
+        String pictureId = fixture.picture(campaign, "Harbor").getId();
+
+        send(post(PAGES, campaign.getId()),
+                "{ \"kind\": \"%s\", \"title\": \"A\", \"pictureId\": \"%s\" }".formatted(kind, pictureId))
+                .andExpect(status().isCreated())
+                .andExpect(content().json("""
+                        { "picture": { "id": "%s", "title": "Harbor", "width": 800, "height": 600 } }
+                        """.formatted(pictureId)));
+    }
+
+    @Test
+    void theSavedPictureIsTheOneThatWasSent() throws Exception {
+        JournalPage page = fixture.page(campaign, JournalPageKind.OTHER, "Page");
+        String first = fixture.picture(campaign, "One").getId();
+        String second = fixture.picture(campaign, "Two").getId();
+
+        savePicture(page, 0, first).andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.picture.id").value(first));
+        savePicture(page, 0, first).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        savePicture(page, 0, second).andExpect(status().isConflict());
+        savePicture(page, 1, second).andExpect(jsonPath("$.version").value(2)).andExpect(jsonPath("$.picture.id").value(second));
+        save(page, 2, "").andExpect(jsonPath("$.version").value(3)).andExpect(jsonPath("$.picture").doesNotExist());
+    }
+
+    @Test
+    void onlyAPictureOfThisCampaignCanBeUsed() throws Exception {
+        JournalPage page = fixture.page(campaign, JournalPageKind.OTHER, "Page");
+        String elsewhere = fixture.picture(fixture.campaign("Beta", gameMaster), "Elsewhere").getId();
+
+        for (String pictureId : List.of(elsewhere, "zzzzzzzzzzzz", "")) {
+            assertRefused("{ \"kind\": \"MAP\", \"title\": \"A\", \"pictureId\": \"%s\" }".formatted(pictureId), "pictureId");
+            savePicture(page, 0, pictureId).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.pictureId").exists());
+        }
+    }
+
+    @Test
+    void aMapKeepsAPicture() throws Exception {
+        JournalPage map = fixture.page(campaign, JournalPageKind.MAP, "Map");
+        map.setPicture(fixture.picture(campaign, "Harbor"));
+
+        send(put(PAGE, campaign.getId(), map.getId()),
+                "{ \"version\": 0, \"kind\": \"MAP\", \"title\": \"Map\", \"parts\": [] }")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.pictureId").exists());
+    }
+
+    // ==================== the page of a character who left ====================
 
     /** The page is no longer tied to the character, so its title can be changed. */
     @Test
@@ -600,6 +655,13 @@ class JournalPageIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
                 .andExpect(jsonPath("$.fieldErrors['%s']".formatted(field)).exists());
+    }
+
+    /** Saves a page of the kind OTHER with this picture. */
+    private ResultActions savePicture(JournalPage page, int version, String pictureId) throws Exception {
+        return send(put(PAGE, campaign.getId(), page.getId()),
+                "{ \"version\": %d, \"kind\": \"OTHER\", \"title\": \"Page\", \"pictureId\": \"%s\", \"parts\": [] }"
+                        .formatted(version, pictureId));
     }
 
     /** Saves a page of the kind OTHER with these parts. */

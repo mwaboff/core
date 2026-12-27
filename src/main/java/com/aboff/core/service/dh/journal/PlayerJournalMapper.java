@@ -57,6 +57,7 @@ class PlayerJournalMapper {
                 hit.part() != null ? hit.part().id() : null,
                 hit.page().kind(),
                 hit.page().title(),
+                hit.page().picture(),
                 hit.snippet());
     }
 
@@ -96,6 +97,7 @@ class PlayerJournalMapper {
                 page.kind(),
                 page.title(),
                 page.summary(),
+                page.picture(),
                 page.toSession(),
                 page.character(),
                 page.audience().isForSome(),
@@ -115,7 +117,8 @@ class PlayerJournalMapper {
 
     private PlayerJournalResponse.PageEntry toEntry(VisiblePage page, boolean isNew) {
         return new PlayerJournalResponse.PageEntry(
-                page.id(), page.kind(), page.title(), page.summary(), page.toSession(), isNew ? true : null);
+                page.id(), page.kind(), page.title(), page.summary(), page.picture(), page.toSession(),
+                isNew ? true : null);
     }
 
     private PlayerJournalResponse.News toNews(JournalNews.Item item) {
@@ -127,12 +130,13 @@ class PlayerJournalMapper {
                 page.kind(),
                 page.title(),
                 part != null ? part.heading() : null,
+                page.picture(),
                 page.audience().isForSome() || part != null && part.audience().isForSome());
     }
 
     private PlayerJournalResponse.LastTime toLastTime(VisiblePage session) {
         return new PlayerJournalResponse.LastTime(
-                session.id(), session.title(), session.toSession(), excerptOf(session));
+                session.id(), session.title(), session.toSession(), session.picture(), excerptOf(session));
     }
 
     /** The line under the title says it best. Without one, the text begins with what happened. */

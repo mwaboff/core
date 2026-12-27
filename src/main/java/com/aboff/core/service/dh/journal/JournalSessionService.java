@@ -77,7 +77,7 @@ public class JournalSessionService {
 
         int number = request.number() != null ? request.number() : journal.nextSessionNumber();
         String pageId = pageService.createPage(campaignId, new CreateJournalPageRequest(JournalPageKind.SESSION,
-                "Session " + number, null, null, new JournalSessionRequest(number, request.date()), null), auth).id();
+                "Session " + number, null, null, null, new JournalSessionRequest(number, request.date()), null), auth).id();
         JournalState state = stateWriter.of(campaignId);
         stateWriter.endLiveLine(state);
         state.setRunningPage(pageRepository.getReferenceById(pageId));

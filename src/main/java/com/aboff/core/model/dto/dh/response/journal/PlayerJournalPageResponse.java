@@ -13,6 +13,7 @@ import java.util.List;
  * @param kind what the page is about
  * @param title its title
  * @param summary the line under the title
+ * @param picture its picture
  * @param session the session, only on a {@code SESSION} page
  * @param character the player character, only on a {@code CHARACTER} page
  * @param forYou whether the page is for some players only, this one among them
@@ -26,6 +27,7 @@ public record PlayerJournalPageResponse(
         JournalPageKind kind,
         String title,
         String summary,
+        JournalPictureResponse picture,
         JournalSessionResponse session,
         JournalCharacterResponse character,
         boolean forYou,

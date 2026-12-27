@@ -16,6 +16,7 @@ import java.util.List;
  * @param kind what the page is about
  * @param title its title
  * @param summary the line under the title
+ * @param picture its picture
  * @param session the session, only on a {@code SESSION} page
  * @param character the player character, only on a {@code CHARACTER} page
  * @param npc the NPC, only on a {@code PERSON} page
@@ -33,6 +34,7 @@ public record GmJournalPageResponse(
         JournalPageKind kind,
         String title,
         String summary,
+        JournalPictureResponse picture,
         JournalSessionResponse session,
         JournalCharacterResponse character,
         JournalNpcResponse npc,

@@ -36,6 +36,7 @@ public record PlayerJournalResponse(
      * @param kind what the page is about
      * @param title its title
      * @param summary the line under the title
+     * @param picture its picture
      * @param session the session, only on a {@code SESSION} page
      * @param isNew true if the page or something on it is new to the player, otherwise left out
      */
@@ -45,6 +46,7 @@ public record PlayerJournalResponse(
             JournalPageKind kind,
             String title,
             String summary,
+            JournalPictureResponse picture,
             JournalSessionResponse session,
             Boolean isNew) {
     }
@@ -57,6 +59,7 @@ public record PlayerJournalResponse(
      * @param kind what the page is about
      * @param title the title of the page
      * @param heading the heading of the new part
+     * @param picture the picture of the page
      * @param forYou whether it is for some players only, this one among them
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -66,6 +69,7 @@ public record PlayerJournalResponse(
             JournalPageKind kind,
             String title,
             String heading,
+            JournalPictureResponse picture,
             boolean forYou) {
     }
 
@@ -75,9 +79,15 @@ public record PlayerJournalResponse(
      * @param id the ID of its page
      * @param title the title of the page
      * @param session its number and date
+     * @param picture the picture of the page
      * @param excerpt the line under the title, or else the beginning of its text
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LastTime(String id, String title, JournalSessionResponse session, String excerpt) {
+    public record LastTime(
+            String id,
+            String title,
+            JournalSessionResponse session,
+            JournalPictureResponse picture,
+            String excerpt) {
     }
 }

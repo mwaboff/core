@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,9 @@ class JournalRevisionTest {
                         new JournalAudience(JournalAudienceKind.SOME, Set.of(7L, 8L))),
                 pageOf(NPC, 0),
                 pageOf(OTHER_NPC, 0),
+                JournalExamples.pageWith(new JournalPictureResponse("a", "Map", 800, 600)),
+                JournalExamples.pageWith(new JournalPictureResponse("b", "Map", 800, 600)),
+                JournalExamples.pageWith(new JournalPictureResponse("a", "Map!", 800, 600)),
                 page("p", "P", null, NOW, PART),
                 page("p", "P", null, NOW, PART, OTHER_PART),
                 page("p", "P", null, NOW, OTHER_PART, PART),
@@ -85,10 +89,10 @@ class JournalRevisionTest {
         assertThat(Stream.of(
                 JournalRevision.of("Alpha", journal()),
                 JournalRevision.of("Beta", journal()),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren), List.of(), null, null)),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren.withPageId("p")), List.of(), null, null)),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(NPC), null, null)),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(OTHER_NPC), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(maren), List.of(), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(maren.withPageId("p")), List.of(), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(), List.of(NPC), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), Set.of(), List.of(), List.of(OTHER_NPC), null, null)),
                 JournalRevision.of("Alpha", with(new VisibleTable("p", NOW), null)),
                 JournalRevision.of("Alpha", with(new VisibleTable("q", NOW), null)),
                 JournalRevision.of("Alpha", with(new VisibleTable("p", NOW.plusSeconds(1)), null)),
@@ -121,16 +125,16 @@ class JournalRevisionTest {
     }
 
     private static VisibleJournal with(VisibleTable table, VisibleFear fear) {
-        return new VisibleJournal(List.of(), List.of(), List.of(), table, fear);
+        return new VisibleJournal(List.of(), Set.of(), List.of(), List.of(), table, fear);
     }
 
     private static VisiblePage pageWith(JournalPageKind kind, Integer number, LocalDate date, JournalAudience audience) {
-        return new VisiblePage("p", kind, "P", null, number, date, false, null, null, audience, NOW, 0,
+        return new VisiblePage("p", kind, "P", null, null, number, date, false, null, null, audience, NOW, 0,
                 List.of(), List.of(), List.of());
     }
 
     private static VisiblePage pageOf(JournalNpcResponse npc, int version) {
-        return new VisiblePage("p", JournalPageKind.PERSON, "P", null, null, null, false, null, npc, FOR_ALL, NOW, version,
+        return new VisiblePage("p", JournalPageKind.PERSON, "P", null, null, null, null, false, null, npc, FOR_ALL, NOW, version,
                 List.of(), List.of(), List.of());
     }
 }

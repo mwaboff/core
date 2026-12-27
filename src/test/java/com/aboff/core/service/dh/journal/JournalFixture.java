@@ -6,6 +6,7 @@ import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalPicture;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
@@ -117,6 +118,12 @@ class JournalFixture {
         return persist(JournalState.builder().campaign(campaign).runningPage(running)
                 .shownPage(shown).shownAt(shown == null ? null : now)
                 .liveLine(live).liveAt(live == null ? null : now).build());
+    }
+
+    /** A picture without files; {@link TestPictures} writes them. */
+    JournalPicture picture(Campaign campaign, String title) {
+        return persist(JournalPicture.builder().campaign(campaign).title(title)
+                .width(800).height(600).sizeBytes(1000).createdAt(LONG_AGO).build());
     }
 
     void grant(JournalPage page, User player) {

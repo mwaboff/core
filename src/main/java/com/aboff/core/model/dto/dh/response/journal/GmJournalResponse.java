@@ -40,6 +40,7 @@ public record GmJournalResponse(
      * @param kind what the page is about
      * @param title its title
      * @param summary the line under the title
+     * @param picture its picture
      * @param session the session, only on a {@code SESSION} page
      * @param npc the NPC, only on a {@code PERSON} page
      * @param audience who the page is for
@@ -50,6 +51,7 @@ public record GmJournalResponse(
             JournalPageKind kind,
             String title,
             String summary,
+            JournalPictureResponse picture,
             JournalSessionResponse session,
             JournalNpcResponse npc,
             JournalAudienceDto audience) {
