@@ -90,6 +90,7 @@ class JournalStatusIntegrationTest {
         JournalPart hidden = fixture.part(harbor, JournalAudienceKind.GM, "Hidden", "text");
         String forSam = revisionFor(sam);
         String forGameMaster = revisionFor(gameMaster);
+        String startForSam = startFor(sam);
 
         entityManager.find(JournalPart.class, hidden.getId()).setBody("changed");
         assertThat(revisionFor(sam)).isEqualTo(forSam);
@@ -98,7 +99,13 @@ class JournalStatusIntegrationTest {
         entityManager.find(JournalPage.class, secret.getId()).setTitle("Changed");
         fixture.page(campaign, JournalPageKind.OTHER, "Another one");
         entityManager.remove(entityManager.find(JournalPart.class, hidden.getId()));
+        JournalPart added = fixture.part(entityManager.find(JournalPage.class, harbor.getId()),
+                JournalAudienceKind.GM, "Hidden", "text");
+        added.setAudienceAt(LocalDateTime.now());
+        entityManager.find(JournalPage.class, secret.getId()).setAudienceAt(LocalDateTime.now());
         assertThat(revisionFor(sam)).isEqualTo(forSam);
+        assertThat(startFor(sam)).isEqualTo(startForSam).contains("\"news\":[]");
+        ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
     }
 
     @Test
@@ -130,9 +137,10 @@ class JournalStatusIntegrationTest {
                         """.formatted(silas.getId())));
 
         ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
+        LocalDateTime first = seen().getFirst().getSeenAt();
         ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
 
-        assertThat(seen()).hasSize(1);
+        assertThat(seen()).singleElement().satisfies(mark -> assertThat(mark.getSeenAt()).isAfter(first));
         ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
         ask(get(JOURNAL, campaign.getId()), sam)
                 .andExpect(jsonPath("$.pages[0].isNew").doesNotExist())
@@ -347,6 +355,10 @@ class JournalStatusIntegrationTest {
     private String revisionFor(User person) throws Exception {
         return JsonPath.read(ask(get(STATUS, campaign.getId()), person)
                 .andReturn().getResponse().getContentAsString(), "$.revision");
+    }
+
+    private String startFor(User person) throws Exception {
+        return ask(get(JOURNAL, campaign.getId()), person).andReturn().getResponse().getContentAsString();
     }
 
     private List<JournalSeen> seen() {

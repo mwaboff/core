@@ -64,22 +64,11 @@ class JournalAccess {
      */
     JournalViewer member(Long campaignId, Authentication auth) {
         Campaign campaign = campaignRepository.findActiveById(campaignId).orElseThrow(JournalAccess::notFound);
-        return member(campaign, auth);
-    }
-
-    /**
-     * Like {@link #member(Long, Authentication)}, but locks the campaign first, for storing something
-     * about the user that isn't a change to the journal.
-     *
-     * @param campaignId the ID of the campaign
-     * @param auth the current user
-     * @return the viewer, a game master or a player
-     * @throws EntityNotFoundException if the user has no access
-     */
-    JournalViewer memberWithLock(Long campaignId, Authentication auth) {
-        Campaign campaign = campaignRepository.findActiveByIdForUpdate(campaignId)
-                .orElseThrow(JournalAccess::notFound);
-        return member(campaign, auth);
+        Long userId = userId(auth);
+        if (!campaign.isInvolved(userId)) {
+            throw notFound();
+        }
+        return new JournalViewer(campaignId, userId, campaign.isRunBy(userId));
     }
 
     /**
@@ -122,14 +111,6 @@ class JournalAccess {
      */
     static EntityNotFoundException notFound() {
         return new EntityNotFoundException("Not found");
-    }
-
-    private JournalViewer member(Campaign campaign, Authentication auth) {
-        Long userId = userId(auth);
-        if (!campaign.isInvolved(userId)) {
-            throw notFound();
-        }
-        return new JournalViewer(campaign.getId(), userId, campaign.isRunBy(userId));
     }
 
     private JournalViewer gameMaster(Campaign campaign, Authentication auth) {

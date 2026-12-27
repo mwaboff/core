@@ -91,20 +91,7 @@ class JournalAccessTest {
     void whoIsNotInTheCampaignIsNoMember() {
         assertThatThrownBy(() -> access.member(CAMPAIGN, auth(owner)))
                 .isInstanceOf(EntityNotFoundException.class).hasMessage("Not found");
-        assertThatThrownBy(() -> access.memberWithLock(CAMPAIGN, auth(owner)))
-                .isInstanceOf(EntityNotFoundException.class).hasMessage("Not found");
         assertThatThrownBy(() -> access.member(2L, auth(sam))).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> access.memberWithLock(2L, auth(sam))).isInstanceOf(EntityNotFoundException.class);
-    }
-
-    @Test
-    void aMemberCanLockTheCampaignWithoutChangingTheJournal() {
-        assertThat(access.memberWithLock(CAMPAIGN, auth(sam)))
-                .isEqualTo(new JournalViewer(CAMPAIGN, sam.getId(), false));
-
-        verify(campaignRepository).findActiveByIdForUpdate(CAMPAIGN);
-        verify(campaignRepository, never()).findActiveById(CAMPAIGN);
-        verifyNoInteractions(eventPublisher);
     }
 
     // ==================== reader ====================

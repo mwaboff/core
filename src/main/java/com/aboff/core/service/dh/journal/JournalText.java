@@ -41,10 +41,13 @@ final class JournalText {
     /** A link or picture with any address, once the journal's own are gone. */
     private static final Pattern LINK = Pattern.compile("!?\\[([^\\[\\]\\n]*+)\\]\\([^()\\n]*+(?:\\([^()\\n]*+\\)[^()\\n]*+){0,5}+\\)");
 
-    /** An escaped sign, or signs for bold, italic, struck out, code and columns. */
+    /**
+     * An escaped sign, or signs for bold, italic, struck out, code and columns. A row of underscores
+     * is tried from its start only, or a long one would take many seconds.
+     */
     private static final Pattern SIGNS = Pattern.compile("""
             \\\\(\\p{Punct})|(?<=\\S)\\*++|\\*++(?=\\S)|~~|`++|\\|\
-            |(?<![\\p{L}\\p{N}_])_++(?=\\S)|(?<=\\S)_++(?![\\p{L}\\p{N}_])""");
+            |(?<![\\p{L}\\p{N}_])_++(?=\\S)|(?<=[^\\s_])_++(?![\\p{L}\\p{N}_])""");
 
     private static final Pattern SPACES = Pattern.compile("\\s++");
 

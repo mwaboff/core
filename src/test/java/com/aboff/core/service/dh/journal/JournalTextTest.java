@@ -5,9 +5,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class JournalTextTest {
 
@@ -207,11 +209,17 @@ class JournalTextTest {
         assertThat(JournalText.plain("![map](picture:" + HIDDEN + ")\n\n---\n")).isEmpty();
     }
 
-    @Test
-    void theLongestTextBecomesPlainWithoutTrouble() {
-        for (String repeated : new String[] {"[", "](", "[a](b", "(a)", "[](", "*", "_", "a_", "`", "|", "\\", "> ", "- ",
-                "-", "[a]: ", "\n", " "}) {
-            assertThat(JournalText.plain("[x](" + repeated.repeat(50_000 / repeated.length()))).isNotNull();
+    @ParameterizedTest
+    @ValueSource(strings = {"[", "]", "](", "[a](b", "(a)", "[](", "[](page:x \"", "*", "_", "a_", "_ ", "~", "`", "|",
+            "\\", "> ", "- ", "-", "[a]: ", "!", "&", "&#", "%", "page", "page:", "page: ", "'", "\"", "\n", " ", "\t"})
+    void theLongestTextIsReadQuickly(String repeated) {
+        String row = repeated.repeat(50_000 / repeated.length());
+        for (String text : new String[] {row, "a" + row + "b", "[x](" + row + "b", "page" + row + "b"}) {
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+                JournalText.plain(text);
+                JournalText.forReader(text, Set.of());
+                JournalText.mentions(text, OPEN);
+            });
         }
     }
 
