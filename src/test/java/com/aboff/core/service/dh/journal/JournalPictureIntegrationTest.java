@@ -7,11 +7,11 @@ import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPicture;
 import com.aboff.core.model.enums.JournalAudienceKind;
+import com.aboff.core.model.enums.JournalItemType;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.Role;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.security.CustomUserDetails;
-import com.aboff.core.service.AuditLogger;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -29,7 +29,6 @@ import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +37,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static com.aboff.core.service.dh.journal.JournalRequests.body;
 import static com.aboff.core.service.dh.journal.TestPictures.filesOf;
 import static com.aboff.core.service.dh.journal.TestPictures.jpeg;
 import static com.aboff.core.service.dh.journal.TestPictures.jpegOfSize;
@@ -82,6 +81,7 @@ class JournalPictureIntegrationTest {
     private PictureFolder pictureFolder;
 
     private JournalFixture fixture;
+    private JournalRequests requests;
     private User gameMaster;
     private User sam;
     private Campaign campaign;
@@ -93,6 +93,7 @@ class JournalPictureIntegrationTest {
         gameMaster = fixture.person("pictures-gm", Role.USER);
         sam = fixture.person("pictures-sam", Role.USER);
         campaign = fixture.campaign("Alpha", gameMaster, sam);
+        requests = new JournalRequests(mockMvc, fixture, campaign, gameMaster);
     }
 
     /** What a request stored goes by itself when the test's transaction ends. */
@@ -114,8 +115,9 @@ class JournalPictureIntegrationTest {
 
         assertThat(filesOf(id)).containsExactly(id + "-small.jpg", id + ".jpg");
         assertThat(entityManager.find(JournalPicture.class, id).getSizeBytes()).isEqualTo(large.length + small.length);
-        send(get(PICTURE, campaign.getId(), id)).andExpect(status().isOk()).andExpect(content().bytes(large));
-        send(get(PICTURE + "?size=small", campaign.getId(), id)).andExpect(content().bytes(small));
+        requests.asGameMaster(get(PICTURE, campaign.getId(), id)).andExpect(status().isOk())
+                .andExpect(content().bytes(large));
+        requests.asGameMaster(get(PICTURE + "?size=small", campaign.getId(), id)).andExpect(content().bytes(small));
     }
 
     @Test
@@ -148,9 +150,9 @@ class JournalPictureIntegrationTest {
 
     @Test
     void aRequestWithoutBothFilesIsRefused() throws Exception {
-        send(multipart(PICTURES, campaign.getId()).file(large(jpeg(8, 8))))
+        requests.asGameMaster(multipart(PICTURES, campaign.getId()).file(large(jpeg(8, 8))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.small").exists());
-        send(post(PICTURES, campaign.getId()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+        requests.asGameMaster(post(PICTURES, campaign.getId()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.body").exists());
     }
 
@@ -200,11 +202,11 @@ class JournalPictureIntegrationTest {
     @Test
     void aFullDiskTakesNoPictures(@Autowired JournalAccess access, @Autowired JournalVisibility visibility,
                                   @Autowired JournalPictureRepository pictures, @Autowired JournalPictureCleanup cleanup,
-                                  @Autowired CampaignRepository campaigns, @Autowired AuditLogger auditLogger,
+                                  @Autowired CampaignRepository campaigns, @Autowired JournalAudit journalAudit,
                                   @Autowired PlatformTransactionManager transactions, @Autowired Clock clock) {
         PictureFolder full = new PictureFolder(TestPictures.FOLDER.toString(), 0);
         JournalPictureService service = new JournalPictureService(
-                access, visibility, pictures, cleanup, full, campaigns, auditLogger, transactions, clock);
+                access, visibility, pictures, cleanup, full, campaigns, journalAudit, transactions, clock);
 
         assertThatThrownBy(() -> service.addPicture(campaign.getId(), large(jpeg(8, 8)), small(jpeg(8, 8)), null,
                 new TestingAuthenticationToken(new CustomUserDetails(gameMaster), null)))
@@ -242,7 +244,7 @@ class JournalPictureIntegrationTest {
         JournalPicture picture = storedPicture("Harbor");
         campaign.endCampaign();
 
-        send(get(PICTURE, campaign.getId(), picture.getId())).andExpect(status().isOk());
+        requests.asGameMaster(get(PICTURE, campaign.getId(), picture.getId())).andExpect(status().isOk());
         rename(picture, "\"New\"").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid Operation"));
         assertRefused(large(jpeg(8, 8)), small(jpeg(8, 8)), 400, "Invalid Operation");
@@ -257,7 +259,7 @@ class JournalPictureIntegrationTest {
             String address = PICTURE + (size.isEmpty() ? "" : "?size=small");
             String tag = "\"" + picture.getId() + size + "\"";
 
-            send(get(address, campaign.getId(), picture.getId()))
+            requests.asGameMaster(get(address, campaign.getId(), picture.getId()))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.IMAGE_JPEG))
                     .andExpect(header().stringValues(HttpHeaders.CACHE_CONTROL, "no-cache, private"))
@@ -265,7 +267,7 @@ class JournalPictureIntegrationTest {
                     .andExpect(header().doesNotExist(HttpHeaders.EXPIRES))
                     .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                     .andExpect(header().string(HttpHeaders.ETAG, tag));
-            send(get(address, campaign.getId(), picture.getId()).header(HttpHeaders.IF_NONE_MATCH, tag))
+            requests.asGameMaster(get(address, campaign.getId(), picture.getId()).header(HttpHeaders.IF_NONE_MATCH, tag))
                     .andExpect(status().isNotModified())
                     .andExpect(header().stringValues(HttpHeaders.CACHE_CONTROL, "no-cache, private"))
                     .andExpect(content().bytes(new byte[0]));
@@ -294,7 +296,8 @@ class JournalPictureIntegrationTest {
         JournalPage session = fixture.openPage(campaign, JournalPageKind.SESSION, "Tonight");
         JournalFixture.asLine(fixture.part(session, JournalAudienceKind.ALL, null, text));
         assertSamSees(picture, true);
-        send(delete(JOURNAL + "/gm/pages/{pageId}", campaign.getId(), session.getId())).andExpect(status().isNoContent());
+        requests.asGameMaster(delete(JOURNAL + "/gm/pages/{pageId}", campaign.getId(), session.getId()))
+                .andExpect(status().isNoContent());
         assertSamSees(picture, false);
     }
 
@@ -309,8 +312,8 @@ class JournalPictureIntegrationTest {
                 "![x](picture:%s)".formatted(elsewhere.getId()));
 
         for (User person : List.of(gameMaster, sam)) {
-            perform(get(PICTURE, campaign.getId(), elsewhere.getId()), person).andExpect(status().isNotFound());
-            perform(get(PICTURE, other.getId(), elsewhere.getId()), person).andExpect(status().isOk());
+            requests.as(person, get(PICTURE, campaign.getId(), elsewhere.getId())).andExpect(status().isNotFound());
+            requests.as(person, get(PICTURE, other.getId(), elsewhere.getId())).andExpect(status().isOk());
         }
     }
 
@@ -318,7 +321,7 @@ class JournalPictureIntegrationTest {
     void aPictureWithoutItsFileIsNotFound() throws Exception {
         JournalPicture picture = fixture.picture(campaign, "Lost");
 
-        send(get(PICTURE, campaign.getId(), picture.getId())).andExpect(status().isNotFound())
+        requests.asGameMaster(get(PICTURE, campaign.getId(), picture.getId())).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Not found"));
     }
 
@@ -337,17 +340,19 @@ class JournalPictureIntegrationTest {
         String forGameMasters = """
                 { "id": "%s", "title": "The harbor", "width": 800, "height": 600 }""".formatted(picture.getId());
 
-        String start = body(perform(get(JOURNAL, campaign.getId()), sam));
+        String start = body(requests.as(sam, get(JOURNAL, campaign.getId())));
         for (String place : List.of("pages[0]", "news[0]", "lastTime", "table")) {
             assertPicture(start, place, forReaders);
         }
-        assertPicture(body(perform(get(JOURNAL + "/pages/{id}", campaign.getId(), session.getId()), sam)), null, forReaders);
-        assertPicture(body(perform(get(JOURNAL + "/table", campaign.getId()), sam)), "page", forReaders);
-        assertPicture(body(perform(get(JOURNAL + "/status", campaign.getId()), sam)), "table", forReaders);
-        assertPicture(body(perform(get(JOURNAL + "/search?q=flood", campaign.getId()), sam)), "[0]", forReaders);
-        assertPicture(body(send(get(JOURNAL + "/gm", campaign.getId()))), "pages[0]", forGameMasters);
-        assertPicture(body(send(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), session.getId()))), null, forGameMasters);
-        assertPicture(body(send(get(JOURNAL + "/gm/search?q=flood", campaign.getId()))), "[0]", forGameMasters);
+        assertPicture(body(requests.as(sam, get(JOURNAL + "/pages/{id}", campaign.getId(), session.getId()))), null, forReaders);
+        assertPicture(body(requests.as(sam, get(JOURNAL + "/table", campaign.getId()))), "page", forReaders);
+        assertPicture(body(requests.as(sam, get(JOURNAL + "/status", campaign.getId()))), "table", forReaders);
+        assertPicture(body(requests.as(sam, get(JOURNAL + "/search?q=flood", campaign.getId()))), "[0]", forReaders);
+        assertPicture(body(requests.asGameMaster(get(JOURNAL + "/gm", campaign.getId()))), "pages[0]", forGameMasters);
+        assertPicture(body(requests.asGameMaster(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), session.getId()))),
+                null, forGameMasters);
+        assertPicture(body(requests.asGameMaster(get(JOURNAL + "/gm/search?q=flood", campaign.getId()))),
+                "[0]", forGameMasters);
     }
 
     /** So that a browser can make room for each before it has loaded it. */
@@ -361,8 +366,8 @@ class JournalPictureIntegrationTest {
                 [ { "id": "%s", "width": 800, "height": 600 } ]""".formatted(id);
 
         for (String answer : List.of(
-                body(perform(get(JOURNAL + "/pages/{id}", campaign.getId(), page.getId()), sam)),
-                body(send(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), page.getId()))))) {
+                body(requests.as(sam, get(JOURNAL + "/pages/{id}", campaign.getId(), page.getId()))),
+                body(requests.asGameMaster(get(JOURNAL + "/gm/pages/{id}", campaign.getId(), page.getId()))))) {
             assertThat(JsonPath.<Object>read(answer, "$.pictures")).isEqualTo(JsonPath.read(expected, "$"));
         }
     }
@@ -371,13 +376,13 @@ class JournalPictureIntegrationTest {
     @Test
     void hidingAPageCannotBeUndoneOnceItHasAnotherPicture() throws Exception {
         JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
-        String change = body(send(put(JOURNAL + "/gm/audience", campaign.getId()), """
-                { "type": "PAGE", "id": "%s", "audience": { "kind": "GM" } }""".formatted(page.getId())));
-        send(put(JOURNAL + "/gm/pages/{id}", campaign.getId(), page.getId()), """
+        String change = body(requests.giveTo(JournalItemType.PAGE, page.getId(), "{ \"kind\": \"GM\" }"));
+        requests.asGameMaster(put(JOURNAL + "/gm/pages/{id}", campaign.getId(), page.getId()), """
                 { "version": 0, "kind": "OTHER", "title": "Page", "pictureId": "%s", "parts": [] }"""
                 .formatted(fixture.picture(campaign, "Secret").getId())).andExpect(status().isOk());
 
-        send(put(JOURNAL + "/gm/audience/undo", campaign.getId()), change).andExpect(status().isConflict());
+        requests.asGameMaster(put(JOURNAL + "/gm/audience/undo", campaign.getId()), change)
+                .andExpect(status().isConflict());
     }
 
     // ==================== helpers ====================
@@ -396,8 +401,7 @@ class JournalPictureIntegrationTest {
     }
 
     private void setAudience(JournalPage page, JournalAudienceKind kind) throws Exception {
-        send(put(JOURNAL + "/gm/audience", campaign.getId()), """
-                { "type": "PAGE", "id": "%s", "audience": { "kind": "%s" } }""".formatted(page.getId(), kind))
+        requests.giveTo(JournalItemType.PAGE, page.getId(), "{ \"kind\": \"%s\" }".formatted(kind))
                 .andExpect(status().isOk());
     }
 
@@ -405,10 +409,10 @@ class JournalPictureIntegrationTest {
     private void assertSamSees(JournalPicture picture, boolean isVisible) throws Exception {
         for (String size : List.of("", "-small")) {
             String address = PICTURE + (size.isEmpty() ? "" : "?size=small");
-            perform(get(address, campaign.getId(), picture.getId()), sam)
+            requests.as(sam, get(address, campaign.getId(), picture.getId()))
                     .andExpect(status().is(isVisible ? 200 : 404));
-            perform(get(address, campaign.getId(), picture.getId())
-                    .header(HttpHeaders.IF_NONE_MATCH, "\"" + picture.getId() + size + "\""), sam)
+            requests.as(sam, get(address, campaign.getId(), picture.getId())
+                    .header(HttpHeaders.IF_NONE_MATCH, "\"" + picture.getId() + size + "\""))
                     .andExpect(status().is(isVisible ? 304 : 404));
         }
     }
@@ -434,28 +438,12 @@ class JournalPictureIntegrationTest {
 
     private ResultActions add(MockMultipartFile large, MockMultipartFile small, String title) throws Exception {
         var request = multipart(PICTURES, campaign.getId()).file(large).file(small);
-        return send(title == null ? request : request.param("title", title));
+        return requests.asGameMaster(title == null ? request : request.param("title", title));
     }
 
     private ResultActions rename(JournalPicture picture, String title) throws Exception {
-        return send(put(PICTURES + "/{pictureId}", campaign.getId(), picture.getId()), "{ \"title\": %s }".formatted(title));
-    }
-
-    private ResultActions send(AbstractMockHttpServletRequestBuilder<?> request, String body) throws Exception {
-        return send(request.contentType(MediaType.APPLICATION_JSON).content(body));
-    }
-
-    private ResultActions send(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
-        return perform(request, gameMaster);
-    }
-
-    private ResultActions perform(AbstractMockHttpServletRequestBuilder<?> request, User person) throws Exception {
-        fixture.done();
-        return mockMvc.perform(request.with(signedInAs(person)));
-    }
-
-    private static String body(ResultActions answer) throws Exception {
-        return answer.andReturn().getResponse().getContentAsString();
+        return requests.asGameMaster(put(PICTURES + "/{pictureId}", campaign.getId(), picture.getId()),
+                "{ \"title\": %s }".formatted(title));
     }
 
     private static String idOf(ResultActions answer) throws Exception {

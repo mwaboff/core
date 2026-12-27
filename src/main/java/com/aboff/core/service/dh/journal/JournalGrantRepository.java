@@ -13,15 +13,15 @@ import java.util.List;
 interface JournalGrantRepository extends JpaRepository<JournalGrant, Long> {
 
     /**
-     * Finds the grants on everything in a campaign's journal.
+     * Finds the grants on everything in a campaign's journal. One condition over pages, parts and pins could
+     * use no index, and the database would read the grants of all campaigns.
      *
      * @param campaignId the ID of the campaign
      * @return the grants of all players
      */
-    @Query("SELECT g FROM JournalGrant g LEFT JOIN g.page page LEFT JOIN g.part part LEFT JOIN part.page partPage "
-            + "LEFT JOIN g.pin pin LEFT JOIN pin.page pinPage "
-            + "WHERE page.campaign.id = :campaignId OR partPage.campaign.id = :campaignId "
-            + "OR pinPage.campaign.id = :campaignId")
+    @Query("SELECT g FROM JournalGrant g WHERE g.page.campaign.id = :campaignId "
+            + "UNION ALL SELECT g FROM JournalGrant g WHERE g.part.page.campaign.id = :campaignId "
+            + "UNION ALL SELECT g FROM JournalGrant g WHERE g.pin.page.campaign.id = :campaignId")
     List<JournalGrant> findAllOfCampaign(@Param("campaignId") Long campaignId);
 
     /**

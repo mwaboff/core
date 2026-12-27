@@ -1,8 +1,10 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
+import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.enums.JournalAudienceKind;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -20,6 +22,9 @@ import static java.util.stream.Collectors.toSet;
  */
 record JournalAudience(JournalAudienceKind kind, Set<Long> userIds) {
 
+    static final JournalAudience GAME_MASTERS = new JournalAudience(JournalAudienceKind.GM, Set.of());
+    static final JournalAudience EVERYONE = new JournalAudience(JournalAudienceKind.ALL, Set.of());
+
     /**
      * Makes an audience from what is stored. {@code SOME} without a single player is for nobody, so
      * it becomes {@code GM}.
@@ -33,8 +38,20 @@ record JournalAudience(JournalAudienceKind kind, Set<Long> userIds) {
             return new JournalAudience(kind, Set.of());
         }
         return grantedTo.isEmpty()
-                ? new JournalAudience(JournalAudienceKind.GM, Set.of())
+                ? GAME_MASTERS
                 : new JournalAudience(JournalAudienceKind.SOME, new TreeSet<>(grantedTo));
+    }
+
+    /**
+     * Makes an audience from what is stored.
+     *
+     * @param kind the stored audience
+     * @param grants the grants on the same thing
+     * @return the audience
+     */
+    static JournalAudience ofGrants(JournalAudienceKind kind, Collection<JournalGrant> grants) {
+        Set<Long> grantedTo = grants.stream().map(grant -> grant.getUser().getId()).collect(toSet());
+        return of(kind, grantedTo);
     }
 
     /**
@@ -82,7 +99,7 @@ record JournalAudience(JournalAudienceKind kind, Set<Long> userIds) {
      */
     JournalAudience plus(JournalAudience other) {
         if (isForEveryone() || other.isForEveryone()) {
-            return new JournalAudience(JournalAudienceKind.ALL, Set.of());
+            return EVERYONE;
         }
         Set<Long> both = new HashSet<>(userIds);
         both.addAll(other.userIds);

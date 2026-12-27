@@ -22,8 +22,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import static java.util.stream.Collectors.toSet;
-
 /**
  * Stores who pages, parts and pins are for. Call it only in a transaction that began with
  * {@link JournalAccess#gameMasterForChange}.
@@ -53,7 +51,7 @@ class JournalAudienceWriter {
             return JournalAudience.of(sent.kind(), Set.of());
         }
         Set<Long> userIds = new HashSet<>(sent.userIds());
-        Campaign campaign = campaignRepository.findActiveById(campaignId).orElseThrow(JournalAccess::notFound);
+        Campaign campaign = campaignRepository.getReferenceById(campaignId);
         if (!userIds.stream().allMatch(campaign::isPlayer)) {
             throw new InvalidFieldException(field + ".userIds", "must be players in this campaign");
         }
@@ -120,7 +118,7 @@ class JournalAudienceWriter {
 
     private boolean change(JournalAudienceHolder thing, JournalAudience audience, Supplier<JournalGrantBuilder> newGrant) {
         List<JournalGrant> grants = grantRepository.findOfTarget(thing.getId());
-        if (audienceOf(thing.getAudience(), grants).equals(audience)) {
+        if (JournalAudience.ofGrants(thing.getAudience(), grants).equals(audience)) {
             return false;
         }
         LocalDateTime now = LocalDateTime.now(clock);
@@ -128,10 +126,6 @@ class JournalAudienceWriter {
         thing.setAudience(audience.kind());
         thing.setAudienceAt(now);
         return true;
-    }
-
-    private JournalAudience audienceOf(JournalAudienceKind kind, List<JournalGrant> grants) {
-        return JournalAudience.of(kind, grants.stream().map(grant -> grant.getUser().getId()).collect(toSet()));
     }
 
     /**

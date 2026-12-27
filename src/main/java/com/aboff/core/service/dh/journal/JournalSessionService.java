@@ -3,7 +3,6 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.event.JournalLineTyped;
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.exception.ReadersChangedException;
-import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalLineRequest;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalPageRequest;
@@ -18,7 +17,6 @@ import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalItemType;
 import com.aboff.core.model.enums.JournalPageKind;
-import com.aboff.core.service.AuditLogger;
 import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +29,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Starts and ends the sessions of a campaign and writes the lines of the running one. At most one
@@ -52,7 +49,7 @@ public class JournalSessionService {
     private final JournalPartRepository partRepository;
     private final GmJournalMapper mapper;
     private final ApplicationEventPublisher eventPublisher;
-    private final AuditLogger auditLogger;
+    private final JournalAudit journalAudit;
     private final Clock clock;
 
     /**
@@ -84,12 +81,13 @@ public class JournalSessionService {
         state.setRunningPage(pageRepository.getReferenceById(pageId));
         tableService.rememberShowing(state);
 
-        log(AuditAction.CAMPAIGN_JOURNAL_SESSION_STARTED, campaignId, pageId, auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_SESSION_STARTED, campaignId, "journal_page_id: " + pageId, auth);
         return pageService.getPage(campaignId, pageId, auth);
     }
 
     /**
-     * Ends the running session, if there is one. Its page and lines stay.
+     * Ends the running session, if there is one, and leaves nothing on the table. The session's page and
+     * lines stay. Deleting that page ends the session as well, but leaves the table as it is.
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user
@@ -103,7 +101,8 @@ public class JournalSessionService {
             String pageId = state.getRunningPage().getId();
             stateWriter.endLiveLine(state);
             state.setRunningPage(null);
-            log(AuditAction.CAMPAIGN_JOURNAL_SESSION_ENDED, campaignId, pageId, auth);
+            tableService.clear(campaignId, state, auth);
+            journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_SESSION_ENDED, campaignId, "journal_page_id: " + pageId, auth);
         }
     }
 
@@ -159,14 +158,14 @@ public class JournalSessionService {
                 .audienceAt(LocalDateTime.now(clock))
                 .build());
         JournalLimits.checkText(partRepository.countCharacters(campaignId), "text");
-        JournalAudienceChangeDto change = audienceService.give(
-                itemOf(line), JournalAudience.of(request.audience().kind(), Set.of()), true, null, viewer, auth);
+        JournalAudience audience = isForEveryone ? JournalAudience.EVERYONE : JournalAudience.GAME_MASTERS;
+        JournalAudienceChangeDto change = audienceService.give(itemOf(line), audience, true, null, viewer, auth);
         if (request.isLive()) {
             state.setLiveLine(line);
             state.setLiveAt(LocalDateTime.now(clock));
         }
 
-        log(AuditAction.CAMPAIGN_JOURNAL_LINE_CREATED, campaignId, line.getId(), auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_LINE_CREATED, campaignId, "journal_line_id: " + line.getId(), auth);
         VisiblePage page = pageOf(line, journalVisibility.of(viewer));
         return new GmJournalNewLineResponse(mapper.toLine(find(line, page), page), change);
     }
@@ -225,7 +224,7 @@ public class JournalSessionService {
         }
         if (!isTyped || !request.isLive()) {
             journalAccess.announceChange(campaignId);
-            log(AuditAction.CAMPAIGN_JOURNAL_LINE_UPDATED, campaignId, lineId, auth);
+            journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_LINE_UPDATED, campaignId, "journal_line_id: " + lineId, auth);
         }
         return mapper.toLine(stored, page);
     }
@@ -244,7 +243,7 @@ public class JournalSessionService {
         JournalPart line = partRepository.findLine(campaignId, lineId).orElseThrow(JournalAccess::notFound);
         stateWriter.onHidden(line);
         partRepository.delete(line);
-        log(AuditAction.CAMPAIGN_JOURNAL_LINE_DELETED, campaignId, lineId, auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_LINE_DELETED, campaignId, "journal_line_id: " + lineId, auth);
     }
 
     private String readText(String sent, boolean isLive) {
@@ -259,7 +258,7 @@ public class JournalSessionService {
     private GmJournalNewLineResponse toRepeatedLine(JournalPart line, JournalViewer viewer) {
         VisiblePage page = pageOf(line, journalVisibility.of(viewer));
         JournalAudienceChangeDto change = PageAudiences.of(page)
-                .with(Map.of(itemOf(line), JournalAudience.of(JournalAudienceKind.GM, Set.of())))
+                .with(Map.of(itemOf(line), JournalAudience.GAME_MASTERS))
                 .changeTo(page);
         return new GmJournalNewLineResponse(mapper.toLine(find(line, page), page), change);
     }
@@ -277,9 +276,5 @@ public class JournalSessionService {
 
     private JournalItem itemOf(JournalPart line) {
         return new JournalItem(JournalItemType.PART, line.getId());
-    }
-
-    private void log(AuditAction action, Long campaignId, String id, Authentication auth) {
-        auditLogger.log(action, AuditContext.forUser(auth).withCampaignId(campaignId).build(), "journal_id: " + id);
     }
 }

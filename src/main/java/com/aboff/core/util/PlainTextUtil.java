@@ -32,4 +32,15 @@ public final class PlainTextUtil {
         String unixLines = text.replace("\r\n", "\n").replace('\r', '\n');
         return NOT_TEXT.matcher(unixLines).replaceAll("");
     }
+
+    /**
+     * Tidies the text of a field with one line, such as a title, and takes the spaces around it away.
+     *
+     * @param text the text as sent by the client, may be null
+     * @return the tidied text, or null if nothing is left
+     */
+    public static String tidyLine(String text) {
+        String tidied = text == null ? "" : tidy(text).strip();
+        return tidied.isEmpty() ? null : tidied;
+    }
 }

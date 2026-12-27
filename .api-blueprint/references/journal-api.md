@@ -708,7 +708,9 @@ already, the answer is that session.
 
 ### DELETE /api/dh/campaigns/{campaignId}/journal/gm/sessions/running
 
-Ends the running session. Its page and lines stay. **Response:** `204 No Content`, also if none runs.
+Ends the running session. Its page and lines stay. Whatever is on the table comes off it, as with
+[`DELETE /journal/gm/table`](#delete-apidhcampaignscampaignidjournalgmtable). **Response:** `204 No Content`, also if none
+runs; then the table stays as it is.
 
 ### POST /api/dh/campaigns/{campaignId}/journal/gm/lines
 

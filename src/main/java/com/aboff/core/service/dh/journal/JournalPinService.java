@@ -2,7 +2,6 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.exception.ReadersChangedException;
-import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.request.journal.JournalPinRequest;
 import com.aboff.core.model.dto.dh.response.journal.GmJournalPageResponse;
 import com.aboff.core.model.entity.dh.JournalPin;
@@ -10,7 +9,6 @@ import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.JournalPinSign;
-import com.aboff.core.service.AuditLogger;
 import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Set;
 
 /**
  * Sets, changes and removes the pins on a campaign's maps for those who run it.
@@ -35,7 +32,7 @@ public class JournalPinService {
     private final JournalPageRepository pageRepository;
     private final JournalPinRepository pinRepository;
     private final GmJournalMapper mapper;
-    private final AuditLogger auditLogger;
+    private final JournalAudit journalAudit;
     private final Clock clock;
 
     /**
@@ -65,9 +62,9 @@ public class JournalPinService {
                 .audience(JournalAudienceKind.GM)
                 .audienceAt(LocalDateTime.now(clock))
                 .build();
-        store(read(request, null, JournalAudience.of(JournalAudienceKind.GM, Set.of()), journal), pin);
+        store(read(request, null, JournalAudience.GAME_MASTERS, journal), pin);
         pinRepository.save(pin);
-        log(AuditAction.CAMPAIGN_JOURNAL_PIN_CREATED, campaignId, pin.getId(), auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PIN_CREATED, campaignId, "journal_pin_id: " + pin.getId(), auth);
         return read(pin, viewer);
     }
 
@@ -98,7 +95,7 @@ public class JournalPinService {
             JournalAudienceService.checkReaders(JournalRevision.ofReaders(map, before.audience()), request.readers());
         }
         store(wanted, pin);
-        log(AuditAction.CAMPAIGN_JOURNAL_PIN_UPDATED, campaignId, pinId, auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PIN_UPDATED, campaignId, "journal_pin_id: " + pinId, auth);
         return read(pin, viewer);
     }
 
@@ -114,7 +111,7 @@ public class JournalPinService {
     public void deletePin(Long campaignId, String pinId, Authentication auth) {
         journalAccess.gameMasterForChange(campaignId, auth);
         pinRepository.delete(pinRepository.findOfCampaign(campaignId, pinId).orElseThrow(JournalAccess::notFound));
-        log(AuditAction.CAMPAIGN_JOURNAL_PIN_DELETED, campaignId, pinId, auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PIN_DELETED, campaignId, "journal_pin_id: " + pinId, auth);
     }
 
     /** Reads the pin that a request asks for. */
@@ -122,8 +119,7 @@ public class JournalPinService {
         if (request.linkPageId() != null && journal.page(request.linkPageId()).isEmpty()) {
             throw new InvalidFieldException("linkPageId", "must be the ID of a page in this campaign");
         }
-        String label = request.label() == null ? "" : PlainTextUtil.tidy(request.label()).strip();
-        return new VisiblePin(id, request.x(), request.y(), label.isEmpty() ? null : label,
+        return new VisiblePin(id, request.x(), request.y(), PlainTextUtil.tidyLine(request.label()),
                 request.sign() == null ? JournalPinSign.STAR : request.sign(), request.linkPageId(), audience);
     }
 
@@ -151,10 +147,5 @@ public class JournalPinService {
                 .filter(visible -> visible.id().equals(pin.getId()))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    private void log(AuditAction action, Long campaignId, String pinId, Authentication auth) {
-        auditLogger.log(action, AuditContext.forUser(auth).withCampaignId(campaignId).build(),
-                "journal_pin_id: " + pinId);
     }
 }

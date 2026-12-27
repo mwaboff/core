@@ -13,8 +13,6 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.List;
@@ -52,7 +50,7 @@ public class JournalPingService {
      * @throws EntityNotFoundException if the user has no access, or sees no such map
      * @throws IllegalStateException if the campaign has ended
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @ReadsJournal
     public void ping(Long campaignId, String mapId, JournalPingRequest request, Authentication auth) {
         JournalViewer viewer = journalAccess.member(campaignId, auth);
         if (!journalVisibility.isMapVisible(viewer, mapId)) {

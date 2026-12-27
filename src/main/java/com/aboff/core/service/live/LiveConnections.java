@@ -4,6 +4,7 @@ import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.event.UserSignedOut;
 import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuthenticationService;
+import com.aboff.core.util.AfterTransaction;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -16,8 +17,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -133,7 +132,7 @@ public class LiveConnections implements SmartInitializingSingleton {
      * @param topic where something has changed
      */
     public void look(LiveTopic topic) {
-        afterCommit(() -> connections.forEach(connection -> connection.look(topic)));
+        AfterTransaction.onCommit(() -> connections.forEach(connection -> connection.look(topic)));
     }
 
     /**
@@ -144,7 +143,7 @@ public class LiveConnections implements SmartInitializingSingleton {
      * @param message the message
      */
     public void pass(LiveTopic topic, LiveMessage message) {
-        afterCommit(() -> connections.forEach(connection -> connection.pass(topic, message)));
+        AfterTransaction.onCommit(() -> connections.forEach(connection -> connection.pass(topic, message)));
     }
 
     /**
@@ -226,24 +225,5 @@ public class LiveConnections implements SmartInitializingSingleton {
     private void close(LiveConnection connection) {
         connections.remove(connection);
         connection.close();
-    }
-
-    /**
-     * Until then others still read the old state. {@code afterCompletion} rather than {@code afterCommit},
-     * because it is also called if this is used in another callback after the commit.
-     */
-    private static void afterCommit(Runnable work) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            work.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_COMMITTED) {
-                    work.run();
-                }
-            }
-        });
     }
 }
