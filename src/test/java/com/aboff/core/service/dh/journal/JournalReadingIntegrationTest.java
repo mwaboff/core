@@ -22,13 +22,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static com.aboff.core.service.dh.journal.JournalRequests.body;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -58,6 +58,7 @@ class JournalReadingIntegrationTest {
     private SessionFactory sessionFactory;
 
     private JournalFixture fixture;
+    private JournalRequests requests;
     private User gameMaster;
     private User sam;
     private Campaign campaign;
@@ -68,13 +69,14 @@ class JournalReadingIntegrationTest {
         gameMaster = fixture.person("journal-gm", Role.USER);
         sam = fixture.person("journal-sam", Role.USER);
         campaign = fixture.campaign("Alpha", gameMaster, sam);
+        requests = new JournalRequests(mockMvc, fixture, campaign, gameMaster);
     }
 
     // ==================== GET /journal ====================
 
     @Test
     void anEmptyJournalHasEmptyLists() throws Exception {
-        read(get(JOURNAL, campaign.getId()))
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         { "campaignName": "Alpha", "pages": [], "characters": [], "news": [] }
@@ -98,7 +100,7 @@ class JournalReadingIntegrationTest {
         JournalPage ofMaren = fixture.openPage(campaign, JournalPageKind.CHARACTER, "Old name");
         ofMaren.setCharacterSheet(maren);
 
-        read(get(JOURNAL, campaign.getId()))
+        requests.as(sam, get(JOURNAL, campaign.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         { "campaignName": "Alpha", "revision": "%s", "news": [],
@@ -123,7 +125,7 @@ class JournalReadingIntegrationTest {
         campaign.getPlayerCharacters().add(maren);
         maren.softDelete();
 
-        read(get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.characters").isEmpty());
+        requests.as(sam, get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.characters").isEmpty());
     }
 
     // ==================== GET /journal/pages/{pageId} ====================
@@ -137,7 +139,7 @@ class JournalReadingIntegrationTest {
         JournalPage inn = fixture.openPage(campaign, JournalPageKind.PLACE, "The inn");
         fixture.part(inn, JournalAudienceKind.ALL, null, "Run by [Silas](page:%s)".formatted(silas.getId()));
 
-        read(get(PAGE, campaign.getId(), silas.getId()))
+        requests.as(sam, get(PAGE, campaign.getId(), silas.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         { "id": "%1$s", "kind": "PERSON", "title": "Silas", "forYou": true,
@@ -157,7 +159,7 @@ class JournalReadingIntegrationTest {
         JournalPage page = fixture.openPage(campaign, JournalPageKind.CHARACTER, "Old name");
         page.setCharacterSheet(maren);
 
-        read(get(PAGE, campaign.getId(), page.getId()))
+        requests.as(sam, get(PAGE, campaign.getId(), page.getId()))
                 .andExpect(jsonPath("$.title").value("Maren"))
                 .andExpect(jsonPath("$.forYou").value(false))
                 .andExpect(jsonPath("$.character.sheetId").value(maren.getId()))
@@ -189,7 +191,7 @@ class JournalReadingIntegrationTest {
 
     @Test
     void aPlayerWhoNamesSomebodyGetsNothing() throws Exception {
-        read(get(JOURNAL, campaign.getId()).param("as", sam.getId().toString()))
+        requests.as(sam, get(JOURNAL, campaign.getId()).param("as", sam.getId().toString()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Entity Not Found"))
                 .andExpect(jsonPath("$.message").value("Not found"));
@@ -199,14 +201,14 @@ class JournalReadingIntegrationTest {
     void anEndedCampaignCanStillBeRead() throws Exception {
         campaign.endCampaign();
 
-        read(get(JOURNAL, campaign.getId())).andExpect(status().isOk());
+        requests.as(sam, get(JOURNAL, campaign.getId())).andExpect(status().isOk());
     }
 
     @Test
     void aDeletedCampaignCannotBeRead() throws Exception {
         campaign.softDelete();
 
-        read(get(JOURNAL, campaign.getId())).andExpect(status().isNotFound());
+        requests.as(sam, get(JOURNAL, campaign.getId())).andExpect(status().isNotFound());
     }
 
     // ==================== the database ====================
@@ -251,15 +253,9 @@ class JournalReadingIntegrationTest {
 
     // ==================== helpers ====================
 
-    private ResultActions read(MockHttpServletRequestBuilder request) throws Exception {
-        fixture.done();
-        return mockMvc.perform(request.with(signedInAs(sam)));
-    }
-
     /** The revision as the status tells it, which has to be the same everywhere. */
     private String revision() throws Exception {
-        return JsonPath.read(read(get(JOURNAL + "/status", campaign.getId()))
-                .andReturn().getResponse().getContentAsString(), "$.revision");
+        return JsonPath.read(body(requests.as(sam, get(JOURNAL + "/status", campaign.getId()))), "$.revision");
     }
 
     private long storePagesAndCountQueries(int pages) throws Exception {
