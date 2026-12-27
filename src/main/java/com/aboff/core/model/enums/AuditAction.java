@@ -51,6 +51,8 @@ public enum AuditAction {
     CAMPAIGN_JOURNAL_PAGE_CREATED("Campaign journal page created"),
     CAMPAIGN_JOURNAL_PAGE_UPDATED("Campaign journal page updated"),
     CAMPAIGN_JOURNAL_PAGE_DELETED("Campaign journal page deleted"),
+    CAMPAIGN_JOURNAL_PICTURE_ADDED("Campaign journal picture added"),
+    CAMPAIGN_JOURNAL_PICTURE_UPDATED("Campaign journal picture updated"),
     CAMPAIGN_JOURNAL_SESSION_STARTED("Campaign journal session started"),
     CAMPAIGN_JOURNAL_SESSION_ENDED("Campaign journal session ended"),
     CAMPAIGN_JOURNAL_LINE_CREATED("Campaign journal line created"),

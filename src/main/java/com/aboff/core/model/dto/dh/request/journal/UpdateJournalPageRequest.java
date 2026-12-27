@@ -15,6 +15,7 @@ import java.util.List;
  * @param kind what the page is about
  * @param title its title; required, except on the page of a character in the campaign
  * @param summary the line under the title
+ * @param pictureId a picture of the campaign; required for {@code MAP} and {@code PICTURE}
  * @param sheetId for {@code CHARACTER} a player character, for {@code PERSON} an NPC
  * @param session for {@code SESSION} only
  * @param parts all parts in order; a part of the page that isn't among them is deleted
@@ -28,6 +29,7 @@ public record UpdateJournalPageRequest(
         String title,
         @Size(max = 300, message = "Summary must not exceed 300 characters")
         String summary,
+        String pictureId,
         Long sheetId,
         @Valid
         JournalSessionRequest session,

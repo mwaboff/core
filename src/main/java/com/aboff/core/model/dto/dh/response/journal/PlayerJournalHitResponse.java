@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param partId the ID of the part with the words, if they stand in one
  * @param kind what the page is about
  * @param title its title
+ * @param picture the picture of the page
  * @param snippet plain text around the first of the words; the summary, if there is one, when the
  *                title alone has them all
  */
@@ -19,5 +20,6 @@ public record PlayerJournalHitResponse(
         String partId,
         JournalPageKind kind,
         String title,
+        JournalPictureResponse picture,
         String snippet) {
 }

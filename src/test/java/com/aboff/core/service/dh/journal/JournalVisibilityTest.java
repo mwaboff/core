@@ -7,6 +7,7 @@ import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalPicture;
 import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
@@ -75,6 +76,9 @@ class JournalVisibilityTest {
     private JournalShowingRepository showingRepository;
 
     @Mock
+    private JournalPictureRepository pictureRepository;
+
+    @Mock
     private CampaignRepository campaignRepository;
 
     @Spy
@@ -89,6 +93,7 @@ class JournalVisibilityTest {
     private final List<JournalPage> pages = new ArrayList<>();
     private final List<JournalPart> parts = new ArrayList<>();
     private final List<JournalGrant> grants = new ArrayList<>();
+    private final List<JournalPicture> pictures = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -96,6 +101,7 @@ class JournalVisibilityTest {
         when(stateRepository.findById(CAMPAIGN)).thenReturn(Optional.of(state));
         when(pageRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(pages);
         when(partRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(parts);
+        when(pictureRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(pictures);
         when(grantRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(grants);
         when(grantRepository.findOfPlayer(eq(CAMPAIGN), any())).thenAnswer(call -> grants.stream()
                 .filter(grant -> grant.getUser().getId().equals(call.getArgument(1)))
@@ -211,6 +217,56 @@ class JournalVisibilityTest {
                 .extracting(VisiblePart::id, VisiblePart::text)
                 .containsExactly(tuple("a", "words"));
         assertThat(table).isEqualTo(visibility.forTable(visibility.of(GAME_MASTER)));
+    }
+
+    // ==================== 5. Pictures ====================
+
+    @Test
+    void aPlayerSeesThePicturesOfThePagesAndTextsTheySee() {
+        page("open", ALL).setPicture(picture("pageqqqqqqqq"));
+        part("open", "a", ALL).setBody("![x](picture:partqqqqqqqq)");
+        part("open", "b", SOME, SAM).setBody("![x](picture:samqqqqqqqqq)");
+        part("open", "c", GM).setBody("![x](picture:hiddenqqqqqq)");
+        session("s", 6);
+        line("s", "d", ALL).setBody("![x](picture:thatqqqqqqqq)");
+        page("hidden", GM).setPicture(picture("backqqqqqqqq"));
+        part("hidden", "e", ALL).setBody("![x](picture:hiddenqqqqqq)");
+        for (String id : List.of("partqqqqqqqq", "samqqqqqqqqq", "hiddenqqqqqq", "thatqqqqqqqq", "unusedqqqqqq")) {
+            picture(id);
+        }
+
+        assertThat(visibility.of(SAM_READS).pictureIds())
+                .containsExactlyInAnyOrder("pageqqqqqqqq", "partqqqqqqqq", "samqqqqqqqqq", "thatqqqqqqqq");
+        assertThat(visibility.forTable(visibility.of(SAM_READS)).pictureIds())
+                .containsExactlyInAnyOrder("pageqqqqqqqq", "partqqqqqqqq", "thatqqqqqqqq");
+        assertThat(visibility.of(GAME_MASTER).pictureIds()).hasSize(7);
+    }
+
+    /** The others can't show one. If naming it there gave it away, a title could do so by mistake. */
+    @Test
+    void aPictureNamedOutsideOfATextIsNotShown() {
+        picture("namedqqqqqqq").setTitle("![x](picture:namedqqqqqqq)");
+        JournalPage page = page("open", ALL);
+        page.setTitle("A ![x](picture:namedqqqqqqq)");
+        page.setSummary("picture:namedqqqqqqq");
+        page.setPicture(picture("pageqqqqqqqq"));
+        page.getPicture().setTitle("[x](page:hidden)");
+        part("open", "a", ALL).setHeading("picture:namedqqqqqqq");
+
+        VisibleJournal journal = visibility.of(SAM_READS);
+
+        assertThat(journal.pictureIds()).containsExactly("pageqqqqqqqq");
+        assertThat(journal.toString()).doesNotContain("namedqqqqqqq");
+        assertThat(journal.page("open").orElseThrow().picture().title()).isEqualTo("x");
+    }
+
+    @Test
+    void aPictureThatIsNotInTheCampaignIsLeftOut() {
+        page("open", ALL);
+        part("open", "a", ALL).setBody("One ![x](picture:anywhereqqqq) two");
+
+        assertThat(visibility.of(SAM_READS).page("open").orElseThrow().parts().getFirst().text()).isEqualTo("One  two");
+        assertThat(visibility.of(SAM_READS).pictureIds()).isEmpty();
     }
 
     // ==================== What goes with it ====================
@@ -502,5 +558,11 @@ class JournalVisibilityTest {
 
     private static List<String> partIds(VisibleJournal journal, String pageId) {
         return journal.page(pageId).orElseThrow().parts().stream().map(VisiblePart::id).toList();
+    }
+
+    private JournalPicture picture(String id) {
+        JournalPicture picture = JournalPicture.builder().id(id).title("").width(800).height(600).build();
+        pictures.add(picture);
+        return picture;
     }
 }

@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 
@@ -21,17 +22,22 @@ final class JournalExamples {
     }
 
     static VisibleJournal journal(VisiblePage... pages) {
-        return new VisibleJournal(List.of(pages), List.of(), List.of(), null, null);
+        return new VisibleJournal(List.of(pages), Set.of(), List.of(), List.of(), null, null);
     }
 
     static VisiblePage page(String id, String title, String summary, LocalDateTime givenAt, VisiblePart... parts) {
-        return new VisiblePage(id, JournalPageKind.PERSON, title, summary, null, null, false, null, null, FOR_ALL,
+        return new VisiblePage(id, JournalPageKind.PERSON, title, summary, null, null, null, false, null, null, FOR_ALL,
                 givenAt, null, List.of(parts), List.of(), List.of());
     }
 
     static VisiblePage session(String id, boolean isRunning, VisibleLine... lines) {
-        return new VisiblePage(id, JournalPageKind.SESSION, "Session", null, 6, null, isRunning, null, null, FOR_ALL,
+        return new VisiblePage(id, JournalPageKind.SESSION, "Session", null, null, 6, null, isRunning, null, null, FOR_ALL,
                 NOW, null, List.of(), List.of(lines), List.of());
+    }
+
+    static VisiblePage pageWith(JournalPictureResponse picture) {
+        return new VisiblePage("p", JournalPageKind.PLACE, "P", null, picture, null, null, false, null, null, FOR_ALL,
+                NOW, null, List.of(), List.of(), List.of());
     }
 
     static VisibleLine line(String id, String text, JournalAudience audience, LocalDateTime givenAt) {

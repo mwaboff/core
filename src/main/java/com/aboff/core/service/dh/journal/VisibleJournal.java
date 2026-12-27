@@ -9,19 +9,22 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * A campaign's journal as one viewer may see it. {@link JournalVisibility} makes it, and everything
  * that is sent to somebody is made from it and from nothing else.
  *
  * @param pages the pages: sessions first, the newest on top, then all others by title
+ * @param pictureIds the pictures that are on the pages or in their texts. In a game master's journal all
+ *                   pictures of the campaign
  * @param characters the player characters of the campaign by name, each with the ID of its page if
  *                   the viewer may see that page
  * @param npcs the NPCs of the campaign by name; always empty in a player's journal
  * @param table what is on the table, or null
  * @param fear the Fear, null if the viewer may not see it
  */
-record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> characters,
+record VisibleJournal(List<VisiblePage> pages, Set<String> pictureIds, List<JournalCharacterResponse> characters,
                       List<JournalNpcResponse> npcs, VisibleTable table, VisibleFear fear) {
 
     /**
@@ -61,7 +64,8 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
         return table == null
                 ? null
                 : page(table.pageId())
-                        .map(page -> new JournalTableNoteResponse(page.id(), page.kind(), page.title(), table.since()))
+                        .map(page -> new JournalTableNoteResponse(
+                                page.id(), page.kind(), page.title(), page.picture(), table.since()))
                         .orElse(null);
     }
 

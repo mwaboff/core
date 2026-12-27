@@ -10,6 +10,8 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static java.util.stream.Collectors.toSet;
+
 /**
  * Finds the references in the journal's Markdown: {@code [words](page:ID)} links to another page,
  * {@code ![words](picture:ID)} shows a picture.
@@ -57,6 +59,21 @@ final class JournalText {
     private static final int EXCERPT_LENGTH = 120;
     private static final int EXCERPT_LEAD = 40;
 
+    /**
+     * What a reader may be referred to.
+     *
+     * @param pageIds the pages
+     * @param pictureIds the pictures
+     */
+    record Targets(Set<String> pageIds, Set<String> pictureIds) {
+
+        static final Targets NONE = new Targets(Set.of(), Set.of());
+
+        private boolean contain(String kind, String id) {
+            return (kind.equalsIgnoreCase("page") ? pageIds : pictureIds).contains(id);
+        }
+    }
+
     private JournalText() {
         // Utility class — prevent instantiation.
     }
@@ -71,20 +88,20 @@ final class JournalText {
      * </ol>
      *
      * @param text Markdown, or null
-     * @param visiblePageIds the pages the reader may see
+     * @param visible what the reader may see
      * @return the text for this reader, or null if there was none
      */
-    static String forReader(String text, Set<String> visiblePageIds) {
+    static String forReader(String text, Targets visible) {
         if (text == null) {
             return null;
         }
-        String withoutLinks = withoutHiddenLinks(text, visiblePageIds);
-        if (!hasHiddenReference(withoutLinks, visiblePageIds)) {
+        String withoutLinks = withoutHiddenLinks(text, visible);
+        if (!hasHiddenReference(withoutLinks, visible)) {
             return withoutLinks;
         }
         StringBuilder result = new StringBuilder(withoutLinks.length());
         for (String paragraph : BLANK_LINES.split(withoutLinks)) {
-            if (!hasHiddenReference(paragraph, visiblePageIds)) {
+            if (!hasHiddenReference(paragraph, visible)) {
                 result.append(paragraph);
             } else if (paragraph.endsWith("\n")) {
                 result.append('\n');
@@ -98,10 +115,10 @@ final class JournalText {
      * written, an address can end in the middle; it goes as well.
      *
      * @param text Markdown
-     * @return the text as a reader sees it who may see no page
+     * @return the text as a reader sees it who may see no page and no picture
      */
     static String withoutLinks(String text) {
-        return forReader(UNFINISHED_ADDRESS.matcher(text).replaceAll("$1"), Set.of());
+        return forReader(UNFINISHED_ADDRESS.matcher(text).replaceAll("$1"), Targets.NONE);
     }
 
     /**
@@ -112,7 +129,7 @@ final class JournalText {
      * @return the words
      */
     static String plain(String text) {
-        String words = LINES_WITHOUT_WORDS.matcher(withoutHiddenLinks(text, Set.of())).replaceAll("");
+        String words = LINES_WITHOUT_WORDS.matcher(withoutHiddenLinks(text, Targets.NONE)).replaceAll("");
         words = LINE_START.matcher(words).replaceAll("");
         words = LINK.matcher(words).replaceAll("$1");
         words = SIGNS.matcher(words).replaceAll(sign -> sign.group(1) != null
@@ -154,14 +171,28 @@ final class JournalText {
      * @return true if it does, in whichever way it is written
      */
     static boolean mentions(String text, String pageId) {
-        return REFERENCE.matcher(decoded(text)).results().anyMatch(match -> isVisible(match, 1, 3, Set.of(pageId)));
+        Targets page = new Targets(Set.of(pageId), Set.of());
+        return REFERENCE.matcher(decoded(text)).results().anyMatch(match -> page.contain(match.group(1), match.group(3)));
+    }
+
+    /**
+     * Finds the pictures a text shows.
+     *
+     * @param text Markdown
+     * @return whatever stands where the ID of a picture belongs, in whichever way it is written
+     */
+    static Set<String> pictures(String text) {
+        return REFERENCE.matcher(decoded(text)).results()
+                .filter(match -> match.group(1).equals("picture"))
+                .map(match -> match.group(3))
+                .collect(toSet());
     }
 
     /**
      * Reads the text once from start to end. It remembers where square brackets were opened, so that
      * a link or picture may stand inside the words of another link.
      */
-    private static String withoutHiddenLinks(String text, Set<String> visiblePageIds) {
+    private static String withoutHiddenLinks(String text, Targets visible) {
         Matcher address = ADDRESS.matcher(text);
         StringBuilder result = new StringBuilder(text.length());
         Deque<Integer> openBrackets = new ArrayDeque<>();
@@ -179,7 +210,7 @@ final class JournalText {
             if (character == ']' && !openBrackets.isEmpty()) {
                 int start = openBrackets.pop();
                 address.region(position + 1, text.length());
-                if (address.lookingAt() && !isVisible(address, 1, 2, visiblePageIds)) {
+                if (address.lookingAt() && !visible.contain(address.group(1), address.group(2))) {
                     keepWordsOnly(result, start, address);
                     position = address.end();
                     continue;
@@ -200,10 +231,10 @@ final class JournalText {
         }
     }
 
-    private static boolean hasHiddenReference(String text, Set<String> visiblePageIds) {
+    private static boolean hasHiddenReference(String text, Targets visible) {
         return REFERENCE.matcher(decoded(text)).results()
                 .filter(JournalText::isReference)
-                .anyMatch(match -> !isVisible(match, 1, 3, visiblePageIds));
+                .anyMatch(match -> !visible.contain(match.group(1), match.group(3)));
     }
 
     /**
@@ -220,7 +251,8 @@ final class JournalText {
      */
     private static String decoded(String text) {
         String copy = text.toLowerCase(Locale.ROOT);
-        for (int depth = 0; depth < 3; depth++) {
+        boolean hasCodes = copy.indexOf('&') >= 0 || copy.indexOf('%') >= 0;
+        for (int depth = 0; hasCodes && depth < 3; depth++) {
             copy = ENTITY.matcher(copy).replaceAll(JournalText::entityValue);
             copy = PERCENT_CODE.matcher(copy).replaceAll(match -> character(match.group(1), 16));
         }
@@ -252,11 +284,5 @@ final class JournalText {
         return value > ' ' && value < 127
                 ? Matcher.quoteReplacement(String.valueOf((char) value).toLowerCase(Locale.ROOT))
                 : "";
-    }
-
-    /** Campaigns have no pictures yet, so none is visible. */
-    private static boolean isVisible(MatchResult reference, int kindGroup, int idGroup, Set<String> visiblePageIds) {
-        return reference.group(kindGroup).equalsIgnoreCase("page")
-                && visiblePageIds.contains(reference.group(idGroup));
     }
 }
