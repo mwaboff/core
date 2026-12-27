@@ -134,6 +134,19 @@ class JournalPictureCleanupIntegrationTest {
         assertGone(picture);
     }
 
+    /** The clean-up of a full campaign is part of the upload. If that is refused, nothing was deleted. */
+    @Test
+    void aRefusedUploadBringsBackWhatWasCleanedUpForIt() {
+        JournalPicture unused = picture(campaign, 8);
+        JournalPicture isNew = picture(campaign, 0);
+        inTransaction(() -> entityManager.find(JournalPicture.class, isNew.getId())
+                .setSizeBytes(Math.toIntExact(JournalLimits.PICTURES_BYTES)));
+
+        assertThat(isAdded(campaign, jpeg(8, 8))).isFalse();
+
+        assertThere(unused, isNew);
+    }
+
     @Test
     void thePicturesOfADeletedCampaignGoAfterAMonth() {
         JournalPicture deletedLongAgo = picture(campaign, 50);

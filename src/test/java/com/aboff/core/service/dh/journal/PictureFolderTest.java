@@ -15,6 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import static com.aboff.core.service.dh.journal.TestPictures.filesIn;
@@ -63,6 +65,22 @@ class PictureFolderTest {
         assertThat(filesIn(path)).isEmpty();
         assertThatThrownBy(() -> folder.write(ID, LARGE, broken)).isInstanceOf(UncheckedIOException.class);
         assertThat(filesIn(path)).isEmpty();
+    }
+
+    /** The backup takes every *.jpg without a dot in front, so it must not find half a picture. */
+    @Test
+    void aFileThatIsNotCompleteHasAnotherName() {
+        List<String> whileWriting = new ArrayList<>();
+        InputStreamSource watched = () -> new ByteArrayInputStream(new byte[] {1}) {
+            @Override
+            public void close() {
+                whileWriting.addAll(filesIn(path));
+            }
+        };
+
+        folder.write(ID, watched, SMALL);
+
+        assertThat(whileWriting).containsExactly("." + ID + ".tmp");
     }
 
     @Test
