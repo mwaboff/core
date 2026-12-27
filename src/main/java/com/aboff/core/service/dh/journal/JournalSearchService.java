@@ -65,6 +65,7 @@ public class JournalSearchService {
                 hit.part() != null ? hit.part().id() : null,
                 hit.page().kind(),
                 hit.page().title(),
+                hit.page().picture(),
                 hit.snippet(),
                 audience.toDto());
     }

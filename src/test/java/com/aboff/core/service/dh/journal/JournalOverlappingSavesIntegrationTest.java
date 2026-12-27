@@ -78,7 +78,7 @@ class JournalOverlappingSavesIntegrationTest {
     void aCharacterRenamedWhileThePageIsMadeGivesItTheNewName() throws Exception {
         Authentication auth = new TestingAuthenticationToken(new CustomUserDetails(gameMaster), null);
         CreateJournalPageRequest request = new CreateJournalPageRequest(
-                JournalPageKind.CHARACTER, null, null, maren.getId(), null, null);
+                JournalPageKind.CHARACTER, null, null, null, maren.getId(), null, null);
 
         CompletableFuture<Void> renaming = new TransactionTemplate(transactionManager).execute(status -> {
             pageService.createPage(campaign.getId(), request, auth);

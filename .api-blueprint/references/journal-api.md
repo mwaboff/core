@@ -49,6 +49,8 @@ back by joining again.
 | `404` | `Entity Not Found` | Always with the message `Not found`: the campaign or page doesn't exist, or the user may not see or do this. The two can't be told apart |
 | `409` | `Edit Conflict` | What the request is based on has changed since |
 
+Adding a picture has refusals of its own, see [there](#post-apidhcampaignscampaignidjournalgmpictures).
+
 An ended campaign can still be read. Nothing goes on in it: no session runs, no line is live and the table is
 empty.
 
@@ -80,10 +82,21 @@ At most one is.
   line is live, and only for 30 seconds after its last change. Its text can be empty.
 - For game masters `audience` instead of `forYou`, and `step`, the number of its last change.
 
+### Picture
+
+```json
+{ "id": "p4d4wk3x9m2q", "title": "The harbor", "width": 1600, "height": 900 }
+```
+
+The `picture` of a page. It is there wherever the page is named with more than its title: in the lists, news, the last
+session, hits of a search, the table and the page itself. Left out if the page has none. `title` can be empty;
+`width` and `height` are those of the large file in pixels. The files are at
+[`/journal/pictures/{pictureId}`](#get-apidhcampaignscampaignidjournalpicturespictureid).
+
 ### TableNote
 
 ```json
-{ "pageId": "k3x9m2qp7d4w", "kind": "PLACE", "title": "The harbor", "since": "2026-12-20T20:30:00" }
+{ "pageId": "k3x9m2qp7d4w", "kind": "MAP", "title": "The harbor", "picture": { "id": "p4d4wk3x9m2q", "title": "", "width": 1600, "height": 900 }, "since": "2026-12-20T20:30:00" }
 ```
 
 What is on the table. `since` is a new time whenever the page is shown again after it was taken away. Left out if
@@ -122,6 +135,9 @@ runs out by the clock.
 out every reference to something they may not see or that doesn't exist: a link becomes its words, a
 picture goes. This is for references written as above, with or without a title in quotes. With any other
 spelling, such as a reference link or an encoded address, the whole paragraph is left out.
+
+A picture in a text a player may see is shown to them by that: it has no audience of its own. In titles, summaries
+and headings references to pictures are always taken out.
 
 ---
 
@@ -306,6 +322,20 @@ campaign too. For a game master nothing happens.
 
 **Response:** `204 No Content`
 
+### GET /api/dh/campaigns/{campaignId}/journal/pictures/{pictureId}
+
+A picture as a JPEG (`image/jpeg`).
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `size` | String | No | `small` for the small file, at most 400 pixels on its longer side. Otherwise the large one |
+
+Players get it if they see a page with this picture or a text it stands in, game masters always. Otherwise `404`, as
+for a picture that doesn't exist. The address takes no `as`.
+
+A picture never changes. Browsers may keep it, but ask each time (`Cache-Control: no-cache, private` and an `ETag`):
+the answer is `304 Not Modified` as long as the reader may still see it, and `404` from then on.
+
 ---
 
 ## Pages for game masters
@@ -376,6 +406,7 @@ Makes a page that only game masters see.
   "kind": "PERSON",
   "title": "Silas",
   "summary": "Runs the inn",
+  "pictureId": "p4d4wk3x9m2q",
   "sheetId": 44,
   "parts": [ { "heading": "A debt", "text": "He owes Pell money.", "audience": { "kind": "GM" } } ]
 }
@@ -383,12 +414,13 @@ Makes a page that only game masters see.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `kind` | String | Yes | A page kind. `MAP` and `PICTURE` can't be made yet |
+| `kind` | String | Yes | A page kind |
 | `title` | String | Yes, except for `CHARACTER` | At most 200 characters. Ignored for `CHARACTER` |
 | `summary` | String | No | At most 300 characters |
+| `pictureId` | String | For `MAP` and `PICTURE` | A picture of this campaign |
 | `sheetId` | Long | For `CHARACTER` | `CHARACTER`: a player character of the campaign. `PERSON`: an NPC of it. One that has no page yet |
 | `session` | Object | No | `SESSION` only: `number` (0 to 9999, default: the highest plus one) and `date` |
-| `parts` | Array | No | At most 100 |
+| `parts` | Array | No | At most 100. A `MAP` or `PICTURE` has none |
 | `parts[].heading` | String | No | At most 200 characters |
 | `parts[].text` | String | Yes | At most 50,000 characters, may be empty |
 | `parts[].audience` | Object | No | Default `ALL`: everyone who gets the page |
@@ -409,6 +441,7 @@ Replaces the contents of a page, all at once. What is left out is emptied. The p
 | `version` | Integer | Yes | The version the author started from |
 | `kind` | String | Yes | Can change only among `PERSON`, `PLACE`, `QUEST`, `HISTORY` and `OTHER` |
 | `title` | String | Yes, except with a character's `sheetId` | |
+| `pictureId` | String | For `MAP` and `PICTURE` | Left out: the page has no picture any more |
 | `sheetId` | Long | No | Left out: the page isn't tied to a sheet any more |
 | `session.number` | Integer | No | No default here |
 | `parts` | Array | Yes | All parts in order. One of the page that isn't among them is deleted. Lines aren't parts here and stay as they are |
@@ -440,6 +473,50 @@ of the page if they stand in no part. Players get `404`.
   { "pageId": "k3x9m2qp7d4w", "partId": "x4wk3x9m2qp7", "kind": "PERSON", "title": "Silas", "snippet": "A debt: He owes Pell money.", "audience": { "kind": "SOME", "userIds": [7] } }
 ]
 ```
+
+---
+
+## Pictures for game masters
+
+For everybody else these addresses are a `404`.
+
+### POST /api/dh/campaigns/{campaignId}/journal/gm/pictures
+
+Adds a picture. Only game masters see it until a page or a text uses it. The client makes both files; the server
+checks them and stores them as they are.
+
+**Request Body:** `multipart/form-data`
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `large` | File | Yes | JPEG, at most 4 MB and 4,000 pixels on its longer side |
+| `small` | File | Yes | The same picture as a JPEG of at most 200 KB and 400 pixels |
+| `title` | String | No | At most 200 characters, may be empty |
+
+Names of files are ignored.
+
+**Response:** `201 Created` with a [Picture](#picture).
+
+**Errors:**
+
+| Status | `error` | When |
+|--------|---------|------|
+| `400` | `Validation Failed` | A file is missing (named in `fieldErrors`), the title is too long, or the body isn't such a form (`body`) |
+| `413` | `Picture Too Large` | A file has too many bytes |
+| `415` | `Not A Picture` | A file isn't a JPEG, its header is damaged, or it has too many pixels |
+| `507` | `Campaign Full` | The campaign has 200 MB or 2,000 pictures, and none that can be deleted |
+| `507` | `Server Full` | All campaigns together have 2 GB, or the server's disk is too full |
+
+No address deletes a picture. One that no page and no text uses, and that is older than 7 days, is deleted at night, or
+when its campaign is full and somebody adds another one. The pictures of a deleted campaign go after 30 days.
+
+### PUT /api/dh/campaigns/{campaignId}/journal/gm/pictures/{pictureId}
+
+Changes the title of a picture. The files never change.
+
+**Request Body:** `{ "title": "The harbor" }`. Required, at most 200 characters, may be empty.
+
+**Response:** `200 OK` with a [Picture](#picture).
 
 ---
 

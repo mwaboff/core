@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -60,17 +59,10 @@ class JournalStreamsTest {
     }
 
     @Test
-    void passesARefusalOnAsItIs() {
+    void opensNothingForSomebodyWithoutAccess() {
         doThrow(new EntityNotFoundException("Not found")).when(statusService).checkAccess(any(), any());
 
         assertThatThrownBy(() -> streams.open(CAMPAIGN, auth(7))).isInstanceOf(EntityNotFoundException.class);
-    }
-
-    @Test
-    void passesAFailureOnAsItIs() {
-        doThrow(new QueryTimeoutException("Slow")).when(statusService).checkAccess(any(), any());
-
-        assertThatThrownBy(() -> streams.open(CAMPAIGN, auth(7))).isInstanceOf(QueryTimeoutException.class);
     }
 
     /** They signed out while the request was on its way, too early for the stream to be closed by it. */

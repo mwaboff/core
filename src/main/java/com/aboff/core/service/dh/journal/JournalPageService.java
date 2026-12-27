@@ -59,6 +59,7 @@ public class JournalPageService {
     private final GmJournalMapper mapper;
     private final JournalPageRepository pageRepository;
     private final JournalPartRepository partRepository;
+    private final JournalPictureRepository pictureRepository;
     private final JournalPlayers journalPlayers;
     private final CampaignRepository campaignRepository;
     private final CharacterSheetRepository characterSheetRepository;
@@ -66,7 +67,7 @@ public class JournalPageService {
     private final Clock clock;
 
     /** What stands on a page besides its parts. A sheet that isn't in the campaign any more is left out. */
-    private record Contents(JournalPageKind kind, String title, String summary, Long sheetId,
+    private record Contents(JournalPageKind kind, String title, String summary, String pictureId, Long sheetId,
                             Integer sessionNumber, LocalDate sessionDate) {
 
         static Contents of(VisiblePage page) {
@@ -76,8 +77,8 @@ public class JournalPageService {
             } else if (page.npc() != null) {
                 sheetId = page.npc().sheetId();
             }
-            return new Contents(page.kind(), page.title(), page.summary(), sheetId,
-                    page.sessionNumber(), page.sessionDate());
+            return new Contents(page.kind(), page.title(), page.summary(),
+                    page.picture() == null ? null : page.picture().id(), sheetId, page.sessionNumber(), page.sessionDate());
         }
     }
 
@@ -154,9 +155,6 @@ public class JournalPageService {
         if (journal.pages().size() >= JournalLimits.PAGES) {
             throw new InvalidFieldException("pages", "The journal is full: %d pages".formatted(JournalLimits.PAGES));
         }
-        if (KINDS_WITH_PICTURE.contains(request.kind())) {
-            throw new InvalidFieldException("pictureId", "must be the ID of a picture in this campaign");
-        }
         if (request.kind() == JournalPageKind.CHARACTER && request.sheetId() == null) {
             throw new InvalidFieldException("sheetId", "is required for the page of a character");
         }
@@ -165,7 +163,7 @@ public class JournalPageService {
             session = new JournalSessionRequest(journal.nextSessionNumber(), session == null ? null : session.date());
         }
         Contents contents = readContents(campaignId, request.kind(), request.title(), request.summary(),
-                request.sheetId(), session, journal, null);
+                request.pictureId(), request.sheetId(), session, journal, null);
         List<NewPart> parts = readParts(campaignId, request);
 
         JournalPage page = JournalPage.builder()
@@ -210,7 +208,7 @@ public class JournalPageService {
         VisibleJournal journal = journalVisibility.of(viewer);
         VisiblePage stored = journal.page(pageId).orElseThrow(JournalAccess::notFound);
         Contents contents = readContents(campaignId, request.kind(), request.title(), request.summary(),
-                request.sheetId(), request.session(), journal, stored);
+                request.pictureId(), request.sheetId(), request.session(), journal, stored);
         List<NewPart> parts = readParts(campaignId, request, stored);
 
         boolean isCurrent = request.version().equals(stored.version());
@@ -272,14 +270,18 @@ public class JournalPageService {
     // ==================== reading a request ====================
 
     /** Tidies and checks everything but the parts. {@code stored} is null for a new page. */
-    private Contents readContents(Long campaignId, JournalPageKind kind, String title, String summary, Long sheetId,
-                                  JournalSessionRequest session, VisibleJournal journal, VisiblePage stored) {
+    private Contents readContents(Long campaignId, JournalPageKind kind, String title, String summary, String pictureId,
+                                  Long sheetId, JournalSessionRequest session, VisibleJournal journal,
+                                  VisiblePage stored) {
         if (stored != null && kind != stored.kind()
                 && !(INTERCHANGEABLE_KINDS.contains(kind) && INTERCHANGEABLE_KINDS.contains(stored.kind()))) {
             throw new InvalidFieldException("kind", "%s can't become %s".formatted(stored.kind(), kind));
         }
         if (session != null && kind != JournalPageKind.SESSION) {
             throw new InvalidFieldException("session", "is only for the page of a session");
+        }
+        if (pictureId == null ? KINDS_WITH_PICTURE.contains(kind) : !journal.pictureIds().contains(pictureId)) {
+            throw new InvalidFieldException("pictureId", "must be the ID of a picture in this campaign");
         }
         if (sheetId != null) {
             checkSheet(campaignId, kind, sheetId, journal, stored);
@@ -290,7 +292,7 @@ public class JournalPageService {
         if (shownTitle == null) {
             throw new InvalidFieldException("title", "Title is required");
         }
-        return new Contents(kind, shownTitle, line(summary), sheetId,
+        return new Contents(kind, shownTitle, line(summary), pictureId, sheetId,
                 session == null ? null : session.number(),
                 session == null ? null : session.date());
     }
@@ -322,6 +324,7 @@ public class JournalPageService {
 
     private List<NewPart> readParts(Long campaignId, CreateJournalPageRequest request) {
         List<CreateJournalPageRequest.Part> sent = request.parts() == null ? List.of() : request.parts();
+        checkMayHaveParts(request.kind(), sent);
         List<NewPart> parts = new ArrayList<>();
         for (int i = 0; i < sent.size(); i++) {
             CreateJournalPageRequest.Part part = sent.get(i);
@@ -335,9 +338,7 @@ public class JournalPageService {
 
     /** Works out what each sent part is to be, compared with the parts the page has. */
     private List<NewPart> readParts(Long campaignId, UpdateJournalPageRequest request, VisiblePage stored) {
-        if (KINDS_WITH_PICTURE.contains(request.kind()) && !request.parts().isEmpty()) {
-            throw new InvalidFieldException("parts", "A map or picture has no parts");
-        }
+        checkMayHaveParts(request.kind(), request.parts());
         Map<String, JournalAudience> storedAudiences = audiencesOf(stored);
         // On a page somebody can read already, a new part stays hidden until the game master gives it.
         JournalAudience forNewParts = JournalAudience.of(
@@ -369,6 +370,12 @@ public class JournalPageService {
         return parts;
     }
 
+    private void checkMayHaveParts(JournalPageKind kind, List<?> parts) {
+        if (KINDS_WITH_PICTURE.contains(kind) && !parts.isEmpty()) {
+            throw new InvalidFieldException("parts", "A map or picture has no parts");
+        }
+    }
+
     private Map<String, JournalAudience> audiencesOf(VisiblePage page) {
         return page.parts().stream().collect(toMap(VisiblePart::id, VisiblePart::audience));
     }
@@ -396,6 +403,9 @@ public class JournalPageService {
         page.setKind(contents.kind());
         page.setTitle(contents.title());
         page.setSummary(contents.summary());
+        page.setPicture(contents.pictureId() == null
+                ? null
+                : pictureRepository.getReferenceById(contents.pictureId()));
         page.setCharacterSheet(contents.sheetId() == null
                 ? null
                 : characterSheetRepository.getReferenceById(contents.sheetId()));

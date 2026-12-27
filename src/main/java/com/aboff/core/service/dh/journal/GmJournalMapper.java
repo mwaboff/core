@@ -70,6 +70,7 @@ class GmJournalMapper {
                 page.kind(),
                 page.title(),
                 page.summary(),
+                page.picture(),
                 page.toSession(),
                 page.character(),
                 page.npc(),
@@ -108,6 +109,6 @@ class GmJournalMapper {
 
     private GmJournalResponse.PageEntry toEntry(VisiblePage page) {
         return new GmJournalResponse.PageEntry(page.id(), page.kind(), page.title(), page.summary(),
-                page.toSession(), page.npc(), page.audience().toDto());
+                page.picture(), page.toSession(), page.npc(), page.audience().toDto());
     }
 }

@@ -266,11 +266,11 @@ class JournalStreamIntegrationTest {
         assertNextIsTheLine(lineId, "[words](page:%s)".formatted(hiddenPage), forKim, forSam);
 
         pageService.updatePage(campaignId, hiddenPage, new UpdateJournalPageRequest(
-                0, JournalPageKind.OTHER, MARKER, MARKER, null, null, List.of()), asGameMaster);
+                0, JournalPageKind.OTHER, MARKER, MARKER, null, null, null, List.of()), asGameMaster);
         assertNextIsTheLine(lineId, "[words](page:%s \"%s\")".formatted(hiddenPage, MARKER), forKim, forSam);
 
         String hiddenPart = pageService.updatePage(campaignId, openPage, new UpdateJournalPageRequest(
-                0, JournalPageKind.OTHER, "Harbor", "Harbor", null, null,
+                0, JournalPageKind.OTHER, "Harbor", "Harbor", null, null, null,
                 List.of(new UpdateJournalPageRequest.Part(null, MARKER, MARKER, FOR_GM, null))), asGameMaster)
                 .parts().getFirst().id();
         assertNextIsTheLine(lineId, "words and page:%s".formatted(hiddenPage), forKim, forSam);
@@ -305,7 +305,7 @@ class JournalStreamIntegrationTest {
             return maren;
         }).getId();
         pageService.createPage(campaignId, new CreateJournalPageRequest(
-                JournalPageKind.CHARACTER, null, null, sheetId, null, null), asGameMaster);
+                JournalPageKind.CHARACTER, null, null, null, sheetId, null, null), asGameMaster);
         String lineId = startLiveLine("T");
         JournalListener forSam = listenFromNowOn(sam);
         JournalListener forKim = listenFromNowOn(kim);
@@ -501,7 +501,7 @@ class JournalStreamIntegrationTest {
     /** Makes a page for game masters only. */
     private String createPage(String title) {
         return pageService.createPage(campaignId, new CreateJournalPageRequest(JournalPageKind.OTHER, title, title,
-                null, null, null), asGameMaster).id();
+                null, null, null, null), asGameMaster).id();
     }
 
     private String shareNewPage() {

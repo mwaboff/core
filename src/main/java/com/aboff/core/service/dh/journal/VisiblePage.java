@@ -3,6 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalPageRefResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalSessionResponse;
 import com.aboff.core.model.enums.JournalPageKind;
 
@@ -22,6 +23,7 @@ import java.util.stream.Stream;
  * @param kind what the page is about
  * @param title the title to show: the character's name on a character's page
  * @param summary the line under the title, or null
+ * @param picture its picture, or null
  * @param sessionNumber the number of the session, or null
  * @param sessionDate the day of the session, or null
  * @param isRunning whether it is the session that is being played
@@ -40,6 +42,7 @@ record VisiblePage(
         JournalPageKind kind,
         String title,
         String summary,
+        JournalPictureResponse picture,
         Integer sessionNumber,
         LocalDate sessionDate,
         boolean isRunning,
@@ -69,7 +72,7 @@ record VisiblePage(
      */
     VisiblePage withoutUnannounced(String liveLineId) {
         List<VisibleLine> otherLines = lines.stream().filter(line -> !line.part().id().equals(liveLineId)).toList();
-        return new VisiblePage(id, kind, title, summary, sessionNumber, sessionDate, isRunning, null, npc,
+        return new VisiblePage(id, kind, title, summary, picture, sessionNumber, sessionDate, isRunning, null, npc,
                 audience, givenAt, version, parts, otherLines, shown);
     }
 

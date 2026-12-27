@@ -101,6 +101,19 @@ class JournalSessionIntegrationTest {
     }
 
     @Test
+    void linesCountForTheTextOfTheWholeJournal() throws Exception {
+        start(6);
+        String lineId = JsonPath.read(write("a", "GM"), "$.line.id");
+        fillJournal();
+
+        send(put(LINE, campaign.getId(), lineId), "{ \"text\": \"b\" }").andExpect(status().isOk());
+        send(put(LINE, campaign.getId(), lineId), "{ \"text\": \"bb\" }")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.text").exists());
+        send(post(LINES, campaign.getId()), line("c", "GM"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.text").exists());
+    }
+
+    @Test
     void aNewSessionEndsTheOneBefore() throws Exception {
         String first = start(6);
         String second = start(7);
@@ -515,6 +528,14 @@ class JournalSessionIntegrationTest {
 
     private void session(int number) {
         fixture.page(campaign, JournalPageKind.SESSION, "Session " + number).setSessionNumber(number);
+    }
+
+    /** Two million characters, the last of them free. */
+    private void fillJournal() {
+        JournalPage page = fixture.page(campaign, JournalPageKind.OTHER, "Long");
+        for (int i = 0; i < 40; i++) {
+            fixture.part(page, JournalAudienceKind.GM, null, "a".repeat(i == 0 ? 49_999 : 50_000));
+        }
     }
 
     private String start(int number) throws Exception {

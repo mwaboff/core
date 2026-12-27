@@ -6,6 +6,7 @@ import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalPicture;
 import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
@@ -13,18 +14,22 @@ import com.aboff.core.model.enums.Role;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.function.RouterFunction;
@@ -42,6 +47,7 @@ import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
 import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /**
@@ -89,6 +95,9 @@ class JournalSecretsIntegrationTest {
     @Autowired
     private ApplicationContext applicationContext;
 
+    @Autowired
+    private PictureFolder pictureFolder;
+
     private JournalFixture fixture;
 
     private User gameMaster;
@@ -109,8 +118,11 @@ class JournalSecretsIntegrationTest {
     private JournalPart partForSam;
     private JournalPart lineForSam;
     private JournalPart liveLine;
+    private JournalPicture pictureForAll;
+    private JournalPicture pictureOnPageForSam;
+    private JournalPicture pictureInPartForSam;
 
-    /** A page and a line of another campaign. */
+    /** A page, a line and a picture of another campaign. */
     private final List<String> foreignIds = new ArrayList<>();
 
     /** IDs no player may ever read. */
@@ -124,16 +136,22 @@ class JournalSecretsIntegrationTest {
      *
      * @param pattern the address as the controller declares it
      * @param body the JSON to send, or null
+     * @param files the files to send, or none
      * @param variables the values for its placeholders
      */
-    private record Call(HttpMethod method, String pattern, String body, Object[] variables) {
+    private record Call(HttpMethod method, String pattern, String body, List<MockMultipartFile> files,
+                        Object[] variables) {
 
         Call(HttpMethod method, String pattern, Object... variables) {
-            this(method, pattern, null, variables);
+            this(method, pattern, null, List.of(), variables);
         }
 
         Call withBody(String json) {
-            return new Call(method, pattern, json, variables);
+            return new Call(method, pattern, json, files, variables);
+        }
+
+        Call withFiles(MockMultipartFile... sent) {
+            return new Call(method, pattern, body, List.of(sent), variables);
         }
 
         String endpoint() {
@@ -162,6 +180,10 @@ class JournalSecretsIntegrationTest {
         calls.add(new Call(HttpMethod.GET, JOURNAL + "/status", campaign.getId()));
         for (String pageId : allPageIds()) {
             calls.add(new Call(HttpMethod.PUT, JOURNAL + "/pages/{pageId}/seen", campaign.getId(), pageId));
+        }
+        for (String pictureId : allPictureIds()) {
+            calls.add(new Call(HttpMethod.GET, JOURNAL + "/pictures/{pictureId}", campaign.getId(), pictureId));
+            calls.add(new Call(HttpMethod.GET, JOURNAL + "/pictures/{pictureId}?size=small", campaign.getId(), pictureId));
         }
         return calls;
     }
@@ -206,6 +228,12 @@ class JournalSecretsIntegrationTest {
                     .withBody("{ \"text\": \"Mine\", \"live\": true }"));
             calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/lines/{lineId}", campaign.getId(), lineId));
         }
+        calls.add(new Call(HttpMethod.POST, JOURNAL + "/gm/pictures", campaign.getId())
+                .withFiles(TestPictures.large(TestPictures.jpeg(8, 8)), TestPictures.small(TestPictures.jpeg(8, 8))));
+        for (String pictureId : allPictureIds()) {
+            calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/pictures/{pictureId}", campaign.getId(), pictureId)
+                    .withBody("{ \"title\": \"Mine\" }"));
+        }
         String hiddenPage = "{ \"type\": \"PAGE\", \"id\": \"%s\", \"audience\": { \"kind\": \"%s\" } }";
         String asItIs = hiddenPage.formatted(hiddenFromAll.getFirst(), "GM");
         String forEveryone = hiddenPage.formatted(hiddenFromAll.getFirst(), "ALL");
@@ -226,6 +254,12 @@ class JournalSecretsIntegrationTest {
         return Stream.concat(
                 entityManager.createQuery("SELECT p.id FROM JournalPart p WHERE p.isLine = TRUE", String.class)
                         .getResultStream(),
+                Stream.of(UNKNOWN_ID)).toList();
+    }
+
+    private List<String> allPictureIds() {
+        return Stream.concat(
+                entityManager.createQuery("SELECT p.id FROM JournalPicture p", String.class).getResultStream(),
                 Stream.of(UNKNOWN_ID)).toList();
     }
 
@@ -285,8 +319,54 @@ class JournalSecretsIntegrationTest {
         fixture.part(secret, JournalAudienceKind.ALL, MARKER,
                 "%s went to the [harbor](page:%s)".formatted(MARKER, harbor.getId()));
         storeSession(secret);
+        storePictures(List.of(secret, takenBack), foreign);
         fixture.done();
         makeEverythingNew();
+    }
+
+    /**
+     * Pictures nobody uses, on hidden pages and in hidden parts, for Sam, and of another campaign. What
+     * players see names some of them where no picture is shown. Each file says what its picture is.
+     */
+    private void storePictures(List<JournalPage> hiddenPages, JournalPage foreign) {
+        pictureForAll = picture(campaign, "Harbor");
+        harbor.setPicture(pictureForAll);
+        pictureOnPageForSam = picture(campaign, SAM_ONLY);
+        pageForSam.setPicture(pictureOnPageForSam);
+        pictureInPartForSam = picture(campaign, SAM_ONLY);
+        partForSam.setBody("%s ![x](picture:%s)".formatted(SAM_ONLY, pictureInPartForSam.getId()));
+        onlyForSam.addAll(List.of(pictureOnPageForSam.getId(), pictureInPartForSam.getId()));
+
+        String unused = hiddenPicture(campaign).getId();
+        fixture.part(harbor, JournalAudienceKind.ALL, "See ![x](picture:%s) or picture:%s".formatted(unused, unused), "words");
+        silas.setSummary("See picture:" + unused);
+        for (JournalPage page : hiddenPages) {
+            page.setPicture(hiddenPicture(campaign));
+        }
+        fixture.part(harbor, JournalAudienceKind.GM, null, "![x](picture:%s)".formatted(hiddenPicture(campaign).getId()));
+
+        JournalPicture elsewhere = hiddenPicture(foreign.getCampaign());
+        foreign.setPicture(elsewhere);
+        foreignIds.add(elsewhere.getId());
+        fixture.part(harbor, JournalAudienceKind.ALL, null,
+                linksInEverySpelling(elsewhere.getId(), MARKER).replace("page", "picture"));
+    }
+
+    private JournalPicture hiddenPicture(Campaign owner) {
+        JournalPicture picture = picture(owner, MARKER);
+        hiddenFromAll.add(picture.getId());
+        return picture;
+    }
+
+    private JournalPicture picture(Campaign owner, String words) {
+        JournalPicture picture = fixture.picture(owner, words);
+        TestPictures.store(pictureFolder, picture, words);
+        return picture;
+    }
+
+    @AfterEach
+    void deleteFiles() {
+        allPictureIds().forEach(pictureFolder::delete);
     }
 
     /** A session everyone sees, in the middle of play: the harbor is on the table, a line is live. */
@@ -477,6 +557,35 @@ class JournalSecretsIntegrationTest {
         }
     }
 
+    /** Also for a browser that kept it from the time when the player saw it. */
+    @Test
+    void aHiddenPictureLooksLikeOneThatDoesNotExist() throws Exception {
+        for (String size : List.of("", "?size=small")) {
+            Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/pictures/{id}" + size, campaign.getId(), UNKNOWN_ID),
+                    kim, null);
+            assertThat(unknown.status()).isEqualTo(404);
+            for (String pictureId : allPictureIds()) {
+                for (User player : List.of(sam, kim, adminWhoPlays)) {
+                    boolean isVisible = pictureId.equals(pictureForAll.getId())
+                            || player == sam && onlyForSam.contains(pictureId);
+                    Call call = new Call(HttpMethod.GET, JOURNAL + "/pictures/{id}" + size, campaign.getId(), pictureId);
+                    String tag = "\"%s%s\"".formatted(pictureId, size.isEmpty() ? "" : "-small");
+
+                    Answer answer = ask(call, player, null);
+                    Answer answerForKeptOne = ask(call, player, null, tag);
+
+                    if (isVisible) {
+                        assertThat(answer.status()).isEqualTo(200);
+                        assertThat(answerForKeptOne.status()).isEqualTo(304);
+                    } else {
+                        assertThat(answer).isEqualTo(unknown);
+                        assertThat(answerForKeptOne).isEqualTo(unknown);
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void noPlayerLearnsWhichNpcAPageIsAbout() throws Exception {
         for (Call call : journalCalls()) {
@@ -496,7 +605,7 @@ class JournalSecretsIntegrationTest {
         assertThat(ask(new Call(HttpMethod.GET, JOURNAL, campaign.getId()), sam, null).body())
                 .contains("\"news\":[{").contains(pageForSam.getId());
         assertThat(ask(new Call(HttpMethod.GET, JOURNAL + "/search?q=" + SAM_ONLY, campaign.getId()), sam, null).body())
-                .contains(onlyForSam);
+                .contains(pageForSam.getId(), partForSam.getId(), lineForSam.getId(), pictureOnPageForSam.getId());
         assertThat(ask(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), session.getId()), sam, null)
                 .body()).contains(lineForSam.getId(), liveLine.getId());
     }
@@ -611,8 +720,17 @@ class JournalSecretsIntegrationTest {
     }
 
     private Answer ask(Call call, User visitor, User asPlayer) throws Exception {
-        MockHttpServletRequestBuilder request = request(call.method(), call.pattern(), call.variables())
-                .with(signedInAs(visitor));
+        return ask(call, visitor, asPlayer, null);
+    }
+
+    private Answer ask(Call call, User visitor, User asPlayer, String keptTag) throws Exception {
+        AbstractMockHttpServletRequestBuilder<?> request = call.files().isEmpty()
+                ? request(call.method(), call.pattern(), call.variables())
+                : upload(call);
+        request.with(signedInAs(visitor));
+        if (keptTag != null) {
+            request.header(HttpHeaders.IF_NONE_MATCH, keptTag);
+        }
         if (call.body() != null) {
             request.contentType(MediaType.APPLICATION_JSON).content(call.body());
         }
@@ -632,5 +750,11 @@ class JournalSecretsIntegrationTest {
                 .replace(result.getRequest().getRequestURI(), "")
                 .replaceAll("\"timestamp\":\"[^\"]*\"", "");
         return new Answer(response.getStatus(), body, headers);
+    }
+
+    private static MockMultipartHttpServletRequestBuilder upload(Call call) {
+        MockMultipartHttpServletRequestBuilder request = multipart(call.method(), call.pattern(), call.variables());
+        call.files().forEach(request::file);
+        return request;
     }
 }

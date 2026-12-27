@@ -6,12 +6,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -52,15 +50,5 @@ public class JournalStreamController {
         } catch (EntityNotFoundException e) {
             return ResponseEntity.notFound().build();
         }
-    }
-
-    /**
-     * Ends a stream whose reader has gone, which happens all the time and is no error.
-     *
-     * @param exception What the server found out while sending
-     */
-    @ExceptionHandler(AsyncRequestNotUsableException.class)
-    public void endStream(AsyncRequestNotUsableException exception) {
-        // Nobody is there to answer to.
     }
 }

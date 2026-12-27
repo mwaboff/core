@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.service.dh.journal.JournalText.Targets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -15,18 +16,20 @@ class JournalTextTest {
 
     private static final String OPEN = "k3x9m2qp7d4w";
     private static final String HIDDEN = "h8d2enh8d2en";
+    private static final String SHOWN = "p7c2urp7c2ur";
+    private static final Targets VISIBLE = new Targets(Set.of(OPEN), Set.of(SHOWN));
 
     private static String forReader(String text) {
-        return JournalText.forReader(text.replace("OPEN", OPEN).replace("HIDDEN", HIDDEN), Set.of(OPEN))
-                .replace(OPEN, "OPEN");
+        return JournalText.forReader(text.replace("OPEN", OPEN).replace("HIDDEN", HIDDEN).replace("SHOWN", SHOWN), VISIBLE)
+                .replace(OPEN, "OPEN").replace(SHOWN, "SHOWN");
     }
 
     // ==================== what stays ====================
 
     @Test
     void noTextStaysNoText() {
-        assertThat(JournalText.forReader(null, Set.of())).isNull();
-        assertThat(JournalText.forReader("", Set.of())).isEmpty();
+        assertThat(JournalText.forReader(null, Targets.NONE)).isNull();
+        assertThat(JournalText.forReader("", Targets.NONE)).isEmpty();
     }
 
     @ParameterizedTest
@@ -35,6 +38,7 @@ class JournalTextTest {
             "Ask [Silas](page:OPEN \"The innkeeper\").",
             "Ask [Silas](<page:OPEN>) or [Pell][p].\n\n[p]: page:OPEN 'The guard'",
             "Ask <page:OPEN>, `page:OPEN`, page&#58;OPEN, PAGE:OPEN",
+            "A ![map](picture:SHOWN \"The map\") and ![map][m]\n\n[m]: picture:SHOWN",
             "See page:12, [the rules](https://example.test/page:12) and [this] (aside)",
             "Front page: investigating the murder",
             "Page:\nEntertainment",
@@ -71,7 +75,9 @@ class JournalTextTest {
     @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {
             "A ![map](picture:HIDDEN \"The map\") here|A  here",
             "[![map](picture:HIDDEN)](page:OPEN)|[](page:OPEN)",
-            "[the map](picture:HIDDEN)|the map"
+            "[the map](picture:HIDDEN)|the map",
+            "A ![map](picture:OPEN) here|A  here",
+            "Ask [Silas](page:SHOWN)|Ask Silas"
     })
     void anUnknownPictureGoes(String text, String expected) {
         assertThat(forReader(text)).isEqualTo(expected);
@@ -217,7 +223,7 @@ class JournalTextTest {
         for (String text : new String[] {row, "a" + row + "b", "[x](" + row + "b", "page" + row + "b"}) {
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
                 JournalText.plain(text);
-                JournalText.forReader(text, Set.of());
+                JournalText.forReader(text, Targets.NONE);
                 JournalText.mentions(text, OPEN);
             });
         }
@@ -284,5 +290,25 @@ class JournalTextTest {
         assertThat(JournalText.mentions("[Silas](page:" + HIDDEN + ")", OPEN)).isFalse();
         assertThat(JournalText.mentions("![map](picture:" + OPEN + ")", OPEN)).isFalse();
         assertThat(JournalText.mentions(OPEN, OPEN)).isFalse();
+    }
+
+    // ==================== pictures ====================
+
+    @Test
+    void picturesAreFoundHoweverTheyAreWritten() {
+        for (String reference : new String[] {"![map](picture:SHOWN)", "![map](PICTURE:SHOWN 'The map')",
+                "![map][m]\n\n[m]: picture:SHOWN", "![map](picture&#58;SHOWN)", "![map](pic%74ure:SHOWN)",
+                "[![map](picture:SHOWN)](page:OPEN)"}) {
+            assertThat(JournalText.pictures(reference.replace("SHOWN", SHOWN).replace("OPEN", OPEN)))
+                    .as(reference).containsExactly(SHOWN);
+        }
+        assertThat(JournalText.pictures("![a](picture:" + SHOWN + ") ![b](picture:" + HIDDEN + ")"))
+                .containsExactlyInAnyOrder(SHOWN, HIDDEN);
+    }
+
+    @Test
+    void nothingElseIsAPicture() {
+        assertThat(JournalText.pictures("[Silas](page:" + OPEN + ") " + SHOWN + " picture:x")).isEmpty();
+        assertThat(JournalText.pictures("![map](picture:" + SHOWN + "x)")).doesNotContain(SHOWN);
     }
 }

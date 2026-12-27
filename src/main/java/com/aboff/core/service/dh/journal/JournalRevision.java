@@ -3,6 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.dto.dh.response.journal.GmJournalResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.entity.dh.Campaign;
 
 import java.nio.ByteBuffer;
@@ -92,7 +93,8 @@ final class JournalRevision {
 
     private void add(VisibleJournal journal) {
         switch (journal) {
-            case VisibleJournal(var pages, var characters, var npcs, var table, var fear) -> {
+            // The pictures follow from the pages and their texts.
+            case VisibleJournal(var pages, var _, var characters, var npcs, var table, var fear) -> {
                 add(pages.size(), characters.size(), npcs.size());
                 pages.forEach(this::add);
                 characters.forEach(this::add);
@@ -106,12 +108,13 @@ final class JournalRevision {
     private void add(VisiblePage page) {
         switch (page) {
             // What was shown changes only together with the table, which counts.
-            case VisiblePage(var id, var kind, var title, var summary, var sessionNumber, var sessionDate,
+            case VisiblePage(var id, var kind, var title, var summary, var picture, var sessionNumber, var sessionDate,
                              var isRunning, var character, var npc, var audience, var _, var _, var parts,
                              var lines, var _) -> {
                 List<VisibleLine> linesWithText = lines.stream().filter(line -> !line.isBlank()).toList();
                 add(id, kind, title, summary, sessionNumber, sessionDate, isRunning, character != null, npc != null,
                         parts.size(), linesWithText.size());
+                add(picture);
                 if (npc != null) {
                     add(npc);
                 }
@@ -119,6 +122,13 @@ final class JournalRevision {
                 parts.forEach(this::add);
                 linesWithText.forEach(this::add);
             }
+        }
+    }
+
+    private void add(JournalPictureResponse picture) {
+        switch (picture) {
+            case null -> add((Object) null);
+            case JournalPictureResponse(var id, var title, var width, var height) -> add(id, title, width, height);
         }
     }
 

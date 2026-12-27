@@ -18,8 +18,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
@@ -66,7 +64,8 @@ public class JournalStreams {
     }
 
     /**
-     * Opens a connection for the current user.
+     * Opens a connection for the current user. {@link com.aboff.core.config.WebConfig} makes sure that
+     * its request keeps no database connection.
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user
@@ -74,7 +73,7 @@ public class JournalStreams {
      * @throws EntityNotFoundException if the user has no access
      */
     public Optional<SseEmitter> open(Long campaignId, Authentication auth) {
-        checkAccess(campaignId, auth);
+        statusService.checkAccess(campaignId, auth);
         Long userId = ((CustomUserDetails) auth.getPrincipal()).getUserId();
         // Without a time limit of its own: the stream knows when to end.
         SseEmitter emitter = new SseEmitter(0L);
@@ -141,20 +140,6 @@ public class JournalStreams {
     synchronized void stop() {
         isStopping = true;
         forEach(stream -> true, this::close);
-    }
-
-    /**
-     * Refuses whoever has no access. This happens on another thread because a request that has used the
-     * database keeps its database connection until it is answered, and this one is answered for as long
-     * as the stream is open.
-     */
-    private void checkAccess(Long campaignId, Authentication auth) {
-        try {
-            CompletableFuture.runAsync(() -> statusService.checkAccess(campaignId, auth), Thread::startVirtualThread)
-                    .join();
-        } catch (CompletionException e) {
-            throw e.getCause() instanceof RuntimeException cause ? cause : e;
-        }
     }
 
     /**
