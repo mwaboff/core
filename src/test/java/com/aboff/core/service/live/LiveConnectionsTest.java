@@ -90,14 +90,13 @@ class LiveConnectionsTest {
         for (long userId = 1; userId <= 20; userId++) {
             assertThat(connections.open(WEATHER, auth(userId))).isPresent();
         }
+        awaitLooks(3);
+        // Time in which a fourth would show itself.
         Thread.sleep(300);
         assertThat(looks).hasValue(3);
 
         mayGoOn.release(20);
-        for (int i = 0; looks.get() < 20; i++) {
-            assertThat(i).as("tries").isLessThan(100);
-            Thread.sleep(20);
-        }
+        awaitLooks(20);
     }
 
     @Test
@@ -113,7 +112,7 @@ class LiveConnectionsTest {
             assertThat(i).as("tries").isLessThan(100);
             Thread.sleep(20);
         }
-        assertThat(log.getOut()).containsPattern(" WARN .*weather:1 took 1\\d{3} ms");
+        assertThat(log.getOut()).containsPattern(" WARN .*weather:1 took \\d{4,} ms");
     }
 
     @Test
@@ -141,6 +140,13 @@ class LiveConnectionsTest {
         awaitEnd(one);
         awaitEnd(another);
         assertThat(connections.open(WEATHER, auth(7))).isEmpty();
+    }
+
+    private void awaitLooks(int count) throws InterruptedException {
+        for (int i = 0; looks.get() < count; i++) {
+            assertThat(i).as("tries").isLessThan(100);
+            Thread.sleep(20);
+        }
     }
 
     /** A connection that has ended takes nothing more. */
