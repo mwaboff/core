@@ -14,13 +14,13 @@ import java.util.stream.Collectors;
  * Sends requests to the running application and keeps its cookies, as a browser does.
  * Does not follow redirects, so tests can look at each one.
  */
-class TestBrowser {
+public class TestBrowser {
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final Map<String, String> cookies = new TreeMap<>();
     private final String baseUrl;
 
-    TestBrowser(int port) {
+    public TestBrowser(int port) {
         this.baseUrl = "http://localhost:" + port;
     }
 
@@ -30,7 +30,7 @@ class TestBrowser {
      * @param path the path and query
      * @return the response
      */
-    HttpResponse<String> get(String path) {
+    public HttpResponse<String> get(String path) {
         return send(request(path).GET());
     }
 
@@ -41,7 +41,7 @@ class TestBrowser {
      * @param json the body
      * @return the response
      */
-    HttpResponse<String> post(String path, String json) {
+    public HttpResponse<String> post(String path, String json) {
         return send(request(path).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json)));
     }
@@ -52,7 +52,7 @@ class TestBrowser {
      * @param name the cookie name
      * @return its value, or null if it is not set
      */
-    String cookie(String name) {
+    public String cookie(String name) {
         return cookies.get(name);
     }
 
@@ -62,7 +62,7 @@ class TestBrowser {
      * @param name  the cookie name
      * @param value the new value, or null
      */
-    void setCookie(String name, String value) {
+    public void setCookie(String name, String value) {
         if (value == null) {
             cookies.remove(name);
         } else {
