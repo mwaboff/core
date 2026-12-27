@@ -262,6 +262,41 @@ A small answer for asking often.
 - `hasNews`: always `false` for a game master.
 - `table`: a TableNote, left out if nothing is on the table.
 
+### GET /api/dh/campaigns/{campaignId}/journal/stream
+
+A connection that stays open and tells when to look again: server-sent events, for `EventSource` in a browser.
+
+**Response:** `200 OK`, `text/event-stream`
+
+```
+retry:3127
+
+event:changed
+data:{"revision":"q8Zt0cW3yB-5mXk2LrPf1A"}
+
+event:line
+data:{"pageId":"k3x9m2qp7d4w","lineId":"m2qp7d4wk3x9","text":"The river runs ba","live":true}
+
+event:beat
+data:{}
+```
+
+| Event | When |
+|-------|------|
+| `changed` | Right after connecting, and whenever something the reader may see has changed. `revision` is the one of the status. Several changes can arrive as one event |
+| `line` | For players only, with each change of the live line: all of its text, but only the words of links. `live` is `false` with the last one. A text that is overtaken by the next one is left out |
+| `beat` | After 25 seconds of silence. If it doesn't come, the connection is broken |
+
+- While a line is live, its text alone sends no `changed`, although the revision is a new one.
+- Nothing is repeated after an interruption. The first `changed` of the new connection tells whether something
+  was missed.
+- The server ends every connection after 30 minutes, and sooner when it stops, when the user signs out on any
+  device, when their place in the campaign changes and when the campaign is deleted. The browser then connects
+  again by itself, after the time in `retry`, between one and five seconds.
+- A user can have 10 connections. The next one gets `204 No Content`, after which a browser doesn't try again by
+  itself.
+- Whoever has no access gets `404` without a body.
+
 ### PUT /api/dh/campaigns/{campaignId}/journal/pages/{pageId}/seen
 
 Remembers that the player has opened the page, so that it is no longer new. No body. Works in an ended

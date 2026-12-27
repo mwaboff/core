@@ -47,6 +47,15 @@ public interface ActiveTokenRepository extends JpaRepository<ActiveToken, Long> 
     List<ActiveToken> findByUserIdAndRevokedAtIsNull(Long userId);
 
     /**
+     * Checks whether a user has a token that is neither revoked nor expired.
+     *
+     * @param userId the user ID
+     * @param now    the current timestamp
+     * @return true if there is one
+     */
+    boolean existsByUserIdAndRevokedAtIsNullAndExpiresAtAfter(Long userId, LocalDateTime now);
+
+    /**
      * Revokes all tokens for a user.
      *
      * @param userId the user ID

@@ -1,5 +1,6 @@
 package com.aboff.core.service;
 
+import com.aboff.core.event.UserSignedOut;
 import com.aboff.core.model.entity.ActiveToken;
 import com.aboff.core.model.entity.LoginEvent;
 import com.aboff.core.model.entity.User;
@@ -14,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -47,6 +49,9 @@ class AuthenticationServiceTest {
 
         @Mock
         private AuditLogger auditLogger;
+
+        @Mock
+        private ApplicationEventPublisher eventPublisher;
 
         @InjectMocks
         private AuthenticationService authenticationService;
@@ -152,6 +157,7 @@ class AuthenticationServiceTest {
 
                 // Assert
                 verify(activeTokenRepository).save(argThat(t -> t.getRevokedAt() != null));
+                verify(eventPublisher).publishEvent(new UserSignedOut(1L));
         }
 
         @Test
@@ -165,6 +171,7 @@ class AuthenticationServiceTest {
 
                 // Assert - no save call made
                 verify(activeTokenRepository, never()).save(any());
+                verifyNoInteractions(eventPublisher);
         }
 
         // ==================== INVALIDATE ALL USER TOKENS TESTS ====================
@@ -176,5 +183,6 @@ class AuthenticationServiceTest {
 
                 // Assert
                 verify(activeTokenRepository).revokeAllUserTokens(eq(1L), any(LocalDateTime.class));
+                verify(eventPublisher).publishEvent(new UserSignedOut(1L));
         }
 }

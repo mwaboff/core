@@ -35,6 +35,21 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
     }
 
     /**
+     * Makes a copy in which a line has another text.
+     *
+     * @param lineId the ID of the line; if the viewer may not see it, the copy is the same
+     * @param text the text
+     * @return the copy
+     */
+    VisibleJournal withLineText(String lineId, String text) {
+        return new VisibleJournal(pages.stream()
+                .map(page -> page.withLines(page.lines().stream()
+                        .map(line -> line.part().id().equals(lineId) ? line.withText(text) : line)
+                        .toList()))
+                .toList(), characters, npcs, table, fear);
+    }
+
+    /**
      * Finds the page of the session that is being played.
      *
      * @return the session, empty if none runs or the viewer may not see it

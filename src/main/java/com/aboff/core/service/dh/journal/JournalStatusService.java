@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalStatusResponse;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalRole;
 import com.aboff.core.repository.dh.CampaignRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -24,7 +25,11 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class JournalStatusService {
 
+    /** Stands for whatever is being typed. No stored text can be the same: it has no control characters. */
+    private static final String BEING_TYPED = "\0";
+
     private final CampaignRepository campaignRepository;
+    private final JournalStateRepository stateRepository;
     private final JournalSeenRepository seenRepository;
     private final JournalAccess journalAccess;
     private final JournalVisibility journalVisibility;
@@ -32,6 +37,18 @@ public class JournalStatusService {
     private final JournalNews journalNews;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+
+    /**
+     * Makes sure that the current user may read the journal, without reading it.
+     *
+     * @param campaignId the ID of the campaign
+     * @param auth the current user
+     * @throws EntityNotFoundException if the user has no access
+     */
+    @Transactional(readOnly = true)
+    public void checkAccess(Long campaignId, Authentication auth) {
+        journalAccess.member(campaignId, auth);
+    }
 
     /**
      * Reads the state of the journal for the current user. The isolation matters, see
@@ -46,14 +63,32 @@ public class JournalStatusService {
     public JournalStatusResponse getStatus(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.member(campaignId, auth);
         VisibleJournal journal = journalVisibility.of(viewer);
-        Campaign campaign = campaignRepository.getReferenceById(campaignId);
         return new JournalStatusResponse(
                 viewer.isGameMaster() ? JournalRole.GM : JournalRole.PLAYER,
-                viewer.isGameMaster()
-                        ? JournalRevision.forGameMaster(campaign, journal, journalPlayers.of(campaignId))
-                        : JournalRevision.of(campaign.getName(), journal),
+                revisionOf(viewer, journal),
                 !journalNews.of(viewer, journal).isEmpty(),
                 journal.toTableNote());
+    }
+
+    /**
+     * Reads what a live connection has to know about the current user's journal. The isolation matters,
+     * see {@link JournalVisibility}.
+     *
+     * @param campaignId the ID of the campaign
+     * @param auth the current user
+     * @return who they are in the journal, and its revisions
+     * @throws EntityNotFoundException if the user has no access
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    JournalStreamState getStreamState(Long campaignId, Authentication auth) {
+        JournalViewer viewer = journalAccess.member(campaignId, auth);
+        VisibleJournal journal = journalVisibility.of(viewer);
+        VisibleJournal withoutTyping = stateRepository.findById(campaignId)
+                .map(JournalState::getLiveLine)
+                .map(line -> journal.withLineText(line.getId(), BEING_TYPED))
+                .orElse(journal);
+        return new JournalStreamState(!viewer.isGameMaster(), revisionOf(viewer, journal),
+                revisionOf(viewer, withoutTyping));
     }
 
     /**
@@ -81,6 +116,13 @@ public class JournalStatusService {
         if (seenRepository.update(viewer.userId(), pageId, now) == 0) {
             seenRepository.insert(viewer.userId(), pageId, now);
         }
+    }
+
+    private String revisionOf(JournalViewer viewer, VisibleJournal journal) {
+        Campaign campaign = campaignRepository.getReferenceById(viewer.campaignId());
+        return viewer.isGameMaster()
+                ? JournalRevision.forGameMaster(campaign, journal, journalPlayers.of(viewer.campaignId()))
+                : JournalRevision.of(campaign.getName(), journal);
     }
 
     private JournalViewer whoOpens(Long campaignId, String pageId, Authentication auth) {

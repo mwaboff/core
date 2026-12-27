@@ -62,6 +62,17 @@ record VisiblePage(
     }
 
     /**
+     * Makes a copy with other lines.
+     *
+     * @param otherLines the lines, the oldest first
+     * @return the copy
+     */
+    VisiblePage withLines(List<VisibleLine> otherLines) {
+        return new VisiblePage(id, kind, title, summary, sessionNumber, sessionDate, isRunning, character, npc,
+                audience, givenAt, version, parts, otherLines, shown);
+    }
+
+    /**
      * Makes what an answer says about the session.
      *
      * @return the session, or null if the page isn't about one

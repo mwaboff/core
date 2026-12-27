@@ -2,6 +2,7 @@ package com.aboff.core.service.dh;
 
 import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.event.CharacterApproved;
+import com.aboff.core.event.JournalChanged;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateCampaignRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCampaignRequest;
@@ -413,6 +414,7 @@ class CampaignServiceTest {
         // Assert
         assertThat(result.getName()).isEqualTo("New Name");
         assertThat(result.getDescription()).isEqualTo("Updated description");
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test
@@ -501,6 +503,7 @@ class CampaignServiceTest {
         // Assert
         assertThat(campaign.isDeleted()).isTrue();
         verify(campaignRepository).save(campaign);
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test
@@ -638,6 +641,7 @@ class CampaignServiceTest {
 
         // Assert
         assertThat(result.getPlayerIds()).contains(3L);
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test
@@ -788,6 +792,7 @@ class CampaignServiceTest {
         assertThat(result.getPendingCharacterSheetIds()).doesNotContain(1L);
         assertThat(result.getPlayerCharacterIds()).contains(1L);
         verify(eventPublisher).publishEvent(new CharacterApproved(1L, 1L, "Hero"));
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test
@@ -887,6 +892,7 @@ class CampaignServiceTest {
 
         // Assert
         assertThat(result.getNonPlayerCharacterIds()).contains(1L);
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test
@@ -928,6 +934,7 @@ class CampaignServiceTest {
 
         // Assert
         assertThat(result.getPlayerCharacterIds()).doesNotContain(1L);
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test
@@ -1115,6 +1122,7 @@ class CampaignServiceTest {
         assertThat(result).isNotNull();
         assertThat(result.getIsEnded()).isTrue();
         verify(campaignRepository).save(any(Campaign.class));
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test
@@ -1230,6 +1238,7 @@ class CampaignServiceTest {
         assertThat(invite.getUsedBy()).isEqualTo(2L);
         assertThat(invite.getUsedAt()).isNotNull();
         verify(campaignInviteRepository).save(invite);
+        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test

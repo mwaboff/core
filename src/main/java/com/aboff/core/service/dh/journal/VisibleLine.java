@@ -13,6 +13,17 @@ import java.time.LocalDateTime;
 record VisibleLine(VisiblePart part, LocalDateTime at, boolean isLive, int step) {
 
     /**
+     * Makes a copy with another text.
+     *
+     * @param text the text
+     * @return the copy
+     */
+    VisibleLine withText(String text) {
+        return new VisibleLine(new VisiblePart(part.id(), part.heading(), text, part.audience(), part.givenAt()),
+                at, isLive, step);
+    }
+
+    /**
      * Says whether there is nothing to read.
      *
      * @return true if the text is empty or only spaces
