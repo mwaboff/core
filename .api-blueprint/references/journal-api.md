@@ -481,7 +481,8 @@ request changed; a new part that isn't `GM` stands in `before` as `GM`. The repe
 lists are empty.
 
 **Errors:** `409` if `version` isn't the stored one, or a part named by `id` or `likePart` isn't on the page, or if the page
-has other `readers` than the request says (`Readers Changed`); nothing is saved. A request that says exactly what is stored already always succeeds, so a save can be repeated.
+has other `readers` than the request says (`Readers Changed`); nothing is saved. A request that says exactly what is
+stored already always succeeds, so a save can be repeated.
 
 ### DELETE /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
 
