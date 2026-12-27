@@ -1317,12 +1317,12 @@ public class CampaignService {
      * <ul>
      *   <li>{@code gmNotes} and {@code gmNotesVersion} are left null and therefore omitted from the
      *       serialized JSON, since CampaignResponse is {@code @JsonInclude(NON_NULL)}</li>
+     *   <li>{@code fear} is left out the same way, unless the game master shares it</li>
      *   <li>the list of NPCs is empty</li>
      *   <li>the list of pending sheets has only the user's own</li>
      * </ul>
      * <p>
-     * This holds for the IDs, the expanded sheets and the character summaries. {@code fear} is
-     * always included: it is a table-visible shared resource.
+     * This holds for the IDs, the expanded sheets and the character summaries.
      * </p>
      * <p>
      * Character sheets are always listed by name, so the party keeps its order between requests.
@@ -1346,7 +1346,7 @@ public class CampaignService {
                 .id(campaign.getId())
                 .name(campaign.getName())
                 .description(campaign.getDescription())
-                .fear(campaign.getFear())
+                .fear(isGameMaster || campaign.isFearShared() ? campaign.getFear() : null)
                 .creatorId(campaign.getCreator().getId())
                 .gameMasterIds(campaign.getGameMasters().stream()
                         .map(User::getId)

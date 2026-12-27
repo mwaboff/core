@@ -17,7 +17,8 @@ import static java.util.stream.Collectors.toMap;
 
 /**
  * Finds what is new to a player: pages they never opened, and parts they were given after they last
- * opened the page. Nothing is new for longer than two weeks after it was given.
+ * opened the page. Nothing is new for longer than two weeks after it was given. A line of a session that
+ * is for everyone is no news: they read it while it is written.
  */
 @Component
 @RequiredArgsConstructor
@@ -61,13 +62,19 @@ class JournalNews {
 
     private Optional<Item> newOn(VisiblePage page, LocalDateTime seenAt) {
         if (seenAt == null) {
-            return Stream.concat(Stream.of(page.givenAt()), page.parts().stream().map(VisiblePart::givenAt))
+            return Stream.concat(Stream.of(page.givenAt()), partsThatCount(page).map(VisiblePart::givenAt))
                     .max(Comparator.naturalOrder())
                     .map(givenAt -> new Item(page, null, givenAt));
         }
-        return page.parts().stream()
+        return partsThatCount(page)
                 .filter(part -> part.givenAt().isAfter(seenAt))
                 .max(Comparator.comparing(VisiblePart::givenAt))
                 .map(part -> new Item(page, part, part.givenAt()));
+    }
+
+    private Stream<VisiblePart> partsThatCount(VisiblePage page) {
+        return Stream.concat(
+                page.parts().stream(),
+                page.lines().stream().map(VisibleLine::part).filter(line -> line.audience().isForSome()));
     }
 }

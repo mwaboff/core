@@ -19,7 +19,9 @@ import java.util.List;
  * <p>
  * The records are taken apart field by field, so that a new field doesn't compile until it is decided
  * here whether it counts. Times and the version of a page don't: they can change while everything the
- * viewer sees stays the same.
+ * viewer sees stays the same. What runs out by the clock doesn't either, or there would be a new value
+ * although nobody did anything: whether a line is live, and lines without text, which players see only
+ * while they are live.
  * </p>
  */
 final class JournalRevision {
@@ -86,26 +88,54 @@ final class JournalRevision {
 
     private void add(VisibleJournal journal) {
         switch (journal) {
-            case VisibleJournal(var pages, var characters, var npcs) -> {
+            case VisibleJournal(var pages, var characters, var npcs, var table, var fear) -> {
                 add(pages.size(), characters.size(), npcs.size());
                 pages.forEach(this::add);
                 characters.forEach(this::add);
                 npcs.forEach(this::add);
+                add(table);
+                add(fear);
             }
         }
     }
 
     private void add(VisiblePage page) {
         switch (page) {
+            // What was shown changes only together with the table, which counts.
             case VisiblePage(var id, var kind, var title, var summary, var sessionNumber, var sessionDate,
-                             var character, var npc, var audience, var _, var _, var parts) -> {
-                add(id, kind, title, summary, sessionNumber, sessionDate, character != null, npc != null, parts.size());
+                             var isRunning, var character, var npc, var audience, var _, var _, var parts,
+                             var lines, var _) -> {
+                List<VisibleLine> linesWithText = lines.stream().filter(line -> !line.isBlank()).toList();
+                add(id, kind, title, summary, sessionNumber, sessionDate, isRunning, character != null, npc != null,
+                        parts.size(), linesWithText.size());
                 if (npc != null) {
                     add(npc);
                 }
                 add(audience);
                 parts.forEach(this::add);
+                linesWithText.forEach(this::add);
             }
+        }
+    }
+
+    private void add(VisibleLine line) {
+        switch (line) {
+            case VisibleLine(var part, var _, var _, var _) -> add(part);
+        }
+    }
+
+    /** The time counts here: showing the same page once more is something to notice. */
+    private void add(VisibleTable table) {
+        switch (table) {
+            case null -> add((Object) null);
+            case VisibleTable(var pageId, var since) -> add(pageId, since);
+        }
+    }
+
+    private void add(VisibleFear fear) {
+        switch (fear) {
+            case null -> add((Object) null);
+            case VisibleFear(var value, var isShared) -> add(value, isShared);
         }
     }
 

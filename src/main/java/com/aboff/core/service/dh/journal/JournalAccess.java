@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.event.JournalChanged;
+import com.aboff.core.event.JournalLineTyped;
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Campaign;
@@ -100,12 +101,37 @@ class JournalAccess {
      * @throws IllegalStateException if the campaign has ended
      */
     JournalViewer gameMasterForChange(Long campaignId, Authentication auth) {
+        JournalViewer viewer = gameMasterForLine(campaignId, auth);
+        announceChange(campaignId);
+        return viewer;
+    }
+
+    /**
+     * Starts a change like {@link #gameMasterForChange}, but announces nothing. Only for the text of a
+     * line: while it is written live, {@link JournalLineTyped} tells of it. For everything else call
+     * {@link #announceChange}.
+     *
+     * @param campaignId the ID of the campaign
+     * @param auth the current user
+     * @return the viewer, a game master
+     * @throws EntityNotFoundException if the user doesn't run the campaign
+     * @throws IllegalStateException if the campaign has ended
+     */
+    JournalViewer gameMasterForLine(Long campaignId, Authentication auth) {
         Campaign campaign = campaignRepository.findActiveByIdForUpdate(campaignId)
                 .orElseThrow(JournalAccess::notFound);
         JournalViewer viewer = gameMaster(campaign, auth);
         campaignService.validateNotEnded(campaign, "change the journal of");
-        eventPublisher.publishEvent(new JournalChanged(campaignId));
         return viewer;
+    }
+
+    /**
+     * Announces that the journal changes in this transaction.
+     *
+     * @param campaignId the ID of the campaign
+     */
+    void announceChange(Long campaignId) {
+        eventPublisher.publishEvent(new JournalChanged(campaignId));
     }
 
     /**

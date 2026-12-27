@@ -1,8 +1,12 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
+import com.aboff.core.model.dto.dh.response.journal.GmJournalFearResponse;
 import com.aboff.core.model.dto.dh.response.journal.GmJournalPageResponse;
 import com.aboff.core.model.dto.dh.response.journal.GmJournalResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalPageRefResponse;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.enums.JournalPageKind;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -31,7 +35,9 @@ class GmJournalMapper {
                 journal.characters(),
                 journal.npcs(),
                 players,
-                journal.nextSessionNumber());
+                journal.nextSessionNumber(),
+                journal.toTableNote(),
+                toFear(journal.fear()));
     }
 
     /**
@@ -42,6 +48,18 @@ class GmJournalMapper {
      * @return the answer
      */
     GmJournalPageResponse toPage(VisiblePage page, VisibleJournal journal) {
+        return toSavedPage(page, journal, null);
+    }
+
+    /**
+     * Makes the answer to a save.
+     *
+     * @param page a page of the journal
+     * @param journal the game master's journal
+     * @param change the parts whose audience the save changed
+     * @return the answer
+     */
+    GmJournalPageResponse toSavedPage(VisiblePage page, VisibleJournal journal, JournalAudienceChangeDto change) {
         List<GmJournalPageResponse.Part> parts = page.parts().stream()
                 .map(part -> new GmJournalPageResponse.Part(
                         part.id(), part.heading(), part.text(), part.audience().toDto()))
@@ -57,7 +75,35 @@ class GmJournalMapper {
                 page.npc(),
                 page.audience().toDto(),
                 parts,
-                journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList());
+                page.lines().stream().map(this::toLine).toList(),
+                page.kind() == JournalPageKind.SESSION ? toRefs(page.shown(), journal) : null,
+                journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList(),
+                change);
+    }
+
+    /**
+     * Makes one line of a session.
+     *
+     * @param line the line
+     * @return the answer
+     */
+    GmJournalPageResponse.Line toLine(VisibleLine line) {
+        return new GmJournalPageResponse.Line(line.part().id(), line.part().text(), line.at(),
+                line.isLive() ? true : null, line.step(), line.part().audience().toDto());
+    }
+
+    /**
+     * Makes the answer about the Fear.
+     *
+     * @param fear the Fear
+     * @return the answer
+     */
+    GmJournalFearResponse toFear(VisibleFear fear) {
+        return new GmJournalFearResponse(fear.value(), Campaign.MAX_FEAR, fear.isShared());
+    }
+
+    private List<JournalPageRefResponse> toRefs(List<String> pageIds, VisibleJournal journal) {
+        return pageIds.stream().flatMap(id -> journal.page(id).stream()).map(VisiblePage::toRef).toList();
     }
 
     private GmJournalResponse.PageEntry toEntry(VisiblePage page) {

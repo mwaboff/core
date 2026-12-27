@@ -53,9 +53,8 @@ public class CampaignResponse {
     // ========== GM Screen State ==========
 
     /**
-     * The campaign's current Fear counter (always included).
-     * Fear is a table-visible shared resource, so it is returned to every
-     * participant of the campaign, players included.
+     * The campaign's current Fear counter. For players it is left null, and so omitted, unless the
+     * game master shares it.
      */
     private Integer fear;
 

@@ -104,14 +104,14 @@ class JournalReadingIntegrationTest {
                         { "campaignName": "Alpha", "revision": "%s", "news": [],
                           "pages": [
                             { "id": "%s", "kind": "SESSION", "title": "The flood",
-                              "session": { "number": 6, "date": "2026-12-20" } },
+                              "session": { "number": 6, "date": "2026-12-20", "running": false } },
                             { "id": "%s", "kind": "CHARACTER", "title": "Maren" },
                             { "id": "%s", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn" } ],
                           "characters": [
                             { "sheetId": %d, "name": "bo", "level": 3 },
                             { "sheetId": %d, "name": "Maren", "level": 3, "pageId": "%s" } ],
                           "lastTime": { "id": "%s", "title": "The flood",
-                            "session": { "number": 6, "date": "2026-12-20" } } }
+                            "session": { "number": 6, "date": "2026-12-20", "running": false } } }
                         """.formatted(revision(), session.getId(), ofMaren.getId(), silas.getId(),
                         bo.getId(), maren.getId(), ofMaren.getId(), session.getId()),
                         JsonCompareMode.STRICT));
@@ -144,6 +144,7 @@ class JournalReadingIntegrationTest {
                           "parts": [
                             { "id": "%2$s", "heading": "A debt", "text": "He owes [himself](page:%1$s)", "forYou": true },
                             { "id": "%3$s", "text": "Second", "forYou": false } ],
+                          "lines": [],
                           "mentionedIn": [ { "id": "%4$s", "kind": "PLACE", "title": "The inn" } ] }
                         """.formatted(silas.getId(), first.getId(), second.getId(), inn.getId()),
                         JsonCompareMode.STRICT));

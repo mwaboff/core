@@ -9,7 +9,8 @@ import java.time.LocalDate;
  *
  * @param number its number, if it has one
  * @param date the day it was played, if known
+ * @param running whether it is being played now
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record JournalSessionResponse(Integer number, LocalDate date) {
+public record JournalSessionResponse(Integer number, LocalDate date, boolean running) {
 }

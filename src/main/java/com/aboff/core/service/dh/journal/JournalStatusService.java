@@ -39,7 +39,7 @@ public class JournalStatusService {
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user
-     * @return their role, revision and whether they have news
+     * @return their role, revision, whether they have news, and what is on the table
      * @throws EntityNotFoundException if the user has no access
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -52,7 +52,8 @@ public class JournalStatusService {
                 viewer.isGameMaster()
                         ? JournalRevision.forGameMaster(campaign, journal, journalPlayers.of(campaignId))
                         : JournalRevision.of(campaign.getName(), journal),
-                !journalNews.of(viewer, journal).isEmpty());
+                !journalNews.of(viewer, journal).isEmpty(),
+                journal.toTableNote());
     }
 
     /**

@@ -249,6 +249,26 @@ class JournalTextTest {
         }
     }
 
+    // ==================== withoutLinks ====================
+
+    @Test
+    void aTextWithoutLinksHasTheirWordsOnly() {
+        assertThat(JournalText.withoutLinks("[Silas](page:%s) owes [Pell](page:%s) ![map](picture:p4) money".formatted(OPEN, HIDDEN)))
+                .isEqualTo("Silas owes Pell  money");
+        assertThat(JournalText.withoutLinks("The river runs *ba")).isEqualTo("The river runs *ba");
+    }
+
+    /** Nobody should watch an address being typed, and the text must not vanish meanwhile. */
+    @Test
+    void anAddressThatIsStillBeingTypedIsCutOff() {
+        String link = "Ask [Silas](page:%s".formatted(HIDDEN);
+        for (int length = link.indexOf('(') + 1; length <= link.length(); length++) {
+            assertThat(JournalText.withoutLinks(link.substring(0, length))).isEqualTo("Ask Silas");
+        }
+        assertThat(JournalText.withoutLinks("Ask [Silas](pa\nLater")).isEqualTo("Ask Silas\nLater");
+        assertThat(JournalText.withoutLinks(link + " \"MARK")).isEqualTo("Ask Silas");
+    }
+
     // ==================== mentions ====================
 
     @Test

@@ -166,10 +166,11 @@ class PageAudiencesTest {
     }
 
     private static VisiblePage page(String page, String opener, String other) {
-        return new VisiblePage(PAGE.id(), JournalPageKind.OTHER, "Harbor", null, null, null, null, null,
-                audience(page), null, null, List.of(
-                        new VisiblePart(OPENER.id(), null, "", audience(opener), null),
-                        new VisiblePart(OTHER.id(), null, "", audience(other), null)));
+        return new VisiblePage(PAGE.id(), JournalPageKind.OTHER, "Harbor", null, null, null, false, null, null,
+                audience(page), null, null,
+                List.of(new VisiblePart(OPENER.id(), null, "", audience(opener), null)),
+                List.of(new VisibleLine(new VisiblePart(OTHER.id(), null, "", audience(other), null), null, false, 0)),
+                List.of());
     }
 
     private static JournalAudienceChangeDto.Item dto(JournalItem item, String audience) {

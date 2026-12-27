@@ -25,6 +25,9 @@ final class JournalText {
     private static final Pattern REFERENCE = Pattern.compile(
             "(page|picture)\\s*+:(\\s*+)([" + RandomIdGenerator.ALPHABET + "]{" + RandomIdGenerator.LENGTH + ",}+)");
 
+    /** A link whose address isn't closed yet at the end of its line. */
+    private static final Pattern UNFINISHED_ADDRESS = Pattern.compile("(?m)!?\\[([^\\[\\]\\n]*+)\\]\\([^()\\n]*+$");
+
     private static final Pattern ENTITY = Pattern.compile("&(?:#x([0-9a-f]++);?|#([0-9]++);?|([a-z][a-z0-9]*+);)");
     private static final Pattern PERCENT_CODE = Pattern.compile("%([0-9a-f]{2})");
     private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cf}\\p{Cntrl}&&[^\\t\\n]]");
@@ -88,6 +91,17 @@ final class JournalText {
             }
         }
         return result.toString();
+    }
+
+    /**
+     * Leaves the words of a text and none of its references, whoever may see them. While a text is
+     * written, an address can end in the middle; it goes as well.
+     *
+     * @param text Markdown
+     * @return the text as a reader sees it who may see no page
+     */
+    static String withoutLinks(String text) {
+        return forReader(UNFINISHED_ADDRESS.matcher(text).replaceAll("$1"), Set.of());
     }
 
     /**

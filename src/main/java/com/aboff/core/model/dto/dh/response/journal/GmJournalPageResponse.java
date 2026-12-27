@@ -1,9 +1,11 @@
 package com.aboff.core.model.dto.dh.response.journal;
 
+import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -19,7 +21,10 @@ import java.util.List;
  * @param npc the NPC, only on a {@code PERSON} page
  * @param audience who the page is for
  * @param parts all parts in order
+ * @param lines all lines of the session, the oldest first
+ * @param shown the pages that were on the table while the session ran, only on a {@code SESSION} page
  * @param mentionedIn the other pages with a link to this one
+ * @param change the parts whose audience a save has changed, only in the answer to it
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GmJournalPageResponse(
@@ -33,7 +38,10 @@ public record GmJournalPageResponse(
         JournalNpcResponse npc,
         JournalAudienceDto audience,
         List<Part> parts,
-        List<JournalPageRefResponse> mentionedIn) {
+        List<Line> lines,
+        List<JournalPageRefResponse> shown,
+        List<JournalPageRefResponse> mentionedIn,
+        JournalAudienceChangeDto change) {
 
     /**
      * A part of the page.
@@ -45,5 +53,19 @@ public record GmJournalPageResponse(
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(String id, String heading, String text, JournalAudienceDto audience) {
+    }
+
+    /**
+     * A line of the session, written while it was played.
+     *
+     * @param id the ID of the line
+     * @param text its text as typed, to be escaped when shown
+     * @param at when it was written
+     * @param live true while it is being written, otherwise left out
+     * @param step the number of its last change, to count on from
+     * @param audience who the line is for among those who have the page
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Line(String id, String text, LocalDateTime at, Boolean live, int step, JournalAudienceDto audience) {
     }
 }

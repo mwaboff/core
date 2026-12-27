@@ -33,6 +33,7 @@ class JournalAudienceWriter {
     private final CampaignRepository campaignRepository;
     private final JournalGrantRepository grantRepository;
     private final UserRepository userRepository;
+    private final JournalStateWriter stateWriter;
     private final Clock clock;
 
     /**
@@ -58,7 +59,8 @@ class JournalAudienceWriter {
     }
 
     /**
-     * Changes who a page is for. If that is what it is already, nothing happens.
+     * Changes who a page is for. If that is what it is already, nothing happens. A page that isn't for
+     * everyone any more is taken off the table.
      *
      * @param page a stored page
      * @param audience the new audience
@@ -74,6 +76,9 @@ class JournalAudienceWriter {
                 () -> JournalGrant.builder().page(page));
         page.setAudience(audience.kind());
         page.setAudienceAt(now);
+        if (!audience.isForEveryone()) {
+            stateWriter.onHidden(page);
+        }
         return true;
     }
 
@@ -95,6 +100,9 @@ class JournalAudienceWriter {
                 () -> JournalGrant.builder().part(part));
         part.setAudience(audience.kind());
         part.setAudienceAt(now);
+        if (!audience.isForEveryone()) {
+            stateWriter.onHidden(part);
+        }
         return true;
     }
 

@@ -15,8 +15,10 @@ import static com.aboff.core.service.dh.journal.JournalExamples.FOR_ALL;
 import static com.aboff.core.service.dh.journal.JournalExamples.FOR_SAM;
 import static com.aboff.core.service.dh.journal.JournalExamples.NOW;
 import static com.aboff.core.service.dh.journal.JournalExamples.journal;
+import static com.aboff.core.service.dh.journal.JournalExamples.line;
 import static com.aboff.core.service.dh.journal.JournalExamples.page;
 import static com.aboff.core.service.dh.journal.JournalExamples.part;
+import static com.aboff.core.service.dh.journal.JournalExamples.session;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class JournalRevisionTest {
@@ -64,7 +66,13 @@ class JournalRevisionTest {
                 page("p", "P", null, NOW, part("a", "Debt", "text!", NOW)),
                 page("p", "P", null, NOW, part("a", "Deb", "ttext", NOW)),
                 page("p", "P", null, NOW, part("a", "Debts", "text", NOW)),
-                page("p", "P", null, NOW, new VisiblePart("a", "Debt", "text", FOR_SAM, NOW)));
+                page("p", "P", null, NOW, new VisiblePart("a", "Debt", "text", FOR_SAM, NOW)),
+                session("s", false),
+                session("s", true),
+                session("s", true, line("a", "text", FOR_ALL, NOW)),
+                session("s", true, line("b", "text", FOR_ALL, NOW)),
+                session("s", true, line("a", "text!", FOR_ALL, NOW)),
+                session("s", true, line("a", "text", FOR_SAM, NOW)));
 
         assertThat(pages.stream().map(JournalRevision::of)).doesNotHaveDuplicates();
         assertThat(pages.stream().map(page -> JournalRevision.of("Alpha", journal(page)))).doesNotHaveDuplicates();
@@ -77,10 +85,16 @@ class JournalRevisionTest {
         assertThat(Stream.of(
                 JournalRevision.of("Alpha", journal()),
                 JournalRevision.of("Beta", journal()),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren), List.of())),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren.withPageId("p")), List.of())),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(NPC))),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(OTHER_NPC)))))
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren), List.of(), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren.withPageId("p")), List.of(), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(NPC), null, null)),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(OTHER_NPC), null, null)),
+                JournalRevision.of("Alpha", with(new VisibleTable("p", NOW), null)),
+                JournalRevision.of("Alpha", with(new VisibleTable("q", NOW), null)),
+                JournalRevision.of("Alpha", with(new VisibleTable("p", NOW.plusSeconds(1)), null)),
+                JournalRevision.of("Alpha", with(null, new VisibleFear(7, false))),
+                JournalRevision.of("Alpha", with(null, new VisibleFear(7, true))),
+                JournalRevision.of("Alpha", with(null, new VisibleFear(8, true)))))
                 .doesNotHaveDuplicates();
     }
 
@@ -96,13 +110,27 @@ class JournalRevisionTest {
                         page("p", "P", null, NOW.plusDays(1), part("a", null, "text", NOW.plusDays(2)))));
     }
 
+    /** Nobody does anything when the time of a live line runs out, so nothing may look changed. */
+    @Test
+    void whetherALineIsLiveDoesNotCount() {
+        VisibleLine line = line("a", "text", FOR_ALL, NOW);
+        assertThat(JournalRevision.of(session("s", true, new VisibleLine(line.part(), NOW, true, 4))))
+                .isEqualTo(JournalRevision.of(session("s", true, line)));
+        assertThat(JournalRevision.of(session("s", true, line("a", " ", FOR_ALL, NOW))))
+                .isEqualTo(JournalRevision.of(session("s", true)));
+    }
+
+    private static VisibleJournal with(VisibleTable table, VisibleFear fear) {
+        return new VisibleJournal(List.of(), List.of(), List.of(), table, fear);
+    }
+
     private static VisiblePage pageWith(JournalPageKind kind, Integer number, LocalDate date, JournalAudience audience) {
-        return new VisiblePage("p", kind, "P", null, number, date, null, null, audience, NOW, 0,
-                List.of());
+        return new VisiblePage("p", kind, "P", null, number, date, false, null, null, audience, NOW, 0,
+                List.of(), List.of(), List.of());
     }
 
     private static VisiblePage pageOf(JournalNpcResponse npc, int version) {
-        return new VisiblePage("p", JournalPageKind.PERSON, "P", null, null, null, null, npc, FOR_ALL, NOW, version,
-                List.of());
+        return new VisiblePage("p", JournalPageKind.PERSON, "P", null, null, null, false, null, npc, FOR_ALL, NOW, version,
+                List.of(), List.of(), List.of());
     }
 }

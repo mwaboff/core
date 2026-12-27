@@ -178,7 +178,7 @@ public class JournalPageService {
         for (int position = 0; position < parts.size(); position++) {
             storeNewPart(parts.get(position), page, position, null);
         }
-        checkTextLimit(campaignId);
+        JournalLimits.checkText(partRepository.countCharacters(campaignId), "parts");
 
         log(AuditAction.CAMPAIGN_JOURNAL_PAGE_CREATED, campaignId, page.getId(), auth);
         return read(viewer, page.getId());
@@ -196,7 +196,7 @@ public class JournalPageService {
      * @param pageId the ID of the page
      * @param request the new contents
      * @param auth the current user
-     * @return the page as stored
+     * @return the page as stored, and the parts whose audience changed
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such page
      * @throws EditConflictException if the page has changed since the version the request names, or it names
      *                               a part that isn't on the page
@@ -220,7 +220,7 @@ public class JournalPageService {
                 ? (part, storedPart) -> storedPart.audience().equals(part.audience())
                 : NewPart::canHaveBecome);
         if (isStored) {
-            return mapper.toPage(stored, journal);
+            return toSavedPage(stored, journal);
         }
         if (!isCurrent || parts.stream().anyMatch(part -> part.audience() == null)) {
             throw changedSomewhereElse();
@@ -235,10 +235,10 @@ public class JournalPageService {
             page.setVersion(page.getVersion() + 1);
         }
         storeParts(parts, page, stored);
-        checkTextLimit(campaignId);
+        JournalLimits.checkText(partRepository.countCharacters(campaignId), "parts");
 
         log(AuditAction.CAMPAIGN_JOURNAL_PAGE_UPDATED, campaignId, pageId, auth);
-        return read(viewer, pageId);
+        return toSavedPage(stored, journalVisibility.of(viewer));
     }
 
     /**
@@ -262,6 +262,11 @@ public class JournalPageService {
     private GmJournalPageResponse read(JournalViewer viewer, String pageId) {
         VisibleJournal journal = journalVisibility.of(viewer);
         return mapper.toPage(journal.page(pageId).orElseThrow(JournalAccess::notFound), journal);
+    }
+
+    private GmJournalPageResponse toSavedPage(VisiblePage before, VisibleJournal journal) {
+        VisiblePage page = journal.page(before.id()).orElseThrow();
+        return mapper.toSavedPage(page, journal, PageAudiences.of(before).changeTo(page));
     }
 
     // ==================== reading a request ====================
@@ -440,13 +445,6 @@ public class JournalPageService {
             audienceWriter.copy(entity, original);
         } else {
             audienceWriter.set(entity, part.audience());
-        }
-    }
-
-    private void checkTextLimit(Long campaignId) {
-        if (partRepository.countCharacters(campaignId) > JournalLimits.TEXT) {
-            throw new InvalidFieldException("parts",
-                    "The journal is full: %d characters".formatted(JournalLimits.TEXT));
         }
     }
 

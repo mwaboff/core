@@ -2,12 +2,16 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.entity.User;
+import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalShowing;
+import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.CharacterRow;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.NameRow;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,13 +19,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static com.aboff.core.model.enums.JournalAudienceKind.ALL;
 import static com.aboff.core.model.enums.JournalAudienceKind.GM;
@@ -60,8 +68,23 @@ class JournalVisibilityTest {
     @Mock
     private JournalCharacterRepository characterRepository;
 
+    @Mock
+    private JournalStateRepository stateRepository;
+
+    @Mock
+    private JournalShowingRepository showingRepository;
+
+    @Mock
+    private CampaignRepository campaignRepository;
+
+    @Spy
+    private Clock clock = Clock.fixed(TUESDAY.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+
     @InjectMocks
     private JournalVisibility visibility;
+
+    private final Campaign campaign = Campaign.builder().id(CAMPAIGN).fear(7).build();
+    private final JournalState state = new JournalState();
 
     private final List<JournalPage> pages = new ArrayList<>();
     private final List<JournalPart> parts = new ArrayList<>();
@@ -69,6 +92,8 @@ class JournalVisibilityTest {
 
     @BeforeEach
     void setUp() {
+        when(campaignRepository.getReferenceById(CAMPAIGN)).thenReturn(campaign);
+        when(stateRepository.findById(CAMPAIGN)).thenReturn(Optional.of(state));
         when(pageRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(pages);
         when(partRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(parts);
         when(grantRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(grants);
@@ -301,6 +326,125 @@ class JournalVisibilityTest {
         assertThat(journal.characters().getFirst().pageId()).isNull();
     }
 
+    // ==================== While the group plays ====================
+
+    @Test
+    void linesFollowTheSameRuleAsParts() {
+        session("s", 6);
+        line("s", "everyone", ALL);
+        line("s", "sam", SOME, SAM);
+        line("s", "kim", SOME, KIM);
+        line("s", "hidden", GM);
+        part("s", "part", ALL);
+
+        assertThat(lineIds(visibility.of(GAME_MASTER))).containsExactly("everyone", "sam", "kim", "hidden");
+        assertThat(lineIds(visibility.of(SAM_READS))).containsExactly("everyone", "sam");
+        assertThat(lineIds(visibility.forTable(visibility.of(SAM_READS)))).containsExactly("everyone");
+        assertThat(partIds(visibility.of(SAM_READS), "s")).containsExactly("part");
+    }
+
+    @Test
+    void aLineLosesItsHiddenLinksLikeAPart() {
+        page("hidden", GM);
+        session("s", 6);
+        line("s", "a", ALL).setBody("Ask [him](page:hidden)");
+
+        assertThat(visibility.of(SAM_READS).page("s").orElseThrow().lines().getFirst().part().text()).isEqualTo("Ask him");
+    }
+
+    @Test
+    void aLineIsLiveForHalfAMinuteAfterItsLastChange() {
+        session("s", 6);
+        state.setLiveLine(line("s", "live", ALL));
+        line("s", "other", ALL);
+
+        state.setLiveAt(TUESDAY.minusSeconds(29));
+        assertThat(visibility.of(SAM_READS).page("s").orElseThrow().lines())
+                .extracting(VisibleLine::isLive).containsExactly(true, false);
+
+        state.setLiveAt(TUESDAY.minusSeconds(30));
+        assertThat(visibility.of(SAM_READS).page("s").orElseThrow().lines())
+                .extracting(VisibleLine::isLive).containsExactly(false, false);
+    }
+
+    @Test
+    void aPlayerSeesAnEmptyLineOnlyWhileItIsLive() {
+        session("s", 6);
+        JournalPart line = line("s", "live", ALL);
+        line.setBody("");
+        state.setLiveLine(line);
+
+        state.setLiveAt(TUESDAY);
+        assertThat(lineIds(visibility.of(SAM_READS))).containsExactly("live");
+
+        state.setLiveAt(TUESDAY.minusMinutes(1));
+        assertThat(lineIds(visibility.of(SAM_READS))).isEmpty();
+        assertThat(lineIds(visibility.of(GAME_MASTER))).containsExactly("live");
+    }
+
+    @Test
+    void whatRunsAndLiesOnTheTableIsKnownToThoseWhoSeeThePage() {
+        session("s", 6);
+        state.setRunningPage(pages.getFirst());
+        state.setShownPage(page("shown", ALL));
+        state.setShownAt(MONDAY);
+
+        for (JournalViewer viewer : List.of(GAME_MASTER, SAM_READS)) {
+            VisibleJournal journal = visibility.of(viewer);
+            assertThat(journal.runningSession()).map(VisiblePage::id).contains("s");
+            assertThat(journal.table()).isEqualTo(new VisibleTable("shown", MONDAY));
+        }
+    }
+
+    /** It never gets there. If it did, nobody may learn of it. */
+    @Test
+    void aPageThatIsNotForEveryoneIsNeverOnTheTable() {
+        state.setShownPage(page("shown", SOME, SAM));
+        state.setShownAt(MONDAY);
+
+        assertThat(visibility.of(new JournalViewer(CAMPAIGN, KIM, false)).table()).isNull();
+        assertThat(visibility.forTable(visibility.of(SAM_READS)).table()).isNull();
+    }
+
+    @Test
+    void inAnEndedCampaignNothingGoesOn() {
+        session("s", 6);
+        state.setRunningPage(pages.getFirst());
+        state.setLiveLine(line("s", "live", ALL));
+        state.setLiveAt(TUESDAY);
+        state.setShownPage(page("shown", ALL));
+        state.setShownAt(MONDAY);
+        campaign.endCampaign();
+
+        for (JournalViewer viewer : List.of(GAME_MASTER, SAM_READS)) {
+            VisibleJournal journal = visibility.of(viewer);
+            assertThat(journal.table()).isNull();
+            assertThat(journal.runningSession()).isEmpty();
+            assertThat(journal.page("s").orElseThrow().lines().getFirst().isLive()).isFalse();
+        }
+    }
+
+    @Test
+    void aPlayerSeesTheFearOnlyIfItIsShared() {
+        assertThat(visibility.of(GAME_MASTER).fear()).isEqualTo(new VisibleFear(7, false));
+        assertThat(visibility.of(SAM_READS).fear()).isNull();
+
+        campaign.setFearShared(true);
+
+        assertThat(visibility.of(SAM_READS).fear()).isEqualTo(new VisibleFear(7, true));
+        assertThat(visibility.forTable(visibility.of(SAM_READS)).fear()).isEqualTo(new VisibleFear(7, true));
+    }
+
+    @Test
+    void onlyAGameMasterLearnsWhatWasShownInASession() {
+        session("s", 6);
+        JournalShowing showing = new JournalShowing(pages.getFirst(), page("shown", ALL), MONDAY);
+        when(showingRepository.findAllOfCampaign(CAMPAIGN)).thenReturn(List.of(showing));
+
+        assertThat(visibility.of(GAME_MASTER).page("s").orElseThrow().shown()).containsExactly("shown");
+        assertThat(visibility.of(SAM_READS).page("s").orElseThrow().shown()).isEmpty();
+    }
+
     // ==================== helpers ====================
 
     private JournalPage page(String id, JournalAudienceKind audience, Long... grantedTo) {
@@ -336,6 +480,10 @@ class JournalVisibilityTest {
         return part;
     }
 
+    private JournalPart line(String pageId, String id, JournalAudienceKind audience, Long... grantedTo) {
+        return JournalFixture.asLine(part(pageId, id, audience, grantedTo));
+    }
+
     private void character(Long sheetId, String name) {
         when(characterRepository.findCharacters(CAMPAIGN)).thenReturn(List.of(new CharacterRow(sheetId, name, 3)));
         when(characterRepository.findAncestries(CAMPAIGN))
@@ -346,6 +494,10 @@ class JournalVisibilityTest {
 
     private static List<String> pageIds(VisibleJournal journal) {
         return journal.pages().stream().map(VisiblePage::id).toList();
+    }
+
+    private static List<String> lineIds(VisibleJournal journal) {
+        return journal.page("s").orElseThrow().lines().stream().map(line -> line.part().id()).toList();
     }
 
     private static List<String> partIds(VisibleJournal journal, String pageId) {

@@ -28,9 +28,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
 import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -335,6 +337,19 @@ class JournalStatusIntegrationTest {
     }
 
     @Test
+    void theRunningSessionIsNotTheLastOne() throws Exception {
+        JournalPage running = session("Tonight", 8, JournalAudienceKind.ALL);
+        JournalPage flood = session("The flood", 7, JournalAudienceKind.ALL);
+        asLine(fixture.part(flood, JournalAudienceKind.ALL, null, "Maren is *free*"));
+        fixture.state(campaign, running, null, null);
+
+        ask(get(JOURNAL, campaign.getId()), sam)
+                .andExpect(jsonPath("$.pages[0].session.running").value(true))
+                .andExpect(jsonPath("$.lastTime.id").value(flood.getId()))
+                .andExpect(jsonPath("$.lastTime.excerpt").value("Maren is free"));
+    }
+
+    @Test
     void theLineUnderTheTitleStandsForTheSession() throws Exception {
         JournalPage flood = session("The flood", 7, JournalAudienceKind.ALL);
         flood.setSummary("Maren is free");
@@ -377,6 +392,20 @@ class JournalStatusIntegrationTest {
                         [ { "pageId": "%s", "kind": "PERSON", "title": "Silas", "snippet": "Runs the inn",
                             "audience": { "kind": "GM" } } ]
                         """.formatted(silas.getId()), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void aSearchFindsLines() throws Exception {
+        JournalPage session = session("Tonight", 8, JournalAudienceKind.ALL);
+        String line = asLine(fixture.part(session, JournalAudienceKind.ALL, null, "The bell rings")).getId();
+        String hidden = asLine(fixture.part(session, JournalAudienceKind.GM, null, "A second bell")).getId();
+
+        ask(get(JOURNAL + "/search", campaign.getId()).param("q", "bell"), sam)
+                .andExpect(jsonPath("$[*].partId", contains(line)));
+        ask(get(JOURNAL + "/search", campaign.getId()).param("q", "second"), sam).andExpect(jsonPath("$").isEmpty());
+        ask(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "second"), gameMaster)
+                .andExpect(jsonPath("$[0].partId").value(hidden))
+                .andExpect(jsonPath("$[0].audience.kind").value("GM"));
     }
 
     @Test

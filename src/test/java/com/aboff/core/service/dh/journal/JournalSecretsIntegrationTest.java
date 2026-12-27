@@ -6,9 +6,11 @@ import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.Role;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
 import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -99,7 +102,13 @@ class JournalSecretsIntegrationTest {
     private JournalPage harbor;
     private JournalPage silas;
     private JournalPage pageForSam;
-    private String foreignPageId;
+    private JournalPage session;
+    private JournalPart partForSam;
+    private JournalPart lineForSam;
+    private JournalPart liveLine;
+
+    /** A page and a line of another campaign. */
+    private final List<String> foreignIds = new ArrayList<>();
 
     /** IDs no player may ever read. */
     private final List<String> hiddenFromAll = new ArrayList<>();
@@ -158,6 +167,7 @@ class JournalSecretsIntegrationTest {
     private List<Call> readerCalls() {
         List<Call> calls = new ArrayList<>();
         calls.add(new Call(HttpMethod.GET, JOURNAL, campaign.getId()));
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/table", campaign.getId()));
         for (String pageId : allPageIds()) {
             calls.add(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), pageId));
         }
@@ -179,6 +189,19 @@ class JournalSecretsIntegrationTest {
             calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId)
                     .withBody("{ \"version\": 0, \"kind\": \"OTHER\", \"title\": \"Mine\", \"parts\": [] }"));
             calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId));
+            calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/table", campaign.getId())
+                    .withBody("{ \"pageId\": \"%s\", \"share\": true }".formatted(pageId)));
+        }
+        calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/table", campaign.getId()));
+        calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/fear", campaign.getId()).withBody("{ \"shared\": true }"));
+        calls.add(new Call(HttpMethod.POST, JOURNAL + "/gm/sessions", campaign.getId()).withBody("{ }"));
+        calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/sessions/running", campaign.getId()));
+        calls.add(new Call(HttpMethod.POST, JOURNAL + "/gm/lines", campaign.getId())
+                .withBody("{ \"text\": \"Mine\", \"audience\": { \"kind\": \"ALL\" }, \"live\": true }"));
+        for (String lineId : allLineIds()) {
+            calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/lines/{lineId}", campaign.getId(), lineId)
+                    .withBody("{ \"text\": \"Mine\", \"live\": true }"));
+            calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/lines/{lineId}", campaign.getId(), lineId));
         }
         String hiddenPage = "{ \"type\": \"PAGE\", \"id\": \"%s\", \"audience\": { \"kind\": \"%s\" } }";
         String asItIs = hiddenPage.formatted(hiddenFromAll.getFirst(), "GM");
@@ -193,6 +216,13 @@ class JournalSecretsIntegrationTest {
     private List<String> allPageIds() {
         return Stream.concat(
                 entityManager.createQuery("SELECT p.id FROM JournalPage p", String.class).getResultStream(),
+                Stream.of(UNKNOWN_ID)).toList();
+    }
+
+    private List<String> allLineIds() {
+        return Stream.concat(
+                entityManager.createQuery("SELECT p.id FROM JournalPart p WHERE p.isLine = TRUE", String.class)
+                        .getResultStream(),
                 Stream.of(UNKNOWN_ID)).toList();
     }
 
@@ -231,8 +261,9 @@ class JournalSecretsIntegrationTest {
 
         Campaign elsewhere = fixture.campaign("Another campaign", stranger);
         JournalPage foreign = fixture.openPage(elsewhere, JournalPageKind.OTHER, MARKER);
-        foreignPageId = foreign.getId();
-        hiddenFromAll.add(foreignPageId);
+        foreignIds.add(foreign.getId());
+        foreignIds.add(asLine(fixture.part(foreign, JournalAudienceKind.ALL, null, MARKER)).getId());
+        hiddenFromAll.addAll(foreignIds);
 
         pageForSam = fixture.pageFor(campaign, JournalPageKind.HISTORY, SAM_ONLY, sam);
         pageForSam.setSummary(SAM_ONLY);
@@ -242,15 +273,32 @@ class JournalSecretsIntegrationTest {
         harbor.setSummary("Busy [day](page:%s) and night".formatted(secret.getId()));
         fillWithSecrets(harbor, List.of(secret, takenBack, foreign));
         fixture.part(harbor, JournalAudienceKind.ALL, null, linksInEverySpelling(pageForSam.getId(), SAM_ONLY));
-        onlyForSam.add(fixture.partFor(harbor, SAM_ONLY, SAM_ONLY, sam).getId());
+        partForSam = fixture.partFor(harbor, SAM_ONLY, SAM_ONLY, sam);
+        onlyForSam.add(partForSam.getId());
 
         fillWithSecrets(pageForSam, List.of(secret));
         fixture.part(pageForSam, JournalAudienceKind.ALL, SAM_ONLY,
                 "%s. Back to the [harbor](page:%s)".formatted(SAM_ONLY, harbor.getId()));
         fixture.part(secret, JournalAudienceKind.ALL, MARKER,
                 "%s went to the [harbor](page:%s)".formatted(MARKER, harbor.getId()));
+        storeSession(secret);
         fixture.done();
         makeEverythingNew();
+    }
+
+    /** A session everyone sees, in the middle of play: the harbor is on the table, a line is live. */
+    private void storeSession(JournalPage secret) {
+        session = fixture.openPage(campaign, JournalPageKind.SESSION, "Tonight");
+        session.setSessionNumber(6);
+        hiddenFromAll.add(asLine(fixture.part(session, JournalAudienceKind.GM, null, MARKER)).getId());
+        hiddenFromAll.add(asLine(fixture.partFor(session, null, MARKER, kicked)).getId());
+        lineForSam = asLine(fixture.partFor(session, null, SAM_ONLY, sam));
+        onlyForSam.add(lineForSam.getId());
+        asLine(fixture.part(session, JournalAudienceKind.ALL, null, linksInEverySpelling(secret.getId(), MARKER)));
+        liveLine = asLine(fixture.part(session, JournalAudienceKind.ALL, null,
+                linksInEverySpelling(pageForSam.getId(), SAM_ONLY)));
+        fixture.state(campaign, session, harbor, liveLine);
+        fixture.persist(new JournalShowing(session, secret, LocalDateTime.now()));
     }
 
     /** So that whatever somebody may see is among their news. */
@@ -399,10 +447,11 @@ class JournalSecretsIntegrationTest {
 
     /** One campaign's game master is nobody in another one, also with an ID from there. */
     @Test
-    void aGameMasterReachesNoPageOfAnotherCampaign() throws Exception {
+    void aGameMasterReachesNothingOfAnotherCampaign() throws Exception {
         Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), UNKNOWN_ID), gameMaster, null);
         for (Call call : gameMasterCalls()) {
-            if (List.of(call.variables()).contains(foreignPageId)) {
+            if (foreignIds.stream().anyMatch(id -> List.of(call.variables()).contains(id)
+                    || call.body() != null && call.body().contains(id))) {
                 assertThat(ask(call, gameMaster, null)).as(call.endpoint()).isEqualTo(unknown);
             }
         }
@@ -413,7 +462,7 @@ class JournalSecretsIntegrationTest {
         Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), UNKNOWN_ID),
                 kim, null);
         assertThat(unknown.status()).isEqualTo(404);
-        Set<String> visible = Set.of(harbor.getId(), silas.getId());
+        Set<String> visible = Set.of(harbor.getId(), silas.getId(), session.getId());
         for (String pageId : allPageIds()) {
             Answer answer = ask(
                     new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), pageId), kim, null);
@@ -440,11 +489,64 @@ class JournalSecretsIntegrationTest {
         Answer answer = ask(
                 new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), harbor.getId()), sam, null);
 
-        assertThat(answer.body()).contains(SAM_ONLY).contains(onlyForSam);
+        assertThat(answer.body()).contains(SAM_ONLY, pageForSam.getId(), partForSam.getId());
         assertThat(ask(new Call(HttpMethod.GET, JOURNAL, campaign.getId()), sam, null).body())
                 .contains("\"news\":[{").contains(pageForSam.getId());
         assertThat(ask(new Call(HttpMethod.GET, JOURNAL + "/search?q=" + SAM_ONLY, campaign.getId()), sam, null).body())
                 .contains(onlyForSam);
+        assertThat(ask(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), session.getId()), sam, null)
+                .body()).contains(lineForSam.getId(), liveLine.getId());
+    }
+
+    /** What is for Sam alone isn't on the table, not even when Sam looks. */
+    @Test
+    void theTableIsTheSameForEveryone() throws Exception {
+        Call table = new Call(HttpMethod.GET, JOURNAL + "/table", campaign.getId());
+        Answer forKim = ask(table, kim, null);
+
+        assertThat(forKim.body()).contains(harbor.getId(), liveLine.getId()).doesNotContain(SAM_ONLY, MARKER);
+        assertThat(ask(table, sam, null)).isEqualTo(forKim);
+        assertThat(ask(table, adminWhoPlays, null)).isEqualTo(forKim);
+    }
+
+    /** Outside the journal, moderators and above see it like everything else that game masters see. */
+    @Test
+    void nobodyLearnsOfTheFearUntilItIsShared() throws Exception {
+        for (User player : List.of(sam, kim)) {
+            for (Call call : calls()) {
+                assertThat(ask(call, player, null).body()).as(call.endpoint()).doesNotContainIgnoringCase("fear");
+            }
+        }
+        for (Call call : journalCalls()) {
+            assertThat(ask(call, adminWhoPlays, null).body()).as(call.endpoint()).doesNotContainIgnoringCase("fear");
+        }
+    }
+
+    /** What is hidden can change as it likes: the answers that are asked for all the time stay the same. */
+    @Test
+    void aHiddenLineChangesNothingForTheOthers() throws Exception {
+        List<Call> watched = List.of(
+                new Call(HttpMethod.GET, JOURNAL, campaign.getId()),
+                new Call(HttpMethod.GET, JOURNAL + "/status", campaign.getId()),
+                new Call(HttpMethod.GET, JOURNAL + "/table", campaign.getId()),
+                new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), session.getId()));
+        List<Answer> before = new ArrayList<>();
+        for (Call call : watched) {
+            before.add(ask(call, kim, null));
+        }
+
+        Answer line = ask(new Call(HttpMethod.POST, JOURNAL + "/gm/lines", campaign.getId())
+                .withBody("{ \"text\": \"%s\", \"audience\": { \"kind\": \"GM\" } }".formatted(MARKER)), gameMaster, null);
+        assertThat(line.status()).isEqualTo(201);
+        String lineId = JsonPath.read(line.body(), "$.line.id");
+        assertThat(ask(new Call(HttpMethod.PUT, JOURNAL + "/gm/audience", campaign.getId())
+                .withBody("""
+                        { "type": "PART", "id": "%s", "audience": { "kind": "SOME", "userIds": [%d] }, "openPage": true }
+                        """.formatted(lineId, sam.getId())), gameMaster, null).status()).isEqualTo(200);
+
+        for (int i = 0; i < watched.size(); i++) {
+            assertThat(ask(watched.get(i), kim, null)).as(watched.get(i).endpoint()).isEqualTo(before.get(i));
+        }
     }
 
     /**

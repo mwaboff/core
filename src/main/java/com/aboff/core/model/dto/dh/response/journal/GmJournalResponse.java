@@ -17,6 +17,8 @@ import java.util.List;
  * @param npcs the NPCs of the campaign
  * @param players everyone a page can be for by name
  * @param nextSessionNumber the number a new session gets if it is made without one
+ * @param table what is on the table, left out if there is nothing
+ * @param fear the Fear, and whether players see it
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GmJournalResponse(
@@ -27,7 +29,9 @@ public record GmJournalResponse(
         List<JournalCharacterResponse> characters,
         List<JournalNpcResponse> npcs,
         List<Player> players,
-        int nextSessionNumber) {
+        int nextSessionNumber,
+        JournalTableNoteResponse table,
+        GmJournalFearResponse fear) {
 
     /**
      * A page in the list.

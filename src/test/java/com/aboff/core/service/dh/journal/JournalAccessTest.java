@@ -173,6 +173,16 @@ class JournalAccessTest {
     }
 
     @Test
+    void theTextOfALineLocksTheCampaignButIsNotAnnounced() {
+        assertThat(access.gameMasterForLine(CAMPAIGN, auth(gameMaster)))
+                .isEqualTo(new JournalViewer(CAMPAIGN, gameMaster.getId(), true));
+
+        verify(campaignRepository, never()).findActiveById(CAMPAIGN);
+        verifyNoInteractions(eventPublisher);
+        assertNotFound(() -> access.gameMasterForLine(CAMPAIGN, auth(sam)));
+    }
+
+    @Test
     void nobodyElseChangesAnything() {
         assertNotFound(() -> access.gameMasterForChange(CAMPAIGN, auth(sam)));
         assertNotFound(() -> access.gameMasterForChange(CAMPAIGN, auth(owner)));
