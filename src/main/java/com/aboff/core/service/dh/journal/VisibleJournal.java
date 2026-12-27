@@ -26,7 +26,8 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
     }
 
     /**
-     * Finds the other pages that link to a page.
+     * Finds the other pages that link to a page from the text of a part. Titles, headings and
+     * summaries are plain text and don't count.
      *
      * @param pageId the ID of the page
      * @return the pages with a link in a text the viewer may see

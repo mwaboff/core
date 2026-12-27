@@ -19,6 +19,8 @@ class JournalTextTest {
                 .replace(OPEN, "OPEN");
     }
 
+    // ==================== what stays ====================
+
     @Test
     void noTextStaysNoText() {
         assertThat(JournalText.forReader(null, Set.of())).isNull();
@@ -30,34 +32,33 @@ class JournalTextTest {
             "Ask [Silas](page:OPEN).",
             "Ask [Silas](page:OPEN \"The innkeeper\").",
             "Ask [Silas](<page:OPEN>) or [Pell][p].\n\n[p]: page:OPEN 'The guard'",
-            "Ask <page:OPEN>, `page:OPEN`, page:OPEN",
+            "Ask <page:OPEN>, `page:OPEN`, page&#58;OPEN, PAGE:OPEN",
             "See page:12, [the rules](https://example.test/page:12) and [this] (aside)",
+            "Front page: investigating the murder",
+            "Page:\nEntertainment",
+            "The last page: 100% true & more\npicture: a harbor, page",
             "A list:\n- [ ] open\n- [x] done\n\n> C:\\temp\\ 100% & more $1 \\1",
-            "Home page: international cooperation",
-            "Emoji \uD83D\uDC09, [unclosed, closed], ](, []()"
+            "Emoji \uD83D\uDC09, [unclosed, closed], ](, []()\n\n\n  \nEnd\n"
     })
     void whatTheReaderMaySeeStaysAsTyped(String text) {
         assertThat(forReader(text)).isEqualTo(text);
     }
 
+    // ==================== ordinary links ====================
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {
             "Ask [Silas](page:HIDDEN).|Ask Silas.",
             "Ask [Silas](page:HIDDEN \"The (real) traitor\").|Ask Silas.",
-            "Ask [Silas](page:HIDDEN 'The \\' traitor)').|Ask Silas.",
+            "Ask [Silas](page:HIDDEN 'The \"traitor\"').|Ask Silas.",
             "Ask [Silas](page:HIDDEN (The traitor)).|Ask Silas.",
-            "Ask [Silas](<page:HIDDEN> \"The traitor\").|Ask Silas.",
             "Ask [Silas]( page:HIDDEN ).|Ask Silas.",
-            "Ask [Silas](page:HIDDEN#debts).|Ask Silas.",
             "Ask [Silas](page:unknown).|Ask Silas.",
             "Ask [Silas](page:).|Ask Silas.",
             "Ask [Silas](PAGE:HIDDEN).|Ask Silas.",
-            "Ask [Silas](page\\:HIDDEN).|Ask Silas.",
-            "Ask [Silas](page&#x3a;HIDDEN).|Ask Silas.",
             "Ask [**Silas** [sic]](page:HIDDEN).|Ask **Silas** [sic].",
             "Ask [a \\] b](page:HIDDEN).|Ask a \\] b.",
             "[Silas](page:HIDDEN) and [Pell](page:OPEN)|Silas and [Pell](page:OPEN)",
-            "[Pell](page:OPEN \"page:HIDDEN\")|[Pell](page:OPEN \"\")",
             "[[Silas](page:HIDDEN)](page:HIDDEN)|Silas"
     })
     void aLinkToAHiddenPageBecomesItsWords(String text, String expected) {
@@ -74,43 +75,103 @@ class JournalTextTest {
         assertThat(forReader(text)).isEqualTo(expected);
     }
 
+    // ==================== everything else ====================
+
     @ParameterizedTest
-    @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {
-            "<page:HIDDEN>.|.",
-            "Look at page:HIDDEN.|Look at .",
-            "Look at `page:HIDDEN`|Look at ``",
-            "[r]: page:HIDDEN \"The traitor\"|''",
-            "> [r]: <page:HIDDEN> (The traitor) |'>  '",
-            "[never closed](page:HIDDEN|[never closed](",
-            "\\[no link](page:HIDDEN)|\\[no link]()"
+    @ValueSource(strings = {
+            "Ask [Silas](page:HIDDEN#a(b)c \"secret\")",
+            "Ask [Silas](page:HIDDEN(x) \"secret\")",
+            "Ask [Silas](page:HIDDEN\\) \"secret\")",
+            "Ask [Silas](page:HIDDEN 'the \\' secret')",
+            "Ask [Silas](<page:HIDDEN> \"secret\")",
+            "Ask [Silas](p&#97;ge:HIDDEN \"secret\")",
+            "Ask [Silas](page&#x3A;HIDDEN \"secret\")",
+            "Ask [Silas](page&amp;colon;HIDDEN \"secret\")",
+            "Ask [Silas](p%61ge%3aHIDDEN \"secret\")",
+            "Ask [Silas](page\\:HIDDEN \"secret\")",
+            "Ask [Silas](pa\u200Bge:&Tab;HIDDEN \"secret\")",
+            "Ask [Silas](page:&#104;8d2enh8d2en \"secret\")",
+            "Ask [Silas](page: HIDDEN \"secret\")",
+            "Ask [Pell](page:OPEN \"page:HIDDEN secret\")",
+            "[r]: page:HIDDEN \"secret\"",
+            "[r]: page:HIDDEN#a(b) \"secret\"",
+            "[r]: <page:HIDDEN#a b> \"secret\"",
+            "> [r]: <page:HIDDEN> (secret)",
+            "<page:HIDDEN>",
+            "`page:HIDDEN`",
+            "It's page:HIDDEN",
+            "[never closed page:HIDDEN]"
     })
-    void nothingIsLeftOfAnyOtherReferenceToAHiddenPage(String text, String expected) {
-        assertThat(forReader(text)).isEqualTo(expected);
+    void aLineWithAnyOtherReferenceToAHiddenPageGoes(String line) {
+        assertThat(forReader("Before\n" + line + "\nAfter")).isEqualTo("Before\nAfter");
+        assertThat(forReader(line)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "[r]: page:HIDDEN\n  \"secret\"",
+            "> [r]:\n> page:HIDDEN\n> \"secret\"",
+            "[the secret]:\npage:HIDDEN",
+            "[the\nsecret]: page:HIDDEN",
+            "[r]: page:HIDDEN \"the\nsecret\"",
+            "[r]: page:HIDDEN 'the\nsecret'",
+            "[r]: page:HIDDEN (the\nsecret)",
+            "[Silas](page:HIDDEN\n\"secret\")",
+            "[Silas](page:HIDDEN \"the\nsecret\")",
+            "[Silas](\npage:HIDDEN\n'secret')",
+            "[Silas](page:HIDDEN\\)\n\"secret\")",
+            "[Silas](page:HIDDEN \"never closed\nsecret",
+            "<a title=\"secret\"\nhref=\"page:HIDDEN\">Silas</a>",
+            "[a `]` b](page:HIDDEN \"secret\")",
+            "page:\nHIDDEN secret"
+    })
+    void aReferenceOverSeveralLinesTakesItsParagraph(String lines) {
+        assertThat(forReader("Before\n\n" + lines + "\n\nAfter")).isEqualTo("Before\n\n\nAfter");
     }
 
     @Test
-    void theTitleOfADefinitionMayStandOnTheNextLine() {
-        assertThat(forReader("[Silas][r]\n\n[r]: page:HIDDEN\n  \"The traitor\"\nMore"))
-                .isEqualTo("[Silas][r]\n\n\nMore");
+    void theVisibleWordsOfAReferenceLinkStay() {
+        assertThat(forReader("[Silas][r] waits\n\n[r]: page:HIDDEN\n\"secret\"\n\nMore"))
+                .isEqualTo("[Silas][r] waits\n\n\nMore");
     }
 
+    /** Every head with every address and every title, on one line or on several. */
     @Test
-    void aLinkThatIsNeverClosedDoesNotTakeTheNextParagraphWithIt() {
-        assertThat(forReader("[Silas](page:HIDDEN \"The\n\nNext) paragraph"))
-                .isEqualTo("[Silas]( \"The\n\nNext) paragraph");
+    void noTitleIsLeftInAnyCombination() {
+        String[] heads = {"[Silas](", "![Silas](", "[a `]` b](", "[a [b] c](", "[r]: ", "> [r]: ", "- [Silas]("};
+        String[] addresses = {"page:HIDDEN", "<page:HIDDEN>", "page:HIDDEN#x", "page:HIDDEN(x)", "page:HIDDEN\\)",
+                "page&#58;HIDDEN", "&#112;age:HIDDEN", "page%3AHIDDEN", "pa\\ge\\:HIDDEN", "picture:HIDDEN"};
+        String[] gaps = {" ", "\n", "\n  ", "\n> "};
+        String[] titles = {"\"SECRET\"", "'SECRET'", "(SECRET)", "\"a\nSECRET\"", "'a\nSECRET'", "(a\nSECRET)",
+                "\"a \\\" SECRET\"", "'it\\'s SECRET'"};
+        for (String head : heads) {
+            for (String address : addresses) {
+                for (String gap : gaps) {
+                    for (String title : titles) {
+                        String text = head + address + gap + title + (head.endsWith("(") ? ")" : "");
+                        assertThat(forReader("Before\n\n" + text + "\n\nAfter")).as(text)
+                                .startsWith("Before\n").endsWith("\nAfter").doesNotContain("SECRET", HIDDEN);
+                    }
+                }
+            }
+        }
     }
 
     @Test
     void theLongestTextIsReadWithoutTrouble() {
-        for (String repeated : new String[] {"[", "]", "\\", "[](page:HIDDEN \"", "[](page:HIDDEN (", "![", "<page:"}) {
+        for (String repeated : new String[] {"[", "]", "\\", "[](page:HIDDEN \"", "[](page:HIDDEN (", "![", "<page:",
+                "&amp;", "&#", "%25", "page ", "page:HIDDEN\n", "\n", "'"}) {
             String text = repeated.repeat(50_000 / repeated.length());
             assertThat(forReader(text)).doesNotContain(HIDDEN);
         }
     }
 
+    // ==================== mentions ====================
+
     @Test
     void mentionsFindsAPageHoweverItIsWritten() {
         assertThat(JournalText.mentions("[Silas](page:" + OPEN + ")", OPEN)).isTrue();
+        assertThat(JournalText.mentions("[Silas](page&#58;" + OPEN + ")", OPEN)).isTrue();
         assertThat(JournalText.mentions("<page:" + OPEN + ">", OPEN)).isTrue();
         assertThat(JournalText.mentions("[r]: page:" + OPEN + " 'Silas'", OPEN)).isTrue();
     }

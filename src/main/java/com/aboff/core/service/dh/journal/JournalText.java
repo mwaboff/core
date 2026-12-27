@@ -3,7 +3,10 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.annotation.RandomIdGenerator;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -15,29 +18,37 @@ import java.util.regex.Pattern;
  */
 final class JournalText {
 
-    /** The start of a reference, with every way to write its colon. */
-    private static final String REFERENCE = "(page|picture)\\\\?(?::|%3A|&#0*58;|&#x0*3A;|&colon;)";
+    /** What follows the words of a link as the editor writes it: {@code (page:ID)} or {@code (page:ID "title")}. */
+    private static final Pattern ADDRESS = Pattern.compile("""
+            \\([ \\t]*+(page|picture):([\\w-]*+)[ \\t]*+\
+            (?:"[^"\\\\\\n]*+"|'[^'\\\\\\n]*+'|\\([^()\\\\\\n]*+\\))?+[ \\t]*+\\)""", Pattern.CASE_INSENSITIVE);
 
-    /**
-     * What comes after the brackets with the words: {@code (page:ID} in a link, {@code : page:ID} in
-     * the definition of a reference link.
-     */
-    private static final Pattern ADDRESS = Pattern.compile(
-            "([(:])\\s*+<?\\s*+" + REFERENCE + "([\\w-]*+)[^\\s()<>]*+>?", Pattern.CASE_INSENSITIVE);
+    /** A reference in a {@link #decoded} text, whatever stands around it. */
+    private static final Pattern REFERENCE = Pattern.compile(
+            "(page|picture)\\s*+:(\\s*+)([" + RandomIdGenerator.ALPHABET + "]{" + RandomIdGenerator.LENGTH + ",}+)");
 
-    /** A reference anywhere in a text. Only with a whole ID, so that "page:12" can be written. */
-    private static final Pattern ANYWHERE = Pattern.compile(
-            "<?" + REFERENCE + "([" + RandomIdGenerator.ALPHABET + "]{" + RandomIdGenerator.LENGTH + ",}+)"
-                    + "(?:[?#/][^\\s()<>]*+)?+>?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ENTITY = Pattern.compile("&(?:#x([0-9a-f]++);?|#([0-9]++);?|([a-z][a-z0-9]*+);)");
+    private static final Pattern PERCENT_CODE = Pattern.compile("%([0-9a-f]{2})");
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cf}\\p{Cntrl}&&[^\\t\\n]]");
+
+    private static final Pattern BLANK_LINES = Pattern.compile("(?<=\\n)(?=[ \\t]*+\\n)");
+    private static final Pattern ESCAPED = Pattern.compile("\\\\.");
+    private static final Pattern OPEN_SINGLE_QUOTE = Pattern.compile("(?:^|\\s)'[^']*+$");
+    private static final Pattern STARTS_WITH_TITLE = Pattern.compile("[\\s>*+-]*+[\"'(]");
 
     private JournalText() {
         // Utility class — prevent instantiation.
     }
 
     /**
-     * Takes out every reference to something the reader may not see, or that doesn't exist. The words
-     * of a link stay as plain words; its address and title go. A picture goes altogether, and so does
-     * the definition of a reference link. All else stays as typed.
+     * Takes out every reference to something the reader may not see, or that doesn't exist.
+     * <ol>
+     *   <li>The words of an ordinary link stay as plain words; its address and title go. A picture
+     *       goes altogether.</li>
+     *   <li>Markdown knows many other ways to write a reference, each with places for words that
+     *       aren't shown. A line that still has one goes as a whole. So does its paragraph if the
+     *       line doesn't seem to be all of it.</li>
+     * </ol>
      *
      * @param text Markdown, or null
      * @param visiblePageIds the pages the reader may see
@@ -47,8 +58,15 @@ final class JournalText {
         if (text == null) {
             return null;
         }
-        return ANYWHERE.matcher(withoutHiddenLinks(text, visiblePageIds)).replaceAll(match ->
-                isVisible(match, 1, visiblePageIds) ? Matcher.quoteReplacement(match.group()) : "");
+        String withoutLinks = withoutHiddenLinks(text, visiblePageIds);
+        if (!hasHiddenReference(withoutLinks, visiblePageIds)) {
+            return withoutLinks;
+        }
+        StringBuilder result = new StringBuilder(withoutLinks.length());
+        for (String paragraph : BLANK_LINES.split(withoutLinks)) {
+            result.append(withoutHiddenLines(paragraph, visiblePageIds));
+        }
+        return result.toString();
     }
 
     /**
@@ -59,7 +77,7 @@ final class JournalText {
      * @return true if it does, in whichever way it is written
      */
     static boolean mentions(String text, String pageId) {
-        return ANYWHERE.matcher(text).results().anyMatch(match -> isVisible(match, 1, Set.of(pageId)));
+        return REFERENCE.matcher(decoded(text)).results().anyMatch(match -> isVisible(match, 1, 3, Set.of(pageId)));
     }
 
     /**
@@ -84,13 +102,10 @@ final class JournalText {
             if (character == ']' && !openBrackets.isEmpty()) {
                 int start = openBrackets.pop();
                 address.region(position + 1, text.length());
-                if (address.lookingAt() && !isVisible(address, 2, visiblePageIds)) {
-                    int end = endOfLink(text, address);
-                    if (end != -1) {
-                        keepWordsOnly(result, start, address);
-                        position = end;
-                        continue;
-                    }
+                if (address.lookingAt() && !isVisible(address, 1, 2, visiblePageIds)) {
+                    keepWordsOnly(result, start, address);
+                    position = address.end();
+                    continue;
                 }
             }
             result.append(character);
@@ -99,71 +114,113 @@ final class JournalText {
         return result.toString();
     }
 
-    /** Leaves the words of a link. Nothing is left of a picture or a definition. */
+    /** Leaves the words of a link, and nothing of a picture. */
     private static void keepWordsOnly(StringBuilder result, int start, MatchResult address) {
-        boolean isPicture = start > 0 && result.charAt(start - 1) == '!'
-                && address.group(2).equalsIgnoreCase("picture");
-        if (isDefinition(address)) {
-            result.setLength(start);
-        } else if (isPicture) {
+        if (start > 0 && result.charAt(start - 1) == '!' && address.group(1).equalsIgnoreCase("picture")) {
             result.setLength(start - 1);
         } else {
             result.deleteCharAt(start);
         }
     }
 
-    private static boolean isDefinition(MatchResult address) {
-        return address.group(1).equals(":");
-    }
-
-    /**
-     * Finds the end of a link or definition, title included.
-     *
-     * @return the position after it, or -1 if the brackets of a link are never closed
-     */
-    private static int endOfLink(String text, MatchResult address) {
-        int paragraphEnd = text.indexOf("\n\n", address.end());
-        int limit = paragraphEnd == -1 ? text.length() : paragraphEnd;
-        int titleEnd = endOfTitle(text, address.end(), limit);
-        if (isDefinition(address)) {
-            return titleEnd;
+    /** Drops each line with a hidden reference, or the paragraph if that isn't enough. */
+    private static String withoutHiddenLines(String paragraph, Set<String> visiblePageIds) {
+        if (!hasHiddenReference(paragraph, visiblePageIds)) {
+            return paragraph;
         }
-        int closingBracket = text.indexOf(')', titleEnd);
-        return closingBracket == -1 || closingBracket >= limit ? -1 : closingBracket + 1;
-    }
-
-    /**
-     * Skips the title behind an address: "…", '…' or (…).
-     *
-     * @return the position after it, or the start if there is none
-     */
-    private static int endOfTitle(String text, int start, int limit) {
-        int position = start;
-        while (position < limit && Character.isWhitespace(text.charAt(position))) {
-            position++;
-        }
-        if (position == start || position == limit) {
-            return start;
-        }
-        char opening = text.charAt(position);
-        if (opening != '"' && opening != '\'' && opening != '(') {
-            return start;
-        }
-        char closing = opening == '(' ? ')' : opening;
-        for (position++; position < limit; position++) {
-            char character = text.charAt(position);
-            if (character == '\\') {
-                position++;
-            } else if (character == closing) {
-                return position + 1;
+        String end = paragraph.endsWith("\n") ? "\n" : "";
+        List<String> lines = paragraph.lines().toList();
+        List<String> kept = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            if (!hasHiddenReference(lines.get(i), visiblePageIds)) {
+                kept.add(lines.get(i));
+            } else if (!standsAlone(lines, i)) {
+                return end;
             }
         }
-        return start;
+        // A reference that is itself spread over two lines is in none of them.
+        String rest = String.join("\n", kept);
+        return hasHiddenReference(rest, visiblePageIds) ? end : rest + end;
+    }
+
+    /**
+     * Says whether a line with a reference holds all that belongs to it: every bracket and quote is
+     * closed, no name of a definition stands before it and no title after it.
+     */
+    private static boolean standsAlone(List<String> lines, int index) {
+        String line = ESCAPED.matcher(lines.get(index).replaceFirst("^[\\s>]*+", "")).replaceAll("");
+        boolean isClosed = count(line, '(') == count(line, ')')
+                && count(line, '[') == count(line, ']')
+                && count(line, '<') == count(line, '>')
+                && count(line, '"') % 2 == 0
+                && !OPEN_SINGLE_QUOTE.matcher(line).find();
+        boolean followsName = index > 0 && lines.get(index - 1).stripTrailing().endsWith(":");
+        boolean precedesTitle = index + 1 < lines.size()
+                && STARTS_WITH_TITLE.matcher(lines.get(index + 1)).lookingAt();
+        return isClosed && !followsName && !precedesTitle;
+    }
+
+    private static long count(String line, char wanted) {
+        return line.chars().filter(character -> character == wanted).count();
+    }
+
+    private static boolean hasHiddenReference(String text, Set<String> visiblePageIds) {
+        return REFERENCE.matcher(decoded(text)).results()
+                .filter(JournalText::isReference)
+                .anyMatch(match -> !isVisible(match, 1, 3, visiblePageIds));
+    }
+
+    /**
+     * Tells a reference from a sentence such as "Front page: investigating the murder". After a space
+     * only something with a digit is taken for an ID.
+     */
+    private static boolean isReference(MatchResult match) {
+        return match.group(2).isEmpty() || match.group(3).chars().anyMatch(Character::isDigit);
+    }
+
+    /**
+     * Makes a copy for comparing: lower case, without backslashes and invisible characters, and with
+     * the character behind each entity and percent code. Codes may stand inside codes.
+     */
+    private static String decoded(String text) {
+        String copy = text.toLowerCase(Locale.ROOT);
+        for (int depth = 0; depth < 3; depth++) {
+            copy = ENTITY.matcher(copy).replaceAll(JournalText::entityValue);
+            copy = PERCENT_CODE.matcher(copy).replaceAll(match -> character(match.group(1), 16));
+        }
+        return INVISIBLE.matcher(copy.replace("\\", "")).replaceAll("");
+    }
+
+    private static String entityValue(MatchResult entity) {
+        if (entity.group(1) != null) {
+            return character(entity.group(1), 16);
+        }
+        if (entity.group(2) != null) {
+            return character(entity.group(2), 10);
+        }
+        return switch (entity.group(3)) {
+            case "colon" -> ":";
+            case "amp" -> "&";
+            case "percnt" -> "%";
+            default -> "";
+        };
+    }
+
+    /** Only letters, digits and signs matter in a reference; every other character becomes nothing. */
+    private static String character(String code, int radix) {
+        String digits = code.replaceFirst("^0++", "");
+        if (digits.isEmpty() || digits.length() > 3) {
+            return "";
+        }
+        int value = Integer.parseInt(digits, radix);
+        return value > ' ' && value < 127
+                ? Matcher.quoteReplacement(String.valueOf((char) value).toLowerCase(Locale.ROOT))
+                : "";
     }
 
     /** Campaigns have no pictures yet, so none is visible. */
-    private static boolean isVisible(MatchResult reference, int kindGroup, Set<String> visiblePageIds) {
+    private static boolean isVisible(MatchResult reference, int kindGroup, int idGroup, Set<String> visiblePageIds) {
         return reference.group(kindGroup).equalsIgnoreCase("page")
-                && visiblePageIds.contains(reference.group(kindGroup + 1));
+                && visiblePageIds.contains(reference.group(idGroup));
     }
 }

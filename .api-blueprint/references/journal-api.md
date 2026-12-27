@@ -72,7 +72,9 @@ Several ancestries, communities or classes are joined with ` / `. Missing ones a
 `text` is Markdown as typed, so escape it when showing it. A link to another page is
 `[words](page:ID)`, a picture is `![words](picture:ID)`. Before a player reads a text, the server takes
 out every reference to something they may not see or that doesn't exist: a link becomes its words, a
-picture goes.
+picture goes. This is for references written as above, with or without a title in quotes. With any other
+spelling, such as a reference link or an encoded address, the whole line is left out, or the paragraph if
+the reference runs over several lines.
 
 ---
 

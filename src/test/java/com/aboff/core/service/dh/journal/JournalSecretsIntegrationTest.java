@@ -10,24 +10,28 @@ import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.model.enums.Role;
 import jakarta.persistence.EntityManager;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
@@ -75,8 +79,7 @@ class JournalSecretsIntegrationTest {
     private EntityManager entityManager;
 
     @Autowired
-    @Qualifier("requestMappingHandlerMapping")
-    private RequestMappingHandlerMapping handlerMapping;
+    private ApplicationContext applicationContext;
 
     private JournalFixture fixture;
 
@@ -222,24 +225,64 @@ class JournalSecretsIntegrationTest {
         }
     }
 
-    /** All ways Markdown has to write a link, with the marker wherever a reader wouldn't see it. */
+    /**
+     * Many ways to write a link, with the marker wherever a reader wouldn't see it. Each stands in a
+     * paragraph of its own, so that none is dropped because of its neighbor.
+     */
     private static String linksInEverySpelling(String id, String marker) {
         return """
                 [words](page:ID) and [words](page:ID "MARK") and [words](page:ID 'MARK (MARK)')
-                [words](page:ID (MARK)) and [words](<page:ID> "MARK") and [words]( page:ID
-                "MARK" ) and [wo [rd] s](page:ID "MARK") and [wo \\] rds](page:ID "MARK")
-                ![words](page:ID "MARK") and ![MARK](picture:ID "MARK") and [![MARK](picture:ID)](page:ID)
-                [words](page:ID#MARK) and [words](page:ID?MARK) and [words](PAGE:ID) and [words](page\\:ID)
-                [words](page&#58;ID) and [words](page%3AID) and [`words`](page:ID) and `[words](page:ID)`
+                [words](page:ID (MARK)) and [words]( PAGE:ID ) and [`words`](page:ID) and `[words](page:ID)`
+                [wo [rd] s](page:ID "MARK") and [wo \\] rds](page:ID "MARK") and ![words](page:ID "MARK")
+                ![MARK](picture:ID "MARK") and [![MARK](picture:ID)](page:ID)
 
-                [words][one] and [words][two] and [three] and <page:ID> and `page:ID` and page:ID
+                [words](<page:ID> "MARK")
+
+                [words]( page:ID
+                "MARK" )
+
+                [wo `]` rds](page:ID "MARK")
+
+                [words](page:ID#a(b)c "MARK")
+
+                [words](page:ID(MARK))
+
+                [words](page:ID\\) "MARK")
+
+                [words](page:ID "MARK \\" MARK")
+
+                [words](page:ID?MARK)
+
+                [words](page\\:ID "MARK")
+
+                [words](page&#58;ID "MARK")
+
+                [words](p&#97;ge&colon;ID
+                'MARK')
+
+                [words](p%61ge%3AID "MARK
+                MARK")
+
+                [words][one] and [words][two] and [three]
 
                 [one]: page:ID "MARK"
                 [two]: <page:ID>
                   'MARK'
+
                 [three]: page:ID (MARK)
 
-                > [four]: page:ID "MARK"
+                [four]: page:ID#a(b) "MARK"
+
+                [five]: <page:ID#a b> "MARK"
+
+                > [six]:
+                > page:ID
+                > "MARK"
+
+                <page:ID> and `page:ID` and page:ID
+
+                <a title="MARK"
+                href="page:ID">words</a>
 
                 ```
                 page:ID
@@ -249,15 +292,17 @@ class JournalSecretsIntegrationTest {
 
     @Test
     void noAnswerContainsASecret() throws Exception {
+        SoftAssertions softly = new SoftAssertions();
         for (User visitor : visitors()) {
             for (Call call : calls()) {
                 Answer answer = ask(call, visitor, null);
-                assertThat(answer.body() + answer.headers())
+                softly.assertThat(answer.body() + answer.headers())
                         .as("%s for %s", call.endpoint(), visitor.getUsername())
                         .doesNotContain(secretsFor(visitor));
-                assertThat(answer.status()).as(call.endpoint()).isLessThan(500);
+                softly.assertThat(answer.status()).as(call.endpoint()).isLessThan(500);
             }
         }
+        softly.assertAll();
     }
 
     @Test
@@ -316,18 +361,34 @@ class JournalSecretsIntegrationTest {
         assertThat(answer.body()).contains(SAM_ONLY).contains(onlyForSam);
     }
 
+    /**
+     * Two methods with the same address, told apart by a parameter or a content type, are listed
+     * twice and fail too: each needs a call of its own.
+     */
     @Test
     void everyEndpointOfTheJournalIsCalled() {
-        Set<String> declared = handlerMapping.getHandlerMethods().keySet().stream()
-                .flatMap(mapping -> mapping.getPatternValues().stream()
-                        .filter(pattern -> pattern.startsWith(JOURNAL))
-                        .flatMap(pattern -> mapping.getMethodsCondition().getMethods().stream()
-                                .map(method -> method + " " + pattern)))
-                .collect(toSet());
+        List<String> declared = applicationContext.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
+                .flatMap(mapping -> mapping.getHandlerMethods().entrySet().stream())
+                .flatMap(entry -> journalEndpoints(entry.getKey(), entry.getValue()))
+                .toList();
 
-        assertThat(new TreeSet<>(journalCalls().stream().map(Call::endpoint).toList()))
-                .as("every endpoint below %s has to be in journalCalls()", JOURNAL)
-                .containsExactlyInAnyOrderElementsOf(declared);
+        assertThat(declared)
+                .as("every endpoint of the journal has to be in journalCalls()")
+                .containsExactlyInAnyOrderElementsOf(journalCalls().stream().map(Call::endpoint).collect(toSet()));
+        assertThat(applicationContext.getBeansOfType(RouterFunction.class))
+                .as("addresses that are declared without a controller aren't checked here")
+                .isEmpty();
+    }
+
+    /** The endpoints of a handler that belongs to the journal by its class, its package or its address. */
+    private static Stream<String> journalEndpoints(RequestMappingInfo mapping, HandlerMethod handler) {
+        boolean isInJournalClass = handler.getBeanType().getName().toLowerCase(Locale.ROOT).contains("journal");
+        List<String> methods = mapping.getMethodsCondition().getMethods().isEmpty()
+                ? List.of("ANY METHOD")
+                : mapping.getMethodsCondition().getMethods().stream().map(Enum::name).toList();
+        return mapping.getPatternValues().stream()
+                .filter(pattern -> isInJournalClass || pattern.toLowerCase(Locale.ROOT).contains("journal"))
+                .flatMap(pattern -> methods.stream().map(method -> method + " " + pattern));
     }
 
     /** The search over all content only knows entities with this annotation. */
