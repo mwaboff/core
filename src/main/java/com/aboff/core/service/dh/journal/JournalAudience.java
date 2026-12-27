@@ -3,9 +3,13 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.enums.JournalAudienceKind;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
+
+import static java.util.stream.Collectors.toSet;
 
 /**
  * Who a page of the journal, or something on it, is for.
@@ -68,5 +72,62 @@ record JournalAudience(JournalAudienceKind kind, Set<Long> userIds) {
      */
     JournalAudienceDto toDto() {
         return new JournalAudienceDto(kind, isForSome() ? List.copyOf(userIds) : null);
+    }
+
+    /**
+     * Joins two audiences.
+     *
+     * @param other the other audience
+     * @return who is in at least one of them
+     */
+    JournalAudience plus(JournalAudience other) {
+        if (isForEveryone() || other.isForEveryone()) {
+            return new JournalAudience(JournalAudienceKind.ALL, Set.of());
+        }
+        Set<Long> both = new HashSet<>(userIds);
+        both.addAll(other.userIds);
+        return of(JournalAudienceKind.SOME, both);
+    }
+
+    /**
+     * Finds out who sees something on a page: whoever it is for and has the page as well.
+     *
+     * @param page the audience of the page
+     * @return who is in both audiences
+     */
+    JournalAudience among(JournalAudience page) {
+        if (page.isForEveryone()) {
+            return this;
+        }
+        return isForEveryone() ? page : only(page::includes);
+    }
+
+    /**
+     * Keeps something on a page from those who are about to get the page. A player it names stays
+     * named, unless they are one of them.
+     *
+     * @param before the audience of the page so far
+     * @param after the wider audience the page is about to have
+     * @return an audience that shows the thing to the same players as before
+     */
+    JournalAudience closedToNewcomers(JournalAudience before, JournalAudience after) {
+        return isForEveryone()
+                ? before
+                : only(userId -> before.includes(userId) || !after.includes(userId));
+    }
+
+    /**
+     * Says whether nobody is in this audience who isn't in the other one.
+     *
+     * @param other the other audience
+     * @return true if the other one is as wide or wider
+     */
+    boolean isWithin(JournalAudience other) {
+        return other.isForEveryone() || !isForEveryone() && other.userIds.containsAll(userIds);
+    }
+
+    /** Leaves some of the players who are named. */
+    private JournalAudience only(Predicate<Long> isKept) {
+        return of(kind, userIds.stream().filter(isKept).collect(toSet()));
     }
 }

@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
@@ -35,6 +36,7 @@ import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -90,6 +92,7 @@ public class CampaignService {
     private final CharacterSheetAccessService characterSheetAccessService;
     private final AuditLogger auditLogger;
     private final UserService userService;
+    private final ApplicationEventPublisher eventPublisher;
 
     // ==================== CRUD OPERATIONS ====================
 
@@ -312,6 +315,7 @@ public class CampaignService {
 
         campaign.getGameMasters().add(user);
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new CampaignMemberChanged(campaignId, userId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withTargetUserId(userId).build();
         auditLogger.log(AuditAction.CAMPAIGN_GM_ADDED, ctx,
@@ -348,6 +352,7 @@ public class CampaignService {
 
         campaign.getGameMasters().removeIf(gm -> gm.getId().equals(userId));
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new CampaignMemberChanged(campaignId, userId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withTargetUserId(userId).build();
         auditLogger.log(AuditAction.CAMPAIGN_GM_REMOVED, ctx,
@@ -420,6 +425,7 @@ public class CampaignService {
         campaign.getNonPlayerCharacters().removeIf(cs -> cs.getOwner().getId().equals(userId));
 
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new CampaignMemberChanged(campaignId, userId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withTargetUserId(userId).build();
         auditLogger.log(AuditAction.CAMPAIGN_PLAYER_KICKED, ctx,
@@ -898,6 +904,7 @@ public class CampaignService {
 
         campaign.getPlayers().removeIf(player -> player.getId().equals(userId));
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new CampaignMemberChanged(campaignId, userId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).build();
         auditLogger.log(AuditAction.CAMPAIGN_PLAYER_LEFT, ctx,

@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateCampaignRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCampaignRequest;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -89,6 +91,9 @@ class CampaignServiceTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private Authentication authentication;
@@ -555,6 +560,7 @@ class CampaignServiceTest {
 
         // Assert
         assertThat(result.getGameMasterIds()).contains(2L);
+        verify(eventPublisher).publishEvent(new CampaignMemberChanged(1L, 2L));
     }
 
     @Test
@@ -592,6 +598,7 @@ class CampaignServiceTest {
 
         // Assert
         assertThat(result.getGameMasterIds()).doesNotContain(2L);
+        verify(eventPublisher).publishEvent(new CampaignMemberChanged(1L, 2L));
     }
 
     @Test
@@ -672,6 +679,7 @@ class CampaignServiceTest {
         // Assert
         assertThat(result.getPlayerIds()).doesNotContain(2L);
         assertThat(result.getPlayerCharacterIds()).doesNotContain(10L);
+        verify(eventPublisher).publishEvent(new CampaignMemberChanged(1L, 2L));
     }
 
     // ==================== CHARACTER SHEET MANAGEMENT TESTS ====================
@@ -1343,6 +1351,7 @@ class CampaignServiceTest {
         assertThat(result).isNotNull();
         assertThat(result.getPlayerIds()).doesNotContain(2L);
         verify(campaignRepository).save(any(Campaign.class));
+        verify(eventPublisher).publishEvent(new CampaignMemberChanged(1L, 2L));
     }
 
     @Test

@@ -126,6 +126,8 @@ Authentication: Players of the campaign; its game masters with `?as={userId}`
 |--------|------|-------------|
 | GET | /api/dh/campaigns/{campaignId}/journal | List the pages and characters a player sees |
 | GET | /api/dh/campaigns/{campaignId}/journal/pages/{pageId} | Get a page as a player sees it |
+| PUT | /api/dh/campaigns/{campaignId}/journal/gm/audience | Change who a page, or a part of it, is for (game masters) |
+| PUT | /api/dh/campaigns/{campaignId}/journal/gm/audience/undo | Undo such a change (game masters) |
 
 Full documentation: `references/journal-api.md`
 
@@ -260,7 +262,7 @@ Includes 16 enums (Role, Trait, CardType, DomainCardType, SubclassLevel, Feature
 | `references/admin-api.md` | Login history, ban/unban, role management — 6 endpoints |
 | `references/character-sheets-api.md` | Character sheet CRUD with 16 expand fields, level-up system (incl. `UPGRADE_COMBO_DIE`), Hope & Fear resources (Focus/Favor/Combo Die/transformations/martial stances), card state (uses, switched-on actions, one-time choices, tokens), notes — 10 endpoints |
 | `references/campaigns-api.md` | Campaign management with player/GM operations — 14 endpoints |
-| `references/journal-api.md` | A campaign's journal, for the player who reads it — 2 endpoints |
+| `references/journal-api.md` | A campaign's journal: reading it as a player, and changing who sees what — 4 endpoints |
 | `references/adversaries-api.md` | Adversary CRUD — 8 endpoints |
 | `references/encounters-api.md` | Encounter management — 9 endpoints |
 | `references/countdowns-api.md` | GM-only campaign countdowns, tick and loop behaviour — 6 endpoints |

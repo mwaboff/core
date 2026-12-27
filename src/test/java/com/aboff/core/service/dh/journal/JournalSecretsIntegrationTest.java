@@ -18,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -108,9 +109,18 @@ class JournalSecretsIntegrationTest {
      * One request that everybody makes.
      *
      * @param pattern the address as the controller declares it
+     * @param body the JSON to send, or null
      * @param variables the values for its placeholders
      */
-    private record Call(HttpMethod method, String pattern, Object... variables) {
+    private record Call(HttpMethod method, String pattern, String body, Object[] variables) {
+
+        Call(HttpMethod method, String pattern, Object... variables) {
+            this(method, pattern, null, variables);
+        }
+
+        Call withBody(String json) {
+            return new Call(method, pattern, json, variables);
+        }
 
         String endpoint() {
             return method + " " + pattern;
@@ -133,11 +143,28 @@ class JournalSecretsIntegrationTest {
     }
 
     private List<Call> journalCalls() {
+        return Stream.of(readerCalls(), gameMasterCalls()).flatMap(List::stream).toList();
+    }
+
+    /** What players call, and game masters who read as one of them. */
+    private List<Call> readerCalls() {
         List<Call> calls = new ArrayList<>();
         calls.add(new Call(HttpMethod.GET, JOURNAL, campaign.getId()));
         for (String pageId : allPageIds()) {
             calls.add(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), pageId));
         }
+        return calls;
+    }
+
+    /** What only game masters may call. The bodies are valid, so that nothing but the caller is wrong. */
+    private List<Call> gameMasterCalls() {
+        String hiddenPage = "{ \"type\": \"PAGE\", \"id\": \"%s\", \"audience\": { \"kind\": \"%s\" } }";
+        String asItIs = hiddenPage.formatted(hiddenFromAll.getFirst(), "GM");
+        String forEveryone = hiddenPage.formatted(hiddenFromAll.getFirst(), "ALL");
+        List<Call> calls = new ArrayList<>();
+        calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/audience", campaign.getId()).withBody(forEveryone));
+        calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/audience/undo", campaign.getId())
+                .withBody("{ \"now\": [%s], \"before\": [%s] }".formatted(asItIs, forEveryone)));
         return calls;
     }
 
@@ -308,7 +335,7 @@ class JournalSecretsIntegrationTest {
     @Test
     void aGameMasterWhoReadsAsAPlayerGetsThatPlayersAnswers() throws Exception {
         for (User player : List.of(sam, kim, adminWhoPlays)) {
-            for (Call call : journalCalls()) {
+            for (Call call : readerCalls()) {
                 assertThat(ask(call, gameMaster, player))
                         .as("%s as %s", call.endpoint(), player.getUsername())
                         .isEqualTo(ask(call, player, null));
@@ -322,6 +349,18 @@ class JournalSecretsIntegrationTest {
             Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL, 999_999_999), outsider, null);
             for (Call call : journalCalls()) {
                 assertThat(ask(call, outsider, null)).as(call.endpoint()).isEqualTo(unknown);
+            }
+        }
+    }
+
+    @Test
+    void theAddressesOfGameMastersDoNotExistForPlayers() throws Exception {
+        for (User player : List.of(sam, kim, adminWhoPlays)) {
+            Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL, 999_999_999), player, null);
+            for (Call call : gameMasterCalls()) {
+                assertThat(ask(call, player, null))
+                        .as("%s for %s", call.endpoint(), player.getUsername())
+                        .isEqualTo(unknown);
             }
         }
     }
@@ -421,6 +460,9 @@ class JournalSecretsIntegrationTest {
     private Answer ask(Call call, User visitor, User asPlayer) throws Exception {
         MockHttpServletRequestBuilder request = request(call.method(), call.pattern(), call.variables())
                 .with(signedInAs(visitor));
+        if (call.body() != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(call.body());
+        }
         if (asPlayer != null) {
             request.param("as", asPlayer.getId().toString());
         }
