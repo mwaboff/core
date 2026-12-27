@@ -18,15 +18,22 @@ import com.aboff.core.model.enums.JournalPinSign;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.CharacterRow;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.NameRow;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -39,6 +46,7 @@ import static com.aboff.core.model.enums.JournalAudienceKind.ALL;
 import static com.aboff.core.model.enums.JournalAudienceKind.GM;
 import static com.aboff.core.model.enums.JournalAudienceKind.SOME;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -547,6 +555,32 @@ class JournalVisibilityTest {
         state.setLiveAt(TUESDAY.minusMinutes(1));
         assertThat(lineIds(visibility.of(SAM_READS))).isEmpty();
         assertThat(lineIds(visibility.of(GAME_MASTER))).containsExactly("live");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {TransactionDefinition.ISOLATION_READ_COMMITTED})
+    void aTransactionThatOnlyReadsHasToReadAtOnePointInTime(Integer isolation) {
+        beginToRead(isolation);
+
+        assertThatThrownBy(() -> visibility.of(SAM_READS)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void atOnePointInTimeTheJournalCanBeRead() {
+        beginToRead(ReadsJournal.class.getAnnotation(Transactional.class).isolation().value());
+
+        assertThat(visibility.of(SAM_READS).pages()).isEmpty();
+    }
+
+    private void beginToRead(Integer isolation) {
+        TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(isolation);
+    }
+
+    @AfterEach
+    void leaveNoTransaction() {
+        TransactionSynchronizationManager.clear();
     }
 
     @Test

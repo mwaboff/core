@@ -8,16 +8,14 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Reads a campaign's journal as one of its players sees it, for that player or for a game master who
- * wants to see the same. The isolation matters, see {@link JournalVisibility}.
+ * wants to see the same.
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@ReadsJournal
 public class JournalReadingService {
 
     private final CampaignRepository campaignRepository;

@@ -3,13 +3,12 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.exception.PictureRefusedException;
 import com.aboff.core.exception.PictureRefusedException.Reason;
-import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalPictureRequest;
 import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.entity.dh.JournalPicture;
 import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.repository.dh.CampaignRepository;
-import com.aboff.core.service.AuditLogger;
+import com.aboff.core.util.AfterTransaction;
 import com.aboff.core.util.PlainTextUtil;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -17,10 +16,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -29,6 +25,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -48,7 +45,7 @@ public class JournalPictureService {
     private final JournalPictureCleanup pictureCleanup;
     private final PictureFolder pictureFolder;
     private final CampaignRepository campaignRepository;
-    private final AuditLogger auditLogger;
+    private final JournalAudit journalAudit;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -56,8 +53,7 @@ public class JournalPictureService {
     private final Lock uploads = new ReentrantLock();
 
     /**
-     * Finds the file of a picture for somebody who may see it. The isolation matters, see
-     * {@link JournalVisibility}.
+     * Finds the file of a picture for somebody who may see it.
      *
      * @param campaignId the ID of the campaign
      * @param pictureId the ID of the picture
@@ -67,7 +63,7 @@ public class JournalPictureService {
      * @throws EntityNotFoundException if the user has no access or sees nothing that uses the picture, or
      *                                 the campaign has no such picture
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @ReadsJournal
     public Resource getFile(Long campaignId, String pictureId, boolean isSmall, Authentication auth) {
         if (!journalVisibility.isPictureVisible(journalAccess.member(campaignId, auth), pictureId)) {
             throw JournalAccess.notFound();
@@ -117,8 +113,9 @@ public class JournalPictureService {
         journalAccess.gameMasterForChange(campaignId, auth);
         JournalPicture picture = pictureRepository.findOfCampaign(campaignId, pictureId)
                 .orElseThrow(JournalAccess::notFound);
-        picture.setTitle(tidy(request.title()));
-        log(AuditAction.CAMPAIGN_JOURNAL_PICTURE_UPDATED, campaignId, pictureId, auth);
+        picture.setTitle(tidyTitle(request.title()));
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PICTURE_UPDATED, campaignId,
+                "journal_picture_id: " + pictureId, auth);
         return toResponse(picture);
     }
 
@@ -137,7 +134,7 @@ public class JournalPictureService {
         journalAccess.gameMasterForChange(campaignId, auth);
         JpegHeader header = check(large, JournalLimits.PICTURE_BYTES, JournalLimits.PICTURE_SIDE);
         check(small, JournalLimits.SMALL_PICTURE_BYTES, JournalLimits.SMALL_PICTURE_SIDE);
-        String tidyTitle = title == null ? "" : tidy(title);
+        String tidyTitle = tidyTitle(title);
         if (tidyTitle.length() > MAX_TITLE_LENGTH) {
             throw new InvalidFieldException("title", "Title must not exceed %d characters".formatted(MAX_TITLE_LENGTH));
         }
@@ -152,9 +149,10 @@ public class JournalPictureService {
                 .sizeBytes(size)
                 .createdAt(LocalDateTime.now(clock))
                 .build());
-        deleteFilesUnlessCommitted(picture.getId());
+        AfterTransaction.onRollback(() -> pictureFolder.delete(picture.getId()));
         pictureFolder.write(picture.getId(), large, small);
-        log(AuditAction.CAMPAIGN_JOURNAL_PICTURE_ADDED, campaignId, picture.getId(), auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PICTURE_ADDED, campaignId,
+                "journal_picture_id: " + picture.getId(), auth);
         return toResponse(picture);
     }
 
@@ -188,23 +186,8 @@ public class JournalPictureService {
                 && pictureRepository.sumBytesOfCampaign(campaignId) + size <= JournalLimits.PICTURES_BYTES;
     }
 
-    private void deleteFilesUnlessCommitted(String pictureId) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    pictureFolder.delete(pictureId);
-                }
-            }
-        });
-    }
-
-    private String tidy(String title) {
-        return PlainTextUtil.tidy(title).strip();
-    }
-
-    private void log(AuditAction action, Long campaignId, String pictureId, Authentication auth) {
-        auditLogger.log(action, AuditContext.forUser(auth).withCampaignId(campaignId).build(),
-                "journal_picture_id: " + pictureId);
+    /** A picture always has a title, if only an empty one. */
+    private String tidyTitle(String title) {
+        return Objects.requireNonNullElse(PlainTextUtil.tidyLine(title), "");
     }
 }

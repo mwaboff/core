@@ -3,14 +3,12 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.exception.ReadersChangedException;
-import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalAudienceRequest;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.enums.AuditAction;
 import com.aboff.core.repository.dh.CampaignRepository;
-import com.aboff.core.service.AuditLogger;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -40,7 +38,7 @@ public class JournalAudienceService {
     private final JournalPageRepository pageRepository;
     private final JournalPartRepository partRepository;
     private final JournalPinRepository pinRepository;
-    private final AuditLogger auditLogger;
+    private final JournalAudit journalAudit;
 
     /**
      * Changes who a page, or something on a page, is for.
@@ -145,10 +143,8 @@ public class JournalAudienceService {
         JournalAudienceChangeDto change = before.changeTo(
                 pageWith(Set.of(before.page()), gameMaster).orElseThrow());
         if (!change.now().isEmpty()) {
-            auditLogger.log(AuditAction.CAMPAIGN_JOURNAL_AUDIENCE_UPDATED,
-                    AuditContext.forUser(auth).withCampaignId(gameMaster.campaignId()).build(),
-                    "%d on page_id: %s (campaign_id: %d)".formatted(
-                            change.now().size(), before.page().id(), gameMaster.campaignId()));
+            journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_AUDIENCE_UPDATED, gameMaster.campaignId(),
+                    "%d on journal_page_id: %s".formatted(change.now().size(), before.page().id()), auth);
         }
         return change;
     }

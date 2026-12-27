@@ -414,7 +414,7 @@ public class EncounterRunService {
         if (request.getConditionId() != null) {
             added.setCondition(findCondition(request.getConditionId()));
         } else {
-            added.setName(PlainTextUtil.tidy(request.getName()).strip());
+            added.setName(PlainTextUtil.tidyLine(request.getName()));
         }
 
         boolean alreadyThere = runConditionRepository.findByEncounterRunAdversaryId(instanceId).stream()

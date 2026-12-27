@@ -3,7 +3,6 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InvalidFieldException;
 import com.aboff.core.exception.ReadersChangedException;
-import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.request.journal.ShareJournalFearRequest;
 import com.aboff.core.model.dto.dh.request.journal.ShowJournalPageRequest;
@@ -15,21 +14,17 @@ import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.AuditAction;
-import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalItemType;
 import com.aboff.core.repository.dh.CampaignRepository;
-import com.aboff.core.service.AuditLogger;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Set;
 
 /**
  * Puts a page on the table, where all players look at the same thing, and shares the Fear with them.
@@ -48,11 +43,11 @@ public class JournalTableService {
     private final CampaignRepository campaignRepository;
     private final PlayerJournalMapper playerMapper;
     private final GmJournalMapper gameMasterMapper;
-    private final AuditLogger auditLogger;
+    private final JournalAudit journalAudit;
     private final Clock clock;
 
     /**
-     * Reads the table. The isolation matters, see {@link JournalVisibility}.
+     * Reads the table.
      *
      * @param campaignId the ID of the campaign
      * @param asUserId the ID of the player a game master wants to read as, null for a player
@@ -61,7 +56,7 @@ public class JournalTableService {
      * @throws EntityNotFoundException if the user has no access
      * @throws InvalidFieldException if a game master names nobody, or somebody who isn't a player
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @ReadsJournal
     public JournalTableResponse getTable(Long campaignId, Long asUserId, Authentication auth) {
         VisibleJournal journal = journalVisibility.of(journalAccess.reader(campaignId, asUserId, auth));
         return playerMapper.toTable(journalVisibility.forTable(journal));
@@ -86,14 +81,14 @@ public class JournalTableService {
             throw new EditConflictException("Not everyone has this page");
         }
         JournalAudienceChangeDto change = audienceService.give(new JournalItem(JournalItemType.PAGE, page.id()),
-                JournalAudience.of(JournalAudienceKind.ALL, Set.of()), false, request.readers(), viewer, auth);
+                JournalAudience.EVERYONE, false, request.readers(), viewer, auth);
 
         JournalState state = stateWriter.of(campaignId);
         if (state.getShownPage() == null || !state.getShownPage().getId().equals(page.id())) {
             state.setShownPage(pageRepository.getReferenceById(page.id()));
             state.setShownAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MILLIS));
             rememberShowing(state);
-            log(AuditAction.CAMPAIGN_JOURNAL_PAGE_SHOWN, campaignId, "journal_page_id: " + page.id(), auth);
+            journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_PAGE_SHOWN, campaignId, "journal_page_id: " + page.id(), auth);
         }
         return new GmJournalShownResponse(journalVisibility.of(viewer).toTableNote(), change);
     }
@@ -109,7 +104,7 @@ public class JournalTableService {
     public void clear(Long campaignId, Authentication auth) {
         journalAccess.gameMasterForChange(campaignId, auth);
         stateWriter.clearTable(stateWriter.of(campaignId));
-        log(AuditAction.CAMPAIGN_JOURNAL_TABLE_CLEARED, campaignId, "table empty", auth);
+        journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_TABLE_CLEARED, campaignId, "table empty", auth);
     }
 
     /**
@@ -126,7 +121,7 @@ public class JournalTableService {
         journalAccess.gameMasterForChange(campaignId, auth);
         Campaign campaign = campaignRepository.getReferenceById(campaignId);
         campaign.setFearShared(request.shared());
-        log(AuditAction.CAMPAIGN_FEAR_SHARED, campaignId, "shared: " + request.shared(), auth);
+        journalAudit.log(AuditAction.CAMPAIGN_FEAR_SHARED, campaignId, "shared: " + request.shared(), auth);
         return gameMasterMapper.toFear(new VisibleFear(campaign.getFear(), campaign.isFearShared()));
     }
 
@@ -145,10 +140,5 @@ public class JournalTableService {
         if (!showingRepository.existsById(new JournalShowing.Key(session.getId(), page.getId()))) {
             showingRepository.save(new JournalShowing(session, page, state.getShownAt()));
         }
-    }
-
-    private void log(AuditAction action, Long campaignId, String details, Authentication auth) {
-        auditLogger.log(action, AuditContext.forUser(auth).withCampaignId(campaignId).build(),
-                "%s (campaign_id: %d)".formatted(details, campaignId));
     }
 }
