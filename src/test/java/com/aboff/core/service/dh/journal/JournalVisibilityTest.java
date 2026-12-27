@@ -100,6 +100,25 @@ class JournalVisibilityTest {
         assertThat(visibility.of(GAME_MASTER).page("open").orElseThrow().summary()).isEqualTo("[words](page:nowhere)");
     }
 
+    @Test
+    void onlyAGameMasterLearnsOfNpcsAndVersions() {
+        CharacterSheet sheet = CharacterSheet.builder().id(44L).build();
+        page("silas", ALL).setCharacterSheet(sheet);
+        pages.getFirst().setKind(JournalPageKind.PERSON);
+        when(characterRepository.findNpcs(CAMPAIGN)).thenReturn(List.of(new NameRow(44L, "The smith")));
+
+        VisibleJournal forGameMaster = visibility.of(GAME_MASTER);
+        assertThat(forGameMaster.npcs()).hasSize(1);
+        assertThat(forGameMaster.page("silas").orElseThrow().npc().name()).isEqualTo("The smith");
+        assertThat(forGameMaster.page("silas").orElseThrow().version()).isZero();
+
+        for (VisibleJournal journal : List.of(visibility.of(SAM_READS), visibility.forTable(forGameMaster))) {
+            assertThat(journal.npcs()).isEmpty();
+            assertThat(journal.page("silas").orElseThrow().npc()).isNull();
+            assertThat(journal.page("silas").orElseThrow().version()).isNull();
+        }
+    }
+
     // ==================== 2. A player and a page ====================
 
     @Test

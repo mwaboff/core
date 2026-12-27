@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +15,8 @@ import java.util.Base64;
  * only then: a change to something hidden leaves it as it was.
  * <p>
  * The records are taken apart field by field, so that a new field doesn't compile until it is decided
- * here whether it counts. Change times don't, because no player learns of them.
+ * here whether it counts. Times and the version of a page don't: they can change while everything the
+ * viewer sees stays the same.
  * </p>
  */
 final class JournalRevision {
@@ -40,9 +42,8 @@ final class JournalRevision {
      */
     static String of(String campaignName, VisibleJournal journal) {
         JournalRevision revision = new JournalRevision();
-        revision.add(campaignName, journal.pages().size(), journal.characters().size());
-        journal.pages().forEach(revision::add);
-        journal.characters().forEach(revision::add);
+        revision.add(campaignName);
+        revision.add(journal);
         return revision.finish();
     }
 
@@ -63,11 +64,25 @@ final class JournalRevision {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
     }
 
+    private void add(VisibleJournal journal) {
+        switch (journal) {
+            case VisibleJournal(var pages, var characters, var npcs) -> {
+                add(pages.size(), characters.size(), npcs.size());
+                pages.forEach(this::add);
+                characters.forEach(this::add);
+                npcs.forEach(this::add);
+            }
+        }
+    }
+
     private void add(VisiblePage page) {
         switch (page) {
             case VisiblePage(var id, var kind, var title, var summary, var sessionNumber, var sessionDate,
-                             var character, var audience, var _, var parts) -> {
-                add(id, kind, title, summary, sessionNumber, sessionDate, character != null, parts.size());
+                             var character, var npc, var audience, var _, var _, var parts) -> {
+                add(id, kind, title, summary, sessionNumber, sessionDate, character != null, npc != null, parts.size());
+                if (npc != null) {
+                    add(npc);
+                }
                 add(audience);
                 parts.forEach(this::add);
             }
@@ -92,6 +107,12 @@ final class JournalRevision {
             case JournalCharacterResponse(var sheetId, var name, var ancestry, var community, var className,
                                           var level, var pageId) ->
                     add(sheetId, name, ancestry, community, className, level, pageId);
+        }
+    }
+
+    private void add(JournalNpcResponse npc) {
+        switch (npc) {
+            case JournalNpcResponse(var sheetId, var name) -> add(sheetId, name);
         }
     }
 

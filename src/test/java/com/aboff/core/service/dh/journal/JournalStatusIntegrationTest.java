@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
@@ -119,6 +120,18 @@ class JournalStatusIntegrationTest {
         assertThat(revisionFor(sam)).isNotEqualTo(before);
     }
 
+    @Test
+    void aNewNpcIsANewRevisionForTheGameMasterOnly() throws Exception {
+        String forSam = revisionFor(sam);
+        String forGameMaster = revisionFor(gameMaster);
+
+        entityManager.find(Campaign.class, campaign.getId()).getNonPlayerCharacters()
+                .add(fixture.sheet("Silas", entityManager.find(User.class, gameMaster.getId())));
+
+        assertThat(revisionFor(gameMaster)).isNotEqualTo(forGameMaster);
+        assertThat(revisionFor(sam)).isEqualTo(forSam);
+    }
+
     // ==================== news and seen ====================
 
     @Test
@@ -181,6 +194,29 @@ class JournalStatusIntegrationTest {
         widened.setAudience(JournalAudienceKind.ALL);
         widened.setAudienceAt(LocalDateTime.now().plusSeconds(1));
         ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
+    }
+
+    /** Narrowed to Sam, widened again, and cut in two: the text was there before. */
+    @Test
+    void savingAPageDoesNotMakeOldTextNew() throws Exception {
+        JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
+        JournalPart debt = fixture.part(silas, JournalAudienceKind.ALL, null, "One. Two.");
+        ask(put(SEEN, campaign.getId(), silas.getId()), sam).andExpect(status().isNoContent());
+        String part = "{ \"id\": \"%s\", \"text\": \"One.\"%s }";
+
+        List<String> saves = List.of(
+                part.formatted(debt.getId(), ", \"audience\": { \"kind\": \"SOME\", \"userIds\": [%d] }".formatted(sam.getId())),
+                part.formatted(debt.getId(), ", \"audience\": { \"kind\": \"ALL\" }"),
+                part.formatted(debt.getId(), "") + ", { \"text\": \"Two.\", \"likePart\": \"%s\" }".formatted(debt.getId()));
+        for (String parts : saves) {
+            int version = entityManager.find(JournalPage.class, silas.getId()).getVersion();
+            ask(put(JOURNAL + "/gm/pages/{pageId}", campaign.getId(), silas.getId())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{ \"version\": %d, \"kind\": \"PERSON\", \"title\": \"Silas\", \"parts\": [%s] }"
+                            .formatted(version, parts)), gameMaster).andExpect(status().isOk());
+
+            ask(get(STATUS, campaign.getId()), sam).andExpect(jsonPath("$.hasNews").value(false));
+        }
     }
 
     @Test

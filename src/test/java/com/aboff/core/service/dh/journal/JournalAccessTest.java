@@ -136,6 +136,13 @@ class JournalAccessTest {
         assertNotFound(() -> access.reader(99L, null, auth(sam)));
     }
 
+    // ==================== playersOf ====================
+
+    @Test
+    void whoRunsTheCampaignIsNoneOfItsPlayers() {
+        assertThat(access.playersOf(CAMPAIGN)).containsExactlyInAnyOrder(sam, adminWhoPlays);
+    }
+
     // ==================== gameMaster ====================
 
     @Test

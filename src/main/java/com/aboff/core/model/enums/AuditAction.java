@@ -46,6 +46,9 @@ public enum AuditAction {
     CAMPAIGN_COUNTDOWN_CREATED("Campaign countdown created"),
     CAMPAIGN_COUNTDOWN_UPDATED("Campaign countdown updated"),
     CAMPAIGN_COUNTDOWN_DELETED("Campaign countdown deleted"),
+    CAMPAIGN_JOURNAL_PAGE_CREATED("Campaign journal page created"),
+    CAMPAIGN_JOURNAL_PAGE_UPDATED("Campaign journal page updated"),
+    CAMPAIGN_JOURNAL_PAGE_DELETED("Campaign journal page deleted"),
     CAMPAIGN_TRANSFORMATION_ACCESS_UPDATED("Campaign transformation access updated"),
     CAMPAIGN_COMPANION_ACCESS_UPDATED("Campaign companion access updated"),
 

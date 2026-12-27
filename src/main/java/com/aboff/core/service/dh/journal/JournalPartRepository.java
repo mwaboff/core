@@ -20,4 +20,14 @@ interface JournalPartRepository extends JpaRepository<JournalPart, String> {
      */
     @Query("SELECT p FROM JournalPart p WHERE p.page.campaign.id = :campaignId ORDER BY p.position, p.id")
     List<JournalPart> findAllOfCampaign(@Param("campaignId") Long campaignId);
+
+    /**
+     * Counts the text of a campaign's journal.
+     *
+     * @param campaignId the ID of the campaign
+     * @return the characters in all headings and texts
+     */
+    @Query("SELECT COALESCE(SUM(LENGTH(p.body) + LENGTH(COALESCE(p.heading, ''))), 0) FROM JournalPart p "
+            + "WHERE p.page.campaign.id = :campaignId")
+    long countCharacters(@Param("campaignId") Long campaignId);
 }

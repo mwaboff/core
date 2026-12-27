@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CharacterApproved;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateCampaignRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCampaignRequest;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -89,6 +91,9 @@ class CampaignServiceTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private Authentication authentication;
@@ -778,6 +783,7 @@ class CampaignServiceTest {
         // Assert
         assertThat(result.getPendingCharacterSheetIds()).doesNotContain(1L);
         assertThat(result.getPlayerCharacterIds()).contains(1L);
+        verify(eventPublisher).publishEvent(new CharacterApproved(1L, 1L, "Hero"));
     }
 
     @Test

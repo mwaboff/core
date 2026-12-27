@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.event.JournalChanged;
 import com.aboff.core.exception.InvalidFieldException;
+import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.security.CustomUserDetails;
@@ -11,6 +12,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+
+import java.util.Comparator;
+import java.util.List;
 
 /**
  * Decides who somebody is in a campaign's journal. What they see follows from that in
@@ -102,6 +106,20 @@ class JournalAccess {
         campaignService.validateNotEnded(campaign, "change the journal of");
         eventPublisher.publishEvent(new JournalChanged(campaignId));
         return viewer;
+    }
+
+    /**
+     * Finds everyone a page can be for by name: the players who don't also run the campaign.
+     *
+     * @param campaignId the ID of a campaign the current user runs
+     * @return the players by name, ignoring case
+     */
+    List<User> playersOf(Long campaignId) {
+        Campaign campaign = campaignRepository.findActiveById(campaignId).orElseThrow(JournalAccess::notFound);
+        return campaign.getPlayers().stream()
+                .filter(player -> isPlayer(campaign, player.getId()))
+                .sorted(Comparator.comparing(User::getUsername, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     /**

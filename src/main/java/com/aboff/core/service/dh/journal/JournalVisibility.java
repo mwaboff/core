@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.entity.dh.JournalGrant;
 import com.aboff.core.model.entity.dh.JournalPage;
 import com.aboff.core.model.entity.dh.JournalPart;
@@ -67,11 +68,12 @@ class JournalVisibility {
      */
     VisibleJournal of(JournalViewer viewer) {
         if (viewer.isGameMaster()) {
-            return load(viewer.campaignId(), grantRepository.findAllOfCampaign(viewer.campaignId()));
+            return load(viewer.campaignId(), grantRepository.findAllOfCampaign(viewer.campaignId()),
+                    loadNpcs(viewer.campaignId()));
         }
-        // Only their own grants, so that no other player's ID can get into the result.
+        // Only their own grants and no NPCs, so that nobody else's ID can get into the result.
         VisibleJournal everything = load(viewer.campaignId(),
-                grantRepository.findOfPlayer(viewer.campaignId(), viewer.userId()));
+                grantRepository.findOfPlayer(viewer.campaignId(), viewer.userId()), List.of());
         return only(everything, audience -> audience.includes(viewer.userId()));
     }
 
@@ -92,7 +94,8 @@ class JournalVisibility {
         Set<String> pageIds = pages.stream().map(VisiblePage::id).collect(toSet());
         return withCharacters(
                 pages.stream().map(page -> only(page, isAllowed, pageIds)).toList(),
-                journal.characters());
+                journal.characters(),
+                List.of());
     }
 
     private VisiblePage only(VisiblePage page, Predicate<JournalAudience> isAllowed, Set<String> pageIds) {
@@ -113,12 +116,14 @@ class JournalVisibility {
                 page.sessionNumber(),
                 page.sessionDate(),
                 page.character(),
+                null,
                 page.audience(),
                 page.givenAt(),
+                null,
                 parts);
     }
 
-    private VisibleJournal load(Long campaignId, List<JournalGrant> grants) {
+    private VisibleJournal load(Long campaignId, List<JournalGrant> grants, List<JournalNpcResponse> npcs) {
         List<JournalCharacterResponse> characters = loadCharacters(campaignId);
         Map<String, List<JournalGrant>> grantsByTarget = grants.stream().collect(groupingBy(JournalGrant::getTargetId));
         List<JournalPage> pages = pageRepository.findAllOfCampaign(campaignId);
@@ -128,15 +133,17 @@ class JournalVisibility {
 
         return withCharacters(
                 pages.stream()
-                        .map(page -> toVisiblePage(page, characters, grantsOn(page.getId(), grantsByTarget),
+                        .map(page -> toVisiblePage(page, characters, npcs, grantsOn(page.getId(), grantsByTarget),
                                 partsByPage.getOrDefault(page.getId(), List.of())))
                         .sorted(SESSIONS_THEN_TITLES)
                         .toList(),
-                characters);
+                characters,
+                npcs);
     }
 
     private VisiblePage toVisiblePage(JournalPage page, List<JournalCharacterResponse> characters,
-                                      List<JournalGrant> grants, List<VisiblePart> parts) {
+                                      List<JournalNpcResponse> npcs, List<JournalGrant> grants,
+                                      List<VisiblePart> parts) {
         JournalCharacterResponse character = characterOf(page, characters);
         return new VisiblePage(
                 page.getId(),
@@ -146,8 +153,10 @@ class JournalVisibility {
                 page.getSessionNumber(),
                 page.getSessionDate(),
                 character,
+                npcOf(page, npcs),
                 audience(page.getAudience(), grants),
                 givenAt(page.getAudienceAt(), grants),
+                page.getVersion(),
                 parts);
     }
 
@@ -192,14 +201,24 @@ class JournalVisibility {
                 .orElse(null);
     }
 
+    /** Finds the NPC a page is about. One who left the campaign isn't found. */
+    private JournalNpcResponse npcOf(JournalPage page, List<JournalNpcResponse> npcs) {
+        if (page.getKind() != JournalPageKind.PERSON || page.getCharacterSheet() == null) {
+            return null;
+        }
+        Long sheetId = page.getCharacterSheet().getId();
+        return npcs.stream().filter(npc -> npc.sheetId().equals(sheetId)).findFirst().orElse(null);
+    }
+
     /** Gives each character the ID of its page, if that is one of these. */
-    private VisibleJournal withCharacters(List<VisiblePage> pages, List<JournalCharacterResponse> characters) {
+    private VisibleJournal withCharacters(List<VisiblePage> pages, List<JournalCharacterResponse> characters,
+                                          List<JournalNpcResponse> npcs) {
         Map<Long, String> pageIds = pages.stream()
                 .filter(page -> page.character() != null)
                 .collect(toMap(page -> page.character().sheetId(), VisiblePage::id));
         return new VisibleJournal(pages, characters.stream()
                 .map(character -> character.withPageId(pageIds.get(character.sheetId())))
-                .toList());
+                .toList(), npcs);
     }
 
     private List<JournalCharacterResponse> loadCharacters(Long campaignId) {
@@ -215,6 +234,12 @@ class JournalVisibility {
                         classes.get(character.sheetId()),
                         character.level(),
                         null))
+                .toList();
+    }
+
+    private List<JournalNpcResponse> loadNpcs(Long campaignId) {
+        return characterRepository.findNpcs(campaignId).stream()
+                .map(npc -> new JournalNpcResponse(npc.sheetId(), npc.name()))
                 .toList();
     }
 

@@ -1,7 +1,6 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.exception.InvalidFieldException;
-import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.dto.dh.response.journal.GmJournalHitResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalHitResponse;
 import jakarta.persistence.EntityNotFoundException;
@@ -67,8 +66,6 @@ public class JournalSearchService {
                 hit.page().kind(),
                 hit.page().title(),
                 hit.snippet(),
-                new JournalAudienceDto(
-                        audience.kind(),
-                        audience.isForSome() ? audience.userIds().stream().sorted().toList() : null));
+                audience.toDto());
     }
 }

@@ -21,12 +21,12 @@ final class JournalExamples {
     }
 
     static VisibleJournal journal(VisiblePage... pages) {
-        return new VisibleJournal(List.of(pages), List.of());
+        return new VisibleJournal(List.of(pages), List.of(), List.of());
     }
 
     static VisiblePage page(String id, String title, String summary, LocalDateTime givenAt, VisiblePart... parts) {
-        return new VisiblePage(id, JournalPageKind.PERSON, title, summary, null, null, null, FOR_ALL, givenAt,
-                List.of(parts));
+        return new VisiblePage(id, JournalPageKind.PERSON, title, summary, null, null, null, null, FOR_ALL, givenAt,
+                null, List.of(parts));
     }
 
     static VisiblePart part(String id, String heading, String text, LocalDateTime givenAt) {

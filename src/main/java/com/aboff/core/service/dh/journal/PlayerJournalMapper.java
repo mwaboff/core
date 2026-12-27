@@ -1,11 +1,9 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalPageRefResponse;
-import com.aboff.core.model.dto.dh.response.journal.JournalSessionResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalHitResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalPageResponse;
 import com.aboff.core.model.dto.dh.response.journal.PlayerJournalResponse;
-import com.aboff.core.model.enums.JournalPageKind;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -69,14 +67,14 @@ class PlayerJournalMapper {
                         part.id(), part.heading(), part.text(), part.audience().isForSome()))
                 .toList();
         List<JournalPageRefResponse> mentionedIn = journal.pagesMentioning(page.id()).stream()
-                .map(other -> new JournalPageRefResponse(other.id(), other.kind(), other.title()))
+                .map(VisiblePage::toRef)
                 .toList();
         return new PlayerJournalPageResponse(
                 page.id(),
                 page.kind(),
                 page.title(),
                 page.summary(),
-                toSession(page),
+                page.toSession(),
                 page.character(),
                 page.audience().isForSome(),
                 parts,
@@ -85,7 +83,7 @@ class PlayerJournalMapper {
 
     private PlayerJournalResponse.PageEntry toEntry(VisiblePage page, boolean isNew) {
         return new PlayerJournalResponse.PageEntry(
-                page.id(), page.kind(), page.title(), page.summary(), toSession(page), isNew ? true : null);
+                page.id(), page.kind(), page.title(), page.summary(), page.toSession(), isNew ? true : null);
     }
 
     private PlayerJournalResponse.News toNews(JournalNews.Item item) {
@@ -102,7 +100,7 @@ class PlayerJournalMapper {
 
     private PlayerJournalResponse.LastTime toLastTime(VisiblePage session) {
         return new PlayerJournalResponse.LastTime(
-                session.id(), session.title(), toSession(session), excerptOf(session));
+                session.id(), session.title(), session.toSession(), excerptOf(session));
     }
 
     /** The line under the title says it best. Without one, the text begins with what happened. */
@@ -116,11 +114,5 @@ class PlayerJournalMapper {
                 .findFirst()
                 .map(text -> JournalText.excerpt(text, 0))
                 .orElse(null);
-    }
-
-    private JournalSessionResponse toSession(VisiblePage page) {
-        return page.kind() == JournalPageKind.SESSION
-                ? new JournalSessionResponse(page.sessionNumber(), page.sessionDate())
-                : null;
     }
 }

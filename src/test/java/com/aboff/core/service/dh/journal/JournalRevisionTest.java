@@ -1,6 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,9 @@ class JournalRevisionTest {
 
     private static final VisiblePart PART = part("a", "Debt", "text", NOW);
     private static final VisiblePart OTHER_PART = part("b", null, "more", NOW);
+
+    private static final JournalNpcResponse NPC = new JournalNpcResponse(44L, "Silas");
+    private static final JournalNpcResponse OTHER_NPC = new JournalNpcResponse(44L, "Pell");
 
     @Test
     void isShortAndFitsIntoAnAddress() {
@@ -52,6 +56,8 @@ class JournalRevisionTest {
                 pageWith(JournalPageKind.PLACE, null, null, FOR_SAM),
                 pageWith(JournalPageKind.PLACE, null, null,
                         new JournalAudience(JournalAudienceKind.SOME, Set.of(7L, 8L))),
+                pageOf(NPC, 0),
+                pageOf(OTHER_NPC, 0),
                 page("p", "P", null, NOW, PART),
                 page("p", "P", null, NOW, PART, OTHER_PART),
                 page("p", "P", null, NOW, OTHER_PART, PART),
@@ -70,9 +76,16 @@ class JournalRevisionTest {
         assertThat(Stream.of(
                 JournalRevision.of("Alpha", journal()),
                 JournalRevision.of("Beta", journal()),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren))),
-                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren.withPageId("p"))))))
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren), List.of())),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(maren.withPageId("p")), List.of())),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(NPC))),
+                JournalRevision.of("Alpha", new VisibleJournal(List.of(), List.of(), List.of(OTHER_NPC)))))
                 .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void theVersionDoesNotCount() {
+        assertThat(JournalRevision.of(pageOf(NPC, 0))).isEqualTo(JournalRevision.of(pageOf(NPC, 1)));
     }
 
     @Test
@@ -83,6 +96,12 @@ class JournalRevisionTest {
     }
 
     private static VisiblePage pageWith(JournalPageKind kind, Integer number, LocalDate date, JournalAudience audience) {
-        return new VisiblePage("p", kind, "P", null, number, date, null, audience, NOW, List.of());
+        return new VisiblePage("p", kind, "P", null, number, date, null, null, audience, NOW, 0,
+                List.of());
+    }
+
+    private static VisiblePage pageOf(JournalNpcResponse npc, int version) {
+        return new VisiblePage("p", JournalPageKind.PERSON, "P", null, null, null, null, npc, FOR_ALL, NOW, version,
+                List.of());
     }
 }

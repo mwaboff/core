@@ -18,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -98,6 +99,7 @@ class JournalSecretsIntegrationTest {
     private JournalPage harbor;
     private JournalPage silas;
     private JournalPage pageForSam;
+    private String foreignPageId;
 
     /** IDs no player may ever read. */
     private final List<String> hiddenFromAll = new ArrayList<>();
@@ -109,9 +111,18 @@ class JournalSecretsIntegrationTest {
      * One request that everybody makes.
      *
      * @param pattern the address as the controller declares it
+     * @param body the JSON to send, or null
      * @param variables the values for its placeholders
      */
-    private record Call(HttpMethod method, String pattern, Object... variables) {
+    private record Call(HttpMethod method, String pattern, String body, Object[] variables) {
+
+        Call(HttpMethod method, String pattern, Object... variables) {
+            this(method, pattern, null, variables);
+        }
+
+        Call withBody(String json) {
+            return new Call(method, pattern, json, variables);
+        }
 
         String endpoint() {
             return method + " " + pattern.replaceFirst("\\?.*", "");
@@ -135,15 +146,15 @@ class JournalSecretsIntegrationTest {
 
     private List<Call> journalCalls() {
         List<Call> calls = new ArrayList<>(readerCalls());
+        calls.addAll(gameMasterCalls());
         calls.add(new Call(HttpMethod.GET, JOURNAL + "/status", campaign.getId()));
-        calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm/search?q=" + MARKER, campaign.getId()));
         for (String pageId : allPageIds()) {
             calls.add(new Call(HttpMethod.PUT, JOURNAL + "/pages/{pageId}/seen", campaign.getId(), pageId));
         }
         return calls;
     }
 
-    /** What a game master can read as one of the players. */
+    /** What players call, and game masters who read as one of them. */
     private List<Call> readerCalls() {
         List<Call> calls = new ArrayList<>();
         calls.add(new Call(HttpMethod.GET, JOURNAL, campaign.getId()));
@@ -152,6 +163,22 @@ class JournalSecretsIntegrationTest {
         }
         for (String word : List.of(MARKER, SAM_ONLY, NPC, "words", "harbor", "page")) {
             calls.add(new Call(HttpMethod.GET, JOURNAL + "/search?q=" + word, campaign.getId()));
+        }
+        return calls;
+    }
+
+    /** What only game masters may call. The bodies are valid, so that nothing but the caller is wrong. */
+    private List<Call> gameMasterCalls() {
+        List<Call> calls = new ArrayList<>();
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm", campaign.getId()));
+        calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm/search?q=" + MARKER, campaign.getId()));
+        calls.add(new Call(HttpMethod.POST, JOURNAL + "/gm/pages", campaign.getId())
+                .withBody("{ \"kind\": \"OTHER\", \"title\": \"Mine\" }"));
+        for (String pageId : allPageIds()) {
+            calls.add(new Call(HttpMethod.GET, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId));
+            calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId)
+                    .withBody("{ \"version\": 0, \"kind\": \"OTHER\", \"title\": \"Mine\", \"parts\": [] }"));
+            calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId));
         }
         return calls;
     }
@@ -198,7 +225,8 @@ class JournalSecretsIntegrationTest {
 
         Campaign elsewhere = fixture.campaign("Another campaign", stranger);
         JournalPage foreign = fixture.openPage(elsewhere, JournalPageKind.OTHER, MARKER);
-        hiddenFromAll.add(foreign.getId());
+        foreignPageId = foreign.getId();
+        hiddenFromAll.add(foreignPageId);
 
         pageForSam = fixture.pageFor(campaign, JournalPageKind.HISTORY, SAM_ONLY, sam);
         pageForSam.setSummary(SAM_ONLY);
@@ -352,6 +380,29 @@ class JournalSecretsIntegrationTest {
     }
 
     @Test
+    void theAddressesOfGameMastersDoNotExistForPlayers() throws Exception {
+        for (User player : List.of(sam, kim, adminWhoPlays)) {
+            Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL, 999_999_999), player, null);
+            for (Call call : gameMasterCalls()) {
+                assertThat(ask(call, player, null))
+                        .as("%s for %s", call.endpoint(), player.getUsername())
+                        .isEqualTo(unknown);
+            }
+        }
+    }
+
+    /** One campaign's game master is nobody in another one, also with an ID from there. */
+    @Test
+    void aGameMasterReachesNoPageOfAnotherCampaign() throws Exception {
+        Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), UNKNOWN_ID), gameMaster, null);
+        for (Call call : gameMasterCalls()) {
+            if (List.of(call.variables()).contains(foreignPageId)) {
+                assertThat(ask(call, gameMaster, null)).as(call.endpoint()).isEqualTo(unknown);
+            }
+        }
+    }
+
+    @Test
     void aHiddenPageLooksLikeOneThatDoesNotExist() throws Exception {
         Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), UNKNOWN_ID),
                 kim, null);
@@ -450,6 +501,9 @@ class JournalSecretsIntegrationTest {
     private Answer ask(Call call, User visitor, User asPlayer) throws Exception {
         MockHttpServletRequestBuilder request = request(call.method(), call.pattern(), call.variables())
                 .with(signedInAs(visitor));
+        if (call.body() != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(call.body());
+        }
         if (asPlayer != null) {
             request.param("as", asPlayer.getId().toString());
         }

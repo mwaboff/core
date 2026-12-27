@@ -39,7 +39,9 @@ A player sees a part only if they see its page as well.
 |--------|---------|------|
 | `400` | `Validation Failed` | A value isn't valid; `fieldErrors` names it |
 | `401` | `Unauthorized` | Not signed in |
-| `404` | `Entity Not Found` | Always with the message `Not found`: the campaign or page doesn't exist, or the user may not see it. The two can't be told apart |
+| `400` | `Invalid Operation` | A change in an ended campaign |
+| `404` | `Entity Not Found` | Always with the message `Not found`: the campaign or page doesn't exist, or the user may not see or do this. The two can't be told apart |
+| `409` | `Edit Conflict` | The page has changed since the version the request names |
 
 An ended campaign can still be read.
 
@@ -69,17 +71,20 @@ Several ancestries, communities or classes are joined with ` / `. Missing ones a
 
 ### Audience
 
+For game masters only.
+
 ```json
 { "kind": "SOME", "userIds": [7] }
 ```
 
-Only in answers for game masters. `userIds` only with `SOME`.
+`kind` is `GM`, `ALL` or `SOME`. `userIds` is there only with `SOME`. In a request it may name anybody in the
+campaign's list of players; `SOME` without anybody is stored as `GM`.
 
 ### Revision
 
 `revision` is a short text made from everything its reader may see. It is a new one when something of that
 changes, and stays the same when only something hidden changes. The start of the journal and the status
-give a player the same one.
+give the same reader the same one.
 
 ### Links in texts
 
@@ -213,7 +218,119 @@ campaign too. For a game master nothing happens.
 
 ---
 
-## For game masters
+## Pages for game masters
+
+For everybody else these addresses are a `404`.
+
+### GET /api/dh/campaigns/{campaignId}/journal/gm
+
+All pages without their text, and what a page can be about and for.
+
+**Response:** `200 OK`
+
+```json
+{
+  "campaignName": "Alpha",
+  "revision": "b2Fh7sQe91LkVx0ZrT-uYw",
+  "isEnded": false,
+  "pages": [
+    { "id": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "npc": { "sheetId": 44, "name": "Silas" }, "audience": { "kind": "GM" } }
+  ],
+  "characters": [ { "sheetId": 12, "name": "Maren", "level": 3, "pageId": "c7d4wk3x9m2q" } ],
+  "npcs": [ { "sheetId": 44, "name": "Silas" } ],
+  "players": [ { "userId": 7, "name": "sam", "characterNames": ["Maren"] } ],
+  "nextSessionNumber": 7
+}
+```
+
+- `pages` and `characters` as for players, in the same order, plus `audience` and, on a `PERSON` page, `npc`.
+- `players`: without those who also run the campaign.
+- `revision` doesn't cover `isEnded` and `players`.
+
+### GET /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
+
+One page with everything on it. Texts are as typed.
+
+**Response:** `200 OK`
+
+```json
+{
+  "id": "k3x9m2qp7d4w",
+  "version": 3,
+  "kind": "PERSON",
+  "title": "Silas",
+  "summary": "Runs the inn",
+  "npc": { "sheetId": 44, "name": "Silas" },
+  "audience": { "kind": "GM" },
+  "parts": [
+    { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "audience": { "kind": "ALL" } }
+  ],
+  "mentionedIn": []
+}
+```
+
+`session` and `character` as for players.
+
+### POST /api/dh/campaigns/{campaignId}/journal/gm/pages
+
+Makes a page that only game masters see.
+
+**Request Body:**
+
+```json
+{
+  "kind": "PERSON",
+  "title": "Silas",
+  "summary": "Runs the inn",
+  "sheetId": 44,
+  "parts": [ { "heading": "A debt", "text": "He owes Pell money.", "audience": { "kind": "GM" } } ]
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | String | Yes | A page kind. `MAP` and `PICTURE` can't be made yet |
+| `title` | String | Yes, except for `CHARACTER` | At most 200 characters. Ignored for `CHARACTER` |
+| `summary` | String | No | At most 300 characters |
+| `sheetId` | Long | For `CHARACTER` | `CHARACTER`: a player character of the campaign. `PERSON`: an NPC of it. One that has no page yet |
+| `session` | Object | No | `SESSION` only: `number` (0 to 9999, default: the highest plus one) and `date` |
+| `parts` | Array | No | At most 100 |
+| `parts[].heading` | String | No | At most 200 characters |
+| `parts[].text` | String | Yes | At most 50,000 characters, may be empty |
+| `parts[].audience` | Object | No | Default `ALL`: everyone who gets the page |
+
+**Response:** `201 Created` with the page as above.
+
+**Errors:** `400` on `pages` if the campaign has 1,000 pages, on `parts` if its headings and texts have more than
+2,000,000 characters.
+
+### PUT /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
+
+Replaces the contents of a page, all at once. What is left out is emptied. The page's own audience stays.
+
+**Request Body:** as for `POST`, and:
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `version` | Integer | Yes | The version the author started from |
+| `kind` | String | Yes | Can change only among `PERSON`, `PLACE`, `QUEST`, `HISTORY` and `OTHER` |
+| `title` | String | Yes, except with a character's `sheetId` | |
+| `sheetId` | Long | No | Left out: the page isn't tied to a sheet any more |
+| `session.number` | Integer | No | No default here |
+| `parts` | Array | Yes | All parts in order. One of the page that isn't among them is deleted |
+| `parts[].id` | String | No | A part of this page; left out for a new one |
+| `parts[].audience` | Object | No | Only if the author chose it. Without it an old part keeps its audience; a new one is `ALL` if the page is `GM`, otherwise `GM` |
+| `parts[].likePart` | String | No | For a new part instead of `audience`: the ID of a part of this page. The new one gets the audience that part has before this save |
+
+**Response:** `200 OK` with the page as above. `version` goes up by one if the contents changed, not for a changed
+audience.
+
+**Errors:** `409` if `version` isn't the stored one, or a part named by `id` or `likePart` isn't on the page; nothing is
+saved. A request that says exactly what is stored already always succeeds, so a save can be repeated.
+
+### DELETE /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}
+
+Deletes a page for good, with its parts. **Response:** `204 No Content`
 
 ### GET /api/dh/campaigns/{campaignId}/journal/gm/search?q={words}
 
@@ -227,3 +344,10 @@ of the page if they stand in no part. Players get `404`.
   { "pageId": "k3x9m2qp7d4w", "partId": "x4wk3x9m2qp7", "kind": "PERSON", "title": "Silas", "snippet": "A debt: He owes Pell money.", "audience": { "kind": "SOME", "userIds": [7] } }
 ]
 ```
+
+---
+
+## Characters
+
+When a character is renamed or approved for the campaign, the title of its page follows. After the character
+has left or was deleted, the page keeps the last name and can be renamed.
