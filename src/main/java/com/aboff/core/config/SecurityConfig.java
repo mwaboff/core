@@ -4,6 +4,7 @@ import com.aboff.core.security.JwtAuthenticationEntryPoint;
 import com.aboff.core.security.JwtAuthenticationFilter;
 import com.aboff.core.security.OAuth2LoginFailureHandler;
 import com.aboff.core.security.OAuth2LoginSuccessHandler;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -79,6 +80,9 @@ public class SecurityConfig {
                                 .requestCache(cache -> cache.disable())
                                 // Authorization rules
                                 .authorizeHttpRequests(auth -> auth
+                                                // The end of an answer that was sent bit by bit. Its request was
+                                                // allowed already, and the login isn't known here any more.
+                                                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                                                 .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                                                 .requestMatchers("/api/auth/logout", "/api/auth/dev-login").permitAll()
                                                 .requestMatchers("/actuator/health").permitAll()

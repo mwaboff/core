@@ -11,7 +11,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * slowly.
  * <p>
  * An open session keeps its database connection. An answer that takes as long as the reader's network
- * needs would take one of few connections away from everybody else. Behind an address in
+ * needs, or that stays open for half an hour, would take one of few connections away from everybody else. Behind an address in
  * {@link #SLOW_ANSWERS} nothing can be loaded lazily once the service has returned.
  * </p>
  * <p>
@@ -22,7 +22,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    private static final String[] SLOW_ANSWERS = {"/api/dh/campaigns/*/journal/pictures/**"};
+    private static final String[] SLOW_ANSWERS = {
+            "/api/dh/campaigns/*/journal/pictures/**",
+            "/api/dh/campaigns/*/journal/stream"};
 
     /**
      * Creates the interceptor that opens a database session for a request and closes it at the end.

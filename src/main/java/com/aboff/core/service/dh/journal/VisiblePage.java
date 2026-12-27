@@ -65,6 +65,18 @@ record VisiblePage(
     }
 
     /**
+     * Leaves out what {@link VisibleJournal#withoutUnannounced} leaves out.
+     *
+     * @param liveLineId the ID of the line that is written live, or null
+     * @return the page without that line and without its character
+     */
+    VisiblePage withoutUnannounced(String liveLineId) {
+        List<VisibleLine> otherLines = lines.stream().filter(line -> !line.part().id().equals(liveLineId)).toList();
+        return new VisiblePage(id, kind, title, summary, picture, sessionNumber, sessionDate, isRunning, null, npc,
+                audience, givenAt, version, parts, otherLines, shown);
+    }
+
+    /**
      * Makes what an answer says about the session.
      *
      * @return the session, or null if the page isn't about one

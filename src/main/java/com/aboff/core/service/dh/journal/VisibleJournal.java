@@ -38,6 +38,20 @@ record VisibleJournal(List<VisiblePage> pages, Set<String> pictureIds, List<Jour
     }
 
     /**
+     * Leaves out what can change without a {@link com.aboff.core.event.JournalChanged}: the characters,
+     * which belong to their sheets, and the line that is written live, which players get as it is typed.
+     * If a live connection compared them, it would find out about such a change only with the next one,
+     * and so let its reader notice when that is a hidden one.
+     *
+     * @param liveLineId the ID of the line that is written live, or null
+     * @return the rest
+     */
+    VisibleJournal withoutUnannounced(String liveLineId) {
+        return new VisibleJournal(pages.stream().map(page -> page.withoutUnannounced(liveLineId)).toList(),
+                pictureIds, List.of(), npcs, table, fear);
+    }
+
+    /**
      * Finds the page of the session that is being played.
      *
      * @return the session, empty if none runs or the viewer may not see it

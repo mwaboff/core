@@ -24,6 +24,10 @@ import java.util.List;
  * although nobody did anything: whether a line is live, and lines without text, which players see only
  * while they are live.
  * </p>
+ * <p>
+ * Whatever counts has to publish {@link com.aboff.core.event.JournalChanged} when it changes, or be left
+ * out in {@link VisibleJournal#withoutUnannounced}. Otherwise the next hidden change gives itself away.
+ * </p>
  */
 final class JournalRevision {
 

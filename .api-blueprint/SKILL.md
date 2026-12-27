@@ -131,6 +131,7 @@ Authentication: Players of the campaign and its game masters, who read a player'
 | GET | /api/dh/campaigns/{campaignId}/journal/search?q= | Search what a player sees |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm/search?q= | Search everything (game masters) |
 | GET | /api/dh/campaigns/{campaignId}/journal/status | Whether the journal changed or has news |
+| GET | /api/dh/campaigns/{campaignId}/journal/stream | Be told at once when the journal changes (server-sent events) |
 | PUT | /api/dh/campaigns/{campaignId}/journal/pages/{pageId}/seen | Mark a page as opened |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm | List all pages, characters, NPCs and players (GM) |
 | GET | /api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId} | Get a page with everything on it (GM) |

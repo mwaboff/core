@@ -2,6 +2,7 @@ package com.aboff.core.service.dh;
 
 import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.event.CharacterApproved;
+import com.aboff.core.event.JournalChanged;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
@@ -254,6 +255,7 @@ public class CampaignService {
         }
 
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new JournalChanged(id));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(updatedCampaign.getId()).build();
         auditLogger.log(AuditAction.CAMPAIGN_UPDATED, ctx,
@@ -282,6 +284,7 @@ public class CampaignService {
 
         campaign.softDelete();
         campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new JournalChanged(id));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(id).build();
         auditLogger.log(AuditAction.CAMPAIGN_DELETED, ctx,
@@ -388,6 +391,7 @@ public class CampaignService {
 
         campaign.getPlayers().add(user);
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new JournalChanged(campaignId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withTargetUserId(userId).build();
         auditLogger.log(AuditAction.CAMPAIGN_PLAYER_ADDED, ctx,
@@ -609,6 +613,7 @@ public class CampaignService {
 
         campaign.getNonPlayerCharacters().add(characterSheet);
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new JournalChanged(campaignId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withCharacterSheetId(characterSheetId).build();
         auditLogger.log(AuditAction.CAMPAIGN_NPC_ADDED, ctx,
@@ -655,6 +660,7 @@ public class CampaignService {
         campaign.getNonPlayerCharacters().removeIf(cs -> cs.getId().equals(characterSheetId));
 
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new JournalChanged(campaignId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withCharacterSheetId(characterSheetId).build();
         auditLogger.log(AuditAction.CAMPAIGN_CHARACTER_REMOVED, ctx,
@@ -771,6 +777,7 @@ public class CampaignService {
 
         campaign.endCampaign();
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new JournalChanged(id));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(id).build();
         auditLogger.log(AuditAction.CAMPAIGN_ENDED, ctx,
@@ -868,6 +875,7 @@ public class CampaignService {
 
         campaignRepository.save(campaign);
         campaignInviteRepository.save(invite);
+        eventPublisher.publishEvent(new JournalChanged(campaign.getId()));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaign.getId()).build();
         auditLogger.log(AuditAction.CAMPAIGN_JOINED_VIA_INVITE, ctx,
@@ -941,6 +949,7 @@ public class CampaignService {
 
         campaign.setFear(request.getFear());
         Campaign updatedCampaign = campaignRepository.save(campaign);
+        eventPublisher.publishEvent(new JournalChanged(campaignId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).build();
         auditLogger.log(AuditAction.CAMPAIGN_FEAR_UPDATED, ctx,

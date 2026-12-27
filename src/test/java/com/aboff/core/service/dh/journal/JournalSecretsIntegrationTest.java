@@ -83,6 +83,9 @@ class JournalSecretsIntegrationTest {
     private static final String JOURNAL = CAMPAIGN + "/journal";
     private static final String UNKNOWN_ID = "zzzzzzzzzzzz";
 
+    /** Has no answer that ends, so {@link JournalStreamIntegrationTest} looks for secrets in it. */
+    private static final Call STREAM = new Call(HttpMethod.GET, JOURNAL + "/stream");
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -671,7 +674,8 @@ class JournalSecretsIntegrationTest {
 
         assertThat(declared)
                 .as("every endpoint of the journal has to be in journalCalls()")
-                .containsExactlyInAnyOrderElementsOf(journalCalls().stream().map(Call::endpoint).collect(toSet()));
+                .containsExactlyInAnyOrderElementsOf(Stream.concat(journalCalls().stream(), Stream.of(STREAM))
+                        .map(Call::endpoint).collect(toSet()));
         assertThat(applicationContext.getBeansOfType(RouterFunction.class))
                 .as("addresses that are declared without a controller aren't checked here")
                 .isEmpty();
