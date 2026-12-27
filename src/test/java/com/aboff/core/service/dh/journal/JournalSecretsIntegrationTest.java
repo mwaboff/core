@@ -180,6 +180,12 @@ class JournalSecretsIntegrationTest {
                     .withBody("{ \"version\": 0, \"kind\": \"OTHER\", \"title\": \"Mine\", \"parts\": [] }"));
             calls.add(new Call(HttpMethod.DELETE, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), pageId));
         }
+        String hiddenPage = "{ \"type\": \"PAGE\", \"id\": \"%s\", \"audience\": { \"kind\": \"%s\" } }";
+        String asItIs = hiddenPage.formatted(hiddenFromAll.getFirst(), "GM");
+        String forEveryone = hiddenPage.formatted(hiddenFromAll.getFirst(), "ALL");
+        calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/audience", campaign.getId()).withBody(forEveryone));
+        calls.add(new Call(HttpMethod.PUT, JOURNAL + "/gm/audience/undo", campaign.getId())
+                .withBody("{ \"now\": [%s], \"before\": [%s] }".formatted(asItIs, forEveryone)));
         return calls;
     }
 

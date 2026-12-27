@@ -1,0 +1,154 @@
+package com.aboff.core.service.dh.journal;
+
+import com.aboff.core.exception.EditConflictException;
+import com.aboff.core.exception.InvalidFieldException;
+import com.aboff.core.model.AuditContext;
+import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
+import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
+import com.aboff.core.model.dto.dh.request.journal.UpdateJournalAudienceRequest;
+import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.enums.AuditAction;
+import com.aboff.core.repository.dh.CampaignRepository;
+import com.aboff.core.service.AuditLogger;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Changes who the pages of a campaign's journal, and the things on them, are for, and undoes such a
+ * change. Every change stays on one page.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class JournalAudienceService {
+
+    private final CampaignRepository campaignRepository;
+    private final JournalAccess journalAccess;
+    private final JournalVisibility journalVisibility;
+    private final JournalAudienceWriter audienceWriter;
+    private final JournalPageRepository pageRepository;
+    private final JournalPartRepository partRepository;
+    private final AuditLogger auditLogger;
+
+    /**
+     * Changes who a page, or something on a page, is for.
+     *
+     * @param campaignId the ID of the campaign
+     * @param request what it is, who it is for, and whether its page opens with it
+     * @param auth the current user
+     * @return everything whose audience changed, for showing it and for undoing it
+     * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such thing
+     * @throws InvalidFieldException if the audience names somebody who isn't a player
+     * @throws IllegalStateException if the campaign has ended
+     */
+    public JournalAudienceChangeDto change(Long campaignId, UpdateJournalAudienceRequest request, Authentication auth) {
+        JournalViewer gameMaster = journalAccess.gameMasterForChange(campaignId, auth);
+        JournalItem item = new JournalItem(request.type(), request.id());
+        PageAudiences before = PageAudiences.of(
+                pageWith(Set.of(item), gameMaster).orElseThrow(JournalAccess::notFound));
+        PageAudiences after = before.with(
+                Map.of(item, audienceWriter.read(campaignId, request.audience(), "audience")));
+        return store(before, request.opensPage() ? after.openedBy(item) : after, gameMaster, auth);
+    }
+
+    /**
+     * Undoes a change, all of it or nothing. If that lets a player see something again, nothing on the
+     * page may have changed since, not even a text: they would get what was never meant for them.
+     *
+     * @param campaignId the ID of the campaign
+     * @param change the change as it was answered
+     * @param auth the current user
+     * @return the change that undoing made
+     * @throws EntityNotFoundException if the user doesn't run the campaign
+     * @throws EditConflictException if something that matters has changed since
+     * @throws InvalidFieldException if the two lists don't name the same things
+     * @throws IllegalStateException if the campaign has ended
+     */
+    public JournalAudienceChangeDto undo(Long campaignId, JournalAudienceChangeDto change, Authentication auth) {
+        JournalViewer gameMaster = journalAccess.gameMasterForChange(campaignId, auth);
+        Map<JournalItem, JournalAudience> expected = audiences(change.now(), "now");
+        Map<JournalItem, JournalAudience> wanted = audiences(change.before(), "before");
+        if (!expected.keySet().equals(wanted.keySet())) {
+            throw new InvalidFieldException("before", "must name the same things as now");
+        }
+        if (expected.isEmpty()) {
+            return change;
+        }
+
+        VisiblePage page = pageWith(expected.keySet(), gameMaster).orElseThrow(this::changedSince);
+        PageAudiences now = PageAudiences.of(page);
+        PageAudiences restored = now.with(wanted);
+        boolean isAsExpected = now.with(expected).equals(now)
+                && areStillPlayers(wanted.values(), campaignId)
+                && (!restored.showsMoreThan(now) || JournalRevision.of(page).equals(change.state()));
+        if (!isAsExpected) {
+            throw changedSince();
+        }
+        return store(now, restored, gameMaster, auth);
+    }
+
+    private JournalAudienceChangeDto store(PageAudiences before, PageAudiences after, JournalViewer gameMaster,
+                                           Authentication auth) {
+        after.audiences().forEach((item, audience) -> {
+            if (!audience.equals(before.audienceOf(item))) {
+                store(item, audience);
+            }
+        });
+        JournalAudienceChangeDto change = before.changeTo(
+                pageWith(Set.of(before.page()), gameMaster).orElseThrow());
+        if (!change.now().isEmpty()) {
+            auditLogger.log(AuditAction.CAMPAIGN_JOURNAL_AUDIENCE_UPDATED,
+                    AuditContext.forUser(auth).withCampaignId(gameMaster.campaignId()).build(),
+                    "%d on page_id: %s (campaign_id: %d)".formatted(
+                            change.now().size(), before.page().id(), gameMaster.campaignId()));
+        }
+        return change;
+    }
+
+    private void store(JournalItem item, JournalAudience audience) {
+        switch (item.type()) {
+            case PAGE -> audienceWriter.set(pageRepository.getReferenceById(item.id()), audience);
+            case PART -> audienceWriter.set(partRepository.getReferenceById(item.id()), audience);
+        }
+    }
+
+    /** Finds the page that has all of these on it, or is one of them. */
+    private Optional<VisiblePage> pageWith(Set<JournalItem> items, JournalViewer gameMaster) {
+        return journalVisibility.of(gameMaster).pages().stream()
+                .filter(page -> PageAudiences.of(page).audiences().keySet().containsAll(items))
+                .findFirst();
+    }
+
+    private Map<JournalItem, JournalAudience> audiences(List<JournalAudienceChangeDto.Item> sent, String field) {
+        Map<JournalItem, JournalAudience> audiences = new HashMap<>();
+        for (JournalAudienceChangeDto.Item item : sent) {
+            JournalAudienceDto audience = item.audience();
+            Set<Long> userIds = audience.userIds() == null ? Set.of() : Set.copyOf(audience.userIds());
+            JournalAudience previous = audiences.put(
+                    new JournalItem(item.type(), item.id()), JournalAudience.of(audience.kind(), userIds));
+            if (previous != null) {
+                throw new InvalidFieldException(field, "must name each thing once");
+            }
+        }
+        return audiences;
+    }
+
+    private boolean areStillPlayers(Collection<JournalAudience> audiences, Long campaignId) {
+        Campaign campaign = campaignRepository.getReferenceById(campaignId);
+        return audiences.stream().flatMap(audience -> audience.userIds().stream()).allMatch(campaign::isPlayer);
+    }
+
+    private EditConflictException changedSince() {
+        return new EditConflictException("The journal was changed in the meantime");
+    }
+}

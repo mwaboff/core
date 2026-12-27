@@ -63,6 +63,7 @@ class JournalRevisionTest {
                 page("p", "P", null, NOW, OTHER_PART, PART),
                 page("p", "P", null, NOW, part("a", "Debt", "text!", NOW)),
                 page("p", "P", null, NOW, part("a", "Deb", "ttext", NOW)),
+                page("p", "P", null, NOW, part("a", "Debts", "text", NOW)),
                 page("p", "P", null, NOW, new VisiblePart("a", "Debt", "text", FOR_SAM, NOW)));
 
         assertThat(pages.stream().map(JournalRevision::of)).doesNotHaveDuplicates();

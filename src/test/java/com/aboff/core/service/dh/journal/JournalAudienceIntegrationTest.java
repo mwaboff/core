@@ -1,0 +1,520 @@
+package com.aboff.core.service.dh.journal;
+
+import com.aboff.core.model.entity.User;
+import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.JournalGrant;
+import com.aboff.core.model.entity.dh.JournalPage;
+import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.enums.JournalAudienceKind;
+import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.model.enums.Role;
+import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.json.JsonAssert;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Integration tests for changing who the things in a journal are for. What counts is what the
+ * players can read afterwards. Which audiences opening a page leads to is in
+ * {@link PageAudiencesTest}.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(locations = "classpath:application-test.properties")
+@Transactional
+class JournalAudienceIntegrationTest {
+
+    private static final String CAMPAIGN = "/api/dh/campaigns/{campaignId}";
+    private static final String AUDIENCE = CAMPAIGN + "/journal/gm/audience";
+    private static final String GM = "{ \"kind\": \"GM\" }";
+    private static final String ALL = "{ \"kind\": \"ALL\" }";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    private JournalFixture fixture;
+    private User gameMaster;
+    private User sam;
+    private User kim;
+    private Campaign campaign;
+
+    /** For Sam. The debt is for whoever has the page, the plan for nobody. */
+    private JournalPage harbor;
+    private JournalPart debt;
+    private JournalPart plan;
+
+    @BeforeEach
+    void setUp() {
+        fixture = new JournalFixture(entityManager);
+        gameMaster = fixture.person("audience-gm", Role.USER);
+        sam = fixture.person("audience-sam", Role.USER);
+        kim = fixture.person("audience-kim", Role.USER);
+        campaign = fixture.campaign("Alpha", gameMaster, sam, kim);
+        harbor = fixture.pageFor(campaign, JournalPageKind.PLACE, "Harbor", sam);
+        debt = fixture.part(harbor, JournalAudienceKind.ALL, "A debt", "Silas owes money");
+        plan = fixture.part(harbor, JournalAudienceKind.GM, "A plan", "Silas wants to flee");
+    }
+
+    // ==================== PUT /gm/audience ====================
+
+    @Test
+    void aPageCanBeGivenToOneMorePlayer() throws Exception {
+        String change = succeed(change("PAGE", harbor.getId(), only(kim, sam)));
+
+        assertThat(partsSeenBy(kim)).containsExactly(debt.getId());
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+        assertThat(JsonPath.<String>read(change, "$.state")).isNotEmpty();
+        assertThatJson(change, """
+                { "now": [ { "type": "PAGE", "id": "%1$s", "audience": { "kind": "SOME", "userIds": [%2$d, %3$d] } } ],
+                  "before": [ { "type": "PAGE", "id": "%1$s", "audience": { "kind": "SOME", "userIds": [%2$d] } } ] }
+                """.formatted(harbor.getId(), sam.getId(), kim.getId()));
+    }
+
+    @Test
+    void takingBackAPageClosesItAndLeavesItsParts() throws Exception {
+        String change = succeed(change("PAGE", harbor.getId(), GM));
+
+        assertThat(partsSeenBy(sam)).isNull();
+        assertThat(JsonPath.<List<?>>read(change, "$.now")).hasSize(1);
+        assertThat(entityManager.find(JournalPart.class, debt.getId()).getAudience()).isEqualTo(JournalAudienceKind.ALL);
+    }
+
+    @Test
+    void aPartForOnePlayerIsSeenByThatPlayerOnly() throws Exception {
+        harbor.setAudience(JournalAudienceKind.ALL);
+
+        succeed(change("PART", debt.getId(), only(kim)));
+
+        assertThat(partsSeenBy(kim)).containsExactly(debt.getId());
+        assertThat(partsSeenBy(sam)).isEmpty();
+    }
+
+    @Test
+    void aPartDoesNotOpenItsPageUnasked() throws Exception {
+        succeed(change("PART", plan.getId(), ALL));
+
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId(), plan.getId());
+        assertThat(partsSeenBy(kim)).isNull();
+    }
+
+    @Test
+    void aPartThatOpensItsPageShowsNothingElseOfIt() throws Exception {
+        JournalPart forKimOnce = fixture.partFor(harbor, null, "Kim must not read this again", kim);
+
+        String change = succeed(open(plan.getId(), ALL));
+
+        assertThat(partsSeenBy(kim)).containsExactly(plan.getId());
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId(), plan.getId());
+        assertThatJson(change, """
+                { "now": [ { "type": "PAGE", "id": "%1$s", "audience": { "kind": "ALL" } },
+                           { "type": "PART", "id": "%2$s", "audience": { "kind": "SOME", "userIds": [%5$d] } },
+                           { "type": "PART", "id": "%3$s", "audience": { "kind": "ALL" } },
+                           { "type": "PART", "id": "%4$s", "audience": { "kind": "GM" } } ],
+                  "before": [ { "type": "PAGE", "id": "%1$s", "audience": { "kind": "SOME", "userIds": [%5$d] } },
+                              { "type": "PART", "id": "%2$s", "audience": { "kind": "ALL" } },
+                              { "type": "PART", "id": "%3$s", "audience": { "kind": "GM" } },
+                              { "type": "PART", "id": "%4$s", "audience": { "kind": "SOME", "userIds": [%6$d] } } ] }
+                """.formatted(harbor.getId(), debt.getId(), plan.getId(), forKimOnce.getId(), sam.getId(), kim.getId()));
+    }
+
+    @Test
+    void whoeverKeepsAPartKeepsTheDayTheyGotIt() throws Exception {
+        LocalDateTime givenAt = debt.getAudienceAt();
+
+        succeed(open(plan.getId(), ALL));
+
+        assertThat(grantsOn(debt)).extracting(JournalGrant::getGrantedAt).containsExactly(givenAt);
+    }
+
+    @Test
+    void someWithoutNamesIsForNobody() throws Exception {
+        String change = succeed(change("PAGE", harbor.getId(), "{ \"kind\": \"SOME\", \"userIds\": [] }"));
+
+        assertThat(partsSeenBy(sam)).isNull();
+        assertThat(JsonPath.<String>read(change, "$.now[0].audience.kind")).isEqualTo("GM");
+    }
+
+    @Test
+    void askingForWhatIsThereChangesNothing() throws Exception {
+        LocalDateTime audienceAt = harbor.getAudienceAt();
+
+        String change = succeed(change("PAGE", harbor.getId(), only(sam)));
+
+        assertThatJson(change, "{ \"now\": [], \"before\": [] }");
+        assertThat(entityManager.find(JournalPage.class, harbor.getId()).getAudienceAt()).isEqualTo(audienceAt);
+    }
+
+    @Test
+    void onlyPlayersCanBeNamed() throws Exception {
+        User stranger = fixture.person("audience-stranger", Role.USER);
+        for (User nobody : List.of(stranger, gameMaster)) {
+            change("PAGE", harbor.getId(), only(sam, nobody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors['audience.userIds']").exists());
+        }
+        assertThat(partsSeenBy(sam)).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{ }",
+            "{ \"type\": \"PART\", \"audience\": { \"kind\": \"ALL\" } }",
+            "{ \"type\": \"PART\", \"id\": \"x\" }",
+            "{ \"type\": \"PART\", \"id\": \"x\", \"audience\": { } }",
+            "{ \"type\": \"PART\", \"id\": \"x\", \"audience\": { \"kind\": \"EVERYONE\" } }",
+            "{ \"type\": \"PART\", \"id\": \"x\", \"audience\": { \"kind\": \"SOME\", \"userIds\": [null] } }",
+            "{ \"type\": \"CHAPTER\", \"id\": \"x\", \"audience\": { \"kind\": \"ALL\" } }"
+    })
+    void anIncompleteRequestIsRefused(String body) throws Exception {
+        send(AUDIENCE, body, gameMaster).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlyThingsOfThisJournalCanBeChanged() throws Exception {
+        Campaign elsewhere = fixture.campaign("Beta", gameMaster, sam);
+        JournalPage foreign = fixture.page(elsewhere, JournalPageKind.OTHER, "Foreign");
+
+        change("PAGE", foreign.getId(), ALL).andExpect(status().isNotFound());
+        change("PAGE", "zzzzzzzzzzzz", ALL).andExpect(status().isNotFound());
+        change("PAGE", debt.getId(), ALL).andExpect(status().isNotFound());
+        change("PART", harbor.getId(), ALL).andExpect(status().isNotFound());
+        assertThat(entityManager.find(JournalPage.class, foreign.getId()).getAudience())
+                .isEqualTo(JournalAudienceKind.GM);
+    }
+
+    @Test
+    void onlyThoseWhoRunTheCampaignChangeAnything() throws Exception {
+        User admin = fixture.person("audience-admin", Role.ADMIN);
+        String change = succeed(change("PART", plan.getId(), ALL));
+        String body = body("PAGE", harbor.getId(), ALL, false);
+        for (User nobody : List.of(sam, kim, admin)) {
+            send(AUDIENCE, body, nobody)
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Not found"));
+            send(AUDIENCE + "/undo", change, nobody)
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Not found"));
+        }
+        assertThat(partsSeenBy(kim)).isNull();
+        assertThat(partsSeenBy(sam)).contains(plan.getId());
+    }
+
+    @Test
+    void nothingChangesInAnEndedCampaign() throws Exception {
+        String change = succeed(change("PAGE", harbor.getId(), GM));
+        entityManager.find(Campaign.class, campaign.getId()).endCampaign();
+
+        change("PAGE", harbor.getId(), ALL).andExpect(status().isBadRequest());
+        undo(change).andExpect(status().isBadRequest());
+
+        assertThat(partsSeenBy(sam)).isNull();
+    }
+
+    // ==================== PUT /gm/audience/undo ====================
+
+    @Test
+    void undoingRestoresEveryAudience() throws Exception {
+        JournalPart forKimOnce = fixture.partFor(harbor, null, "Kim must not read this again", kim);
+        String change = succeed(open(plan.getId(), ALL));
+
+        String undone = succeed(undo(change));
+
+        assertThat(partsSeenBy(kim)).isNull();
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+        assertThat(grantsOn(forKimOnce)).extracting(grant -> grant.getUser().getId()).containsExactly(kim.getId());
+        assertThat(JsonPath.<Object>read(undone, "$.now")).isEqualTo(JsonPath.read(change, "$.before"));
+        assertThat(JsonPath.<Object>read(undone, "$.before")).isEqualTo(JsonPath.read(change, "$.now"));
+    }
+
+    @Test
+    void undoingCanBeUndone() throws Exception {
+        String undone = succeed(undo(succeed(open(plan.getId(), only(kim)))));
+
+        succeed(undo(undone));
+
+        assertThat(partsSeenBy(kim)).containsExactly(plan.getId());
+    }
+
+    @Test
+    void undoingGivesBackWhatWasTaken() throws Exception {
+        succeed(undo(succeed(change("PAGE", harbor.getId(), GM))));
+
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+    }
+
+    @Test
+    void twoChangesAreUndoneInReverseOrder() throws Exception {
+        String first = succeed(change("PART", debt.getId(), GM));
+        String second = succeed(open(plan.getId(), ALL));
+
+        succeed(undo(second));
+        succeed(undo(first));
+
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+        assertThat(partsSeenBy(kim)).isNull();
+    }
+
+    @Test
+    void aSecondUndoOfTheSameChangeIsRefused() throws Exception {
+        String change = succeed(change("PART", plan.getId(), ALL));
+        succeed(undo(change));
+
+        assertRefused(change);
+    }
+
+    @Test
+    void undoingIsRefusedIfAnAudienceWasChangedSince() throws Exception {
+        String change = succeed(open(plan.getId(), ALL));
+        succeed(change("PART", debt.getId(), GM));
+
+        assertRefused(change);
+        assertThat(partsSeenBy(sam)).containsExactly(plan.getId());
+    }
+
+    @Test
+    void undoingDoesNotGiveAPartToThoseWhoGotThePageSince() throws Exception {
+        String change = succeed(change("PART", debt.getId(), GM));
+        succeed(change("PAGE", harbor.getId(), ALL));
+
+        assertRefused(change);
+        assertThat(partsSeenBy(kim)).isEmpty();
+    }
+
+    @Test
+    void undoingDoesNotShowWhatWasWrittenSince() throws Exception {
+        String change = succeed(change("PART", debt.getId(), GM));
+        entityManager.find(JournalPart.class, debt.getId()).setBody("Silas is a traitor");
+
+        assertRefused(change);
+        assertThat(partsSeenBy(sam)).isEmpty();
+    }
+
+    @Test
+    void undoingDoesNotShowAPartThatWasAddedSince() throws Exception {
+        String change = succeed(change("PAGE", harbor.getId(), only(kim)));
+        fixture.part(entityManager.find(JournalPage.class, harbor.getId()),
+                JournalAudienceKind.ALL, null, "For Kim, who has the page");
+
+        assertRefused(change);
+        assertThat(partsSeenBy(sam)).isNull();
+    }
+
+    @Test
+    void undoingNeedsTheStateOfThePageToShowSomething() throws Exception {
+        String change = succeed(change("PART", debt.getId(), GM));
+
+        assertRefused(change.replaceAll(",?\"state\":\"[^\"]*\"", ""));
+    }
+
+    @Test
+    void undoingThatOnlyTakesBackDoesNotMindNewText() throws Exception {
+        String change = succeed(open(plan.getId(), ALL));
+        entityManager.find(JournalPart.class, plan.getId()).setBody("The text has grown");
+
+        succeed(undo(change));
+
+        assertThat(partsSeenBy(kim)).isNull();
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+    }
+
+    @Test
+    void undoingIsRefusedIfAPartIsGone() throws Exception {
+        String change = succeed(change("PART", plan.getId(), ALL));
+        entityManager.remove(entityManager.find(JournalPart.class, plan.getId()));
+
+        assertRefused(change);
+    }
+
+    @Test
+    void undoingIsRefusedForThingsOfAnotherJournal() throws Exception {
+        Campaign elsewhere = fixture.campaign("Beta", gameMaster, sam);
+        JournalPage foreign = fixture.page(elsewhere, JournalPageKind.OTHER, "Foreign");
+
+        assertRefused("""
+                { "now": [ { "type": "PAGE", "id": "%1$s", "audience": { "kind": "GM" } } ],
+                  "before": [ { "type": "PAGE", "id": "%1$s", "audience": { "kind": "ALL" } } ] }
+                """.formatted(foreign.getId()));
+    }
+
+    @Test
+    void undoingIsRefusedIfSomebodyItNamesHasLeft() throws Exception {
+        String change = succeed(change("PAGE", harbor.getId(), GM));
+        succeed(send(post(CAMPAIGN + "/leave", campaign.getId()), sam));
+
+        assertRefused(change);
+        assertThat(grantsOn(harbor)).isEmpty();
+    }
+
+    @Test
+    void theTwoListsMustNameTheSameThings() throws Exception {
+        String item = "{ \"type\": \"PART\", \"id\": \"%s\", \"audience\": { \"kind\": \"ALL\" } }";
+        String debtItem = item.formatted(debt.getId());
+        String planItem = item.formatted(plan.getId());
+
+        undo("{ \"now\": [%s], \"before\": [%s, %s] }".formatted(debtItem, debtItem, planItem))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.before").exists());
+        undo("{ \"now\": [%s], \"before\": [%s, %s] }".formatted(debtItem, debtItem, debtItem))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.before").exists());
+        undo("{ \"now\": [%s] }".formatted(debtItem)).andExpect(status().isBadRequest());
+        undo("{ \"now\": [null], \"before\": [] }").andExpect(status().isBadRequest());
+
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+    }
+
+    @Test
+    void undoingNothingDoesNothing() throws Exception {
+        String nothing = succeed(change("PAGE", harbor.getId(), only(sam)));
+
+        assertThat(succeed(undo(nothing))).isEqualTo(nothing);
+    }
+
+    // ==================== Players who come and go ====================
+
+    @Test
+    void whoeverLeavesAndComesBackHasNothingLeft() throws Exception {
+        fixture.partFor(harbor, null, "For Sam", sam);
+        fixture.grant(fixture.openPage(campaign, JournalPageKind.OTHER, "For Sam, then for everyone"), sam);
+
+        succeed(send(post(CAMPAIGN + "/leave", campaign.getId()), sam));
+        succeed(send(post(CAMPAIGN + "/players/{userId}", campaign.getId(), sam.getId()), gameMaster));
+
+        assertThat(partsSeenBy(sam)).isNull();
+        assertThat(grantsOf(sam)).isEmpty();
+    }
+
+    @Test
+    void whoeverIsKickedAndComesBackHasNothingLeft() throws Exception {
+        succeed(change("PAGE", harbor.getId(), only(sam, kim)));
+
+        succeed(send(delete(CAMPAIGN + "/players/{userId}", campaign.getId(), sam.getId()), gameMaster));
+        succeed(send(post(CAMPAIGN + "/players/{userId}", campaign.getId(), sam.getId()), gameMaster));
+
+        assertThat(partsSeenBy(sam)).isNull();
+        assertThat(partsSeenBy(kim)).containsExactly(debt.getId());
+    }
+
+    @Test
+    void anotherCampaignIsNotTouchedWhenAPlayerLeaves() throws Exception {
+        Campaign elsewhere = fixture.campaign("Beta", gameMaster, sam);
+        JournalPage other = fixture.pageFor(elsewhere, JournalPageKind.OTHER, "Elsewhere", sam);
+
+        succeed(send(post(CAMPAIGN + "/leave", campaign.getId()), sam));
+
+        assertThat(grantsOn(other)).hasSize(1);
+    }
+
+    @Test
+    void aPlayerWhoIsAGameMasterForAWhileKeepsWhatTheyHad() throws Exception {
+        succeed(send(post(CAMPAIGN + "/game-masters/{userId}", campaign.getId(), sam.getId()), gameMaster));
+        succeed(change("PAGE", harbor.getId(), only(sam, kim)));
+        succeed(send(delete(CAMPAIGN + "/game-masters/{userId}", campaign.getId(), sam.getId()), gameMaster));
+
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+    }
+
+    // ==================== helpers ====================
+
+    private ResultActions change(String type, String id, String audience) throws Exception {
+        return send(AUDIENCE, body(type, id, audience, false), gameMaster);
+    }
+
+    private ResultActions open(String partId, String audience) throws Exception {
+        return send(AUDIENCE, body("PART", partId, audience, true), gameMaster);
+    }
+
+    private ResultActions undo(String change) throws Exception {
+        return send(AUDIENCE + "/undo", change, gameMaster);
+    }
+
+    private void assertRefused(String change) throws Exception {
+        long grants = count();
+        undo(change).andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Edit Conflict"));
+        assertThat(count()).isEqualTo(grants);
+    }
+
+    /** Without {@code openPage} it is left out, as it may be. */
+    private static String body(String type, String id, String audience, boolean opensPage) {
+        return "{ \"type\": \"%s\", \"id\": \"%s\", \"audience\": %s%s }"
+                .formatted(type, id, audience, opensPage ? ", \"openPage\": true" : "");
+    }
+
+    private static String only(User... players) {
+        return "{ \"kind\": \"SOME\", \"userIds\": %s }".formatted(List.of(players).stream().map(User::getId).toList());
+    }
+
+    private ResultActions send(String address, String body, User sender) throws Exception {
+        return send(put(address, campaign.getId()).contentType(MediaType.APPLICATION_JSON).content(body), sender);
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request,
+                               User sender) throws Exception {
+        fixture.done();
+        return mockMvc.perform(request.with(signedInAs(sender)));
+    }
+
+    private static String succeed(ResultActions result) throws Exception {
+        return result.andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+    }
+
+    /** Compares everything but the state, which says nothing by itself. */
+    private static void assertThatJson(String change, String expected) throws Exception {
+        JsonAssert.comparator(JsonCompareMode.STRICT)
+                .assertIsMatch(expected, change.replaceAll(",?\"state\":\"[^\"]*\"", ""));
+    }
+
+    /** Reads the harbor as a player: the IDs of the parts, null if the player doesn't have the page. */
+    private List<String> partsSeenBy(User player) throws Exception {
+        MockHttpServletResponse response = send(
+                get(CAMPAIGN + "/journal/pages/{pageId}", campaign.getId(), harbor.getId()), player)
+                .andReturn().getResponse();
+        return response.getStatus() == 404 ? null : JsonPath.read(response.getContentAsString(), "$.parts[*].id");
+    }
+
+    private List<JournalGrant> grantsOn(JournalPage page) {
+        return grants("g.page.id = :id", page.getId());
+    }
+
+    private List<JournalGrant> grantsOn(JournalPart part) {
+        return grants("g.part.id = :id", part.getId());
+    }
+
+    private List<JournalGrant> grantsOf(User player) {
+        return grants("g.user.id = :id", player.getId());
+    }
+
+    private List<JournalGrant> grants(String condition, Object id) {
+        return entityManager.createQuery("SELECT g FROM JournalGrant g WHERE " + condition, JournalGrant.class)
+                .setParameter("id", id).getResultList();
+    }
+
+    private long count() {
+        return entityManager.createQuery("SELECT COUNT(g) FROM JournalGrant g", Long.class).getSingleResult();
+    }
+}
