@@ -103,6 +103,16 @@ record JournalAudience(JournalAudienceKind kind, Set<Long> userIds) {
     }
 
     /**
+     * Leaves out whoever is named but isn't one of these players.
+     *
+     * @param playerIds the IDs of players
+     * @return the audience, the same if it names nobody
+     */
+    JournalAudience amongPlayers(Set<Long> playerIds) {
+        return only(playerIds::contains);
+    }
+
+    /**
      * Keeps something on a page from those who are about to get the page. A player it names stays
      * named, unless they are one of them.
      *

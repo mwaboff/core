@@ -275,6 +275,25 @@ class JournalAudienceIntegrationTest {
         assertThat(JsonPath.<String>read(repeated, "$.readers")).isEqualTo(readersOfHarbor());
     }
 
+    /** The page stays for Sam by name, as before, so only the readers tell of it. */
+    @Test
+    void aPlayerWhoRunsTheCampaignForAWhileIsNoReader() throws Exception {
+        succeed(change("PAGE", harbor.getId(), only(sam)));
+        String readBySam = readersOfHarbor();
+
+        succeed(send(post(CAMPAIGN + "/game-masters/{userId}", campaign.getId(), sam.getId()), gameMaster));
+        assertThat(readersOfHarbor()).isEqualTo("GM");
+        String change = succeed(changeFor("GM", "PART", plan.getId(), ALL));
+        assertThat(JsonPath.<String>read(change, "$.readers")).isEqualTo("GM");
+        succeed(change("PART", plan.getId(), GM));
+        succeed(send(delete(CAMPAIGN + "/game-masters/{userId}", campaign.getId(), sam.getId()), gameMaster));
+
+        assertThat(readersOfHarbor()).isEqualTo(readBySam);
+        changeFor("GM", "PART", plan.getId(), ALL)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Readers Changed"));
+        assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
+    }
+
     // ==================== PUT /gm/audience/undo ====================
 
     @Test

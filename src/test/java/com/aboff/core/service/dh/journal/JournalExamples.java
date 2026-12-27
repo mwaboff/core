@@ -29,22 +29,22 @@ final class JournalExamples {
 
     static VisiblePage page(String id, String title, String summary, LocalDateTime givenAt, VisiblePart... parts) {
         return new VisiblePage(id, JournalPageKind.PERSON, title, summary, null, null, null, false, null, null, FOR_ALL,
-                givenAt, null, List.of(parts), List.of(), List.of(), List.of());
+                givenAt, null, List.of(parts), List.of(), List.of(), List.of(), Set.of(7L, 8L));
     }
 
     static VisiblePage session(String id, boolean isRunning, VisibleLine... lines) {
         return new VisiblePage(id, JournalPageKind.SESSION, "Session", null, null, 6, null, isRunning, null, null, FOR_ALL,
-                NOW, null, List.of(), List.of(lines), List.of(), List.of());
+                NOW, null, List.of(), List.of(lines), List.of(), List.of(), Set.of(7L, 8L));
     }
 
     static VisiblePage pageWith(JournalPictureResponse picture) {
         return new VisiblePage("p", JournalPageKind.PLACE, "P", null, picture, null, null, false, null, null, FOR_ALL,
-                NOW, null, List.of(), List.of(), List.of(), List.of());
+                NOW, null, List.of(), List.of(), List.of(), List.of(), Set.of(7L, 8L));
     }
 
     static VisiblePage map(String id, String title, VisiblePin... pins) {
         return new VisiblePage(id, JournalPageKind.MAP, title, null, null, null, null, false, null, null, FOR_ALL,
-                NOW, null, List.of(), List.of(), List.of(pins), List.of());
+                NOW, null, List.of(), List.of(), List.of(pins), List.of(), Set.of(7L, 8L));
     }
 
     static VisiblePin pin(String id, String label, JournalAudience audience) {

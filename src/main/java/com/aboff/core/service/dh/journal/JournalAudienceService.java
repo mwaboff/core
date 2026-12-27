@@ -81,21 +81,21 @@ public class JournalAudienceService {
         PageAudiences given = before.with(Map.of(item, audience));
         PageAudiences after = opensPage ? given.openedBy(item) : given;
         if (!after.equals(before)) {
-            checkReaders(page, readers);
+            checkReaders(JournalRevision.ofReaders(page), readers);
         }
         return store(before, after, gameMaster, auth);
     }
 
     /**
-     * Makes sure that the author of a change saw who reads the page.
+     * Makes sure that the author of a change saw who reads what they change.
      *
-     * @param page the page before the change
-     * @param readers its readers as the author saw them, or null to leave that unchecked
+     * @param now the readers before the change, from {@link JournalRevision}
+     * @param seen the readers as the author saw them, or null to leave that unchecked
      * @throws ReadersChangedException if they are others by now
      */
-    static void checkReaders(VisiblePage page, String readers) {
-        if (readers != null && !readers.equals(JournalRevision.ofReaders(page))) {
-            throw new ReadersChangedException("Who can read the page has changed in the meantime");
+    static void checkReaders(String now, String seen) {
+        if (seen != null && !seen.equals(now)) {
+            throw new ReadersChangedException("Who can read this has changed in the meantime");
         }
     }
 

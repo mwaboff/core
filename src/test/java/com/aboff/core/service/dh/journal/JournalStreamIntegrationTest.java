@@ -11,6 +11,7 @@ import com.aboff.core.model.dto.dh.request.journal.JournalPingRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalSessionRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalAudienceRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalLineRequest;
+import com.aboff.core.model.dto.dh.request.journal.UpdateJournalPictureRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalPageRequest;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Campaign;
@@ -101,6 +102,9 @@ class JournalStreamIntegrationTest {
 
     @Autowired
     private JournalPinService pinService;
+
+    @Autowired
+    private JournalPictureService pictureService;
 
     @Autowired
     private JournalPingService pingService;
@@ -383,10 +387,10 @@ class JournalStreamIntegrationTest {
         String hiddenPin = addPin(mapId, MARKER, null);
         assertNextIsTheLine(lineId, "added", forKim, forSam);
         pinService.updatePin(campaignId, hiddenPin,
-                new JournalPinRequest(0.123456789, 0.1, MARKER, null, hiddenPage), asGameMaster);
+                new JournalPinRequest(0.123456789, 0.1, MARKER, null, hiddenPage, null), asGameMaster);
         assertNextIsTheLine(lineId, "moved", forKim, forSam);
         pinService.updatePin(campaignId, openPin,
-                new JournalPinRequest(0.5, 0.5, "The inn", null, otherHiddenPage), asGameMaster);
+                new JournalPinRequest(0.5, 0.5, "The inn", null, otherHiddenPage, null), asGameMaster);
         assertNextIsTheLine(lineId, "leads elsewhere", forKim, forSam);
         pageService.deletePage(campaignId, otherHiddenPage, asGameMaster);
         assertNextIsTheLine(lineId, "leads nowhere", forKim, forSam);
@@ -400,6 +404,20 @@ class JournalStreamIntegrationTest {
 
         assertThat(forKim.raw()).contains("deleted")
                 .doesNotContain(MARKER, hiddenPin, hiddenPage, otherHiddenPage, "0.123456789");
+    }
+
+    /** They read no titles of pictures. */
+    @Test
+    void playersDoNotHearThatAPictureHasAnotherTitle() throws Exception {
+        String lineId = startLiveLine("T");
+        String pictureId = pageService.getPage(campaignId, shareNewMap(), asGameMaster).picture().id();
+        LiveListener forGameMaster = listenFromNowOn(gameMaster);
+        LiveListener forSam = listenFromNowOn(sam);
+
+        pictureService.updatePicture(campaignId, pictureId, new UpdateJournalPictureRequest(MARKER), asGameMaster);
+
+        assertThat(forGameMaster.next().data()).contains(revisionOf(gameMaster));
+        assertNextIsTheLine(lineId, "renamed", forSam);
     }
 
     // ==================== PINGS ====================
@@ -602,7 +620,7 @@ class JournalStreamIntegrationTest {
     }
 
     private void type(String lineId, String text, boolean isLive) {
-        sessionService.updateLine(campaignId, lineId, new UpdateJournalLineRequest(text, isLive, ++step), asGameMaster);
+        sessionService.updateLine(campaignId, lineId, new UpdateJournalLineRequest(text, isLive, ++step, null), asGameMaster);
     }
 
     /** Makes a page for game masters only. */
@@ -640,7 +658,7 @@ class JournalStreamIntegrationTest {
 
     /** Sets a pin for game masters only. */
     private String addPin(String mapId, String label, String linkPageId) {
-        return pinService.addPin(campaignId, mapId, new JournalPinRequest(0.5, 0.5, label, null, linkPageId), asGameMaster)
+        return pinService.addPin(campaignId, mapId, new JournalPinRequest(0.5, 0.5, label, null, linkPageId, null), asGameMaster)
                 .id();
     }
 

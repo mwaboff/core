@@ -424,6 +424,20 @@ class JournalPageIntegrationTest {
                 .andExpect(jsonPath("$.readers").value("GM"));
     }
 
+    /** While Sam runs the campaign, only game masters read the page that is for Sam. */
+    @Test
+    void aSaveIsRefusedOnceAGameMasterIsAPlayerAgain() throws Exception {
+        JournalPage page = fixture.pageFor(campaign, JournalPageKind.OTHER, "Page", sam);
+        String readBySam = readersOf(page);
+        entityManager.find(Campaign.class, campaign.getId()).getGameMasters().add(entityManager.find(User.class, sam.getId()));
+        assertThat(readersOf(page)).isEqualTo("GM");
+        entityManager.find(Campaign.class, campaign.getId()).getGameMasters().remove(entityManager.find(User.class, sam.getId()));
+
+        assertThat(readersOf(page)).isEqualTo(readBySam);
+        saveFor("GM", page, 0, "{ \"text\": \"a secret\" }").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Readers Changed"));
+    }
+
     @Test
     void theRepeatOfASaveIsAcceptedWhoeverReadsIt() throws Exception {
         JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");

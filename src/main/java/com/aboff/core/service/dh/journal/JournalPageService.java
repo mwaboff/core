@@ -226,7 +226,7 @@ public class JournalPageService {
         if (!isCurrent || parts.stream().anyMatch(part -> part.audience() == null)) {
             throw changedSomewhereElse();
         }
-        JournalAudienceService.checkReaders(stored, request.readers());
+        JournalAudienceService.checkReaders(JournalRevision.ofReaders(stored), request.readers());
 
         JournalPage page = pageRepository.findById(pageId).orElseThrow(JournalAccess::notFound);
         if (!contents.equals(Contents.of(stored))) {

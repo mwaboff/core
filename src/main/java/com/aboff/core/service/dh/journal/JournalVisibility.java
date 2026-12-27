@@ -12,6 +12,7 @@ import com.aboff.core.model.entity.dh.JournalPicture;
 import com.aboff.core.model.entity.dh.JournalPin;
 import com.aboff.core.model.entity.dh.JournalShowing;
 import com.aboff.core.model.entity.dh.JournalState;
+import com.aboff.core.model.entity.User;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalPageKind;
 import com.aboff.core.repository.dh.CampaignRepository;
@@ -71,6 +72,7 @@ class JournalVisibility {
     /** A line that is written live counts as live this long after its last change. */
     private static final Duration STAYS_LIVE = Duration.ofSeconds(30);
 
+    private final JournalAccess journalAccess;
     private final CampaignRepository campaignRepository;
     private final JournalPageRepository pageRepository;
     private final JournalPartRepository partRepository;
@@ -92,11 +94,12 @@ class JournalVisibility {
     VisibleJournal of(JournalViewer viewer) {
         if (viewer.isGameMaster()) {
             return load(viewer.campaignId(), grantRepository.findAllOfCampaign(viewer.campaignId()),
-                    loadNpcs(viewer.campaignId()), showingRepository.findAllOfCampaign(viewer.campaignId()));
+                    loadNpcs(viewer.campaignId()), showingRepository.findAllOfCampaign(viewer.campaignId()),
+                    journalAccess.playersOf(viewer.campaignId()).stream().map(User::getId).collect(toSet()));
         }
-        // Only their own grants, no NPCs and no showings, so that no ID of these can get into the result.
+        // Only their own grants, no NPCs, showings and players, so that no ID of these can get into the result.
         VisibleJournal everything = load(viewer.campaignId(),
-                grantRepository.findOfPlayer(viewer.campaignId(), viewer.userId()), List.of(), List.of());
+                grantRepository.findOfPlayer(viewer.campaignId(), viewer.userId()), List.of(), List.of(), Set.of());
         return only(everything, audience -> audience.includes(viewer.userId()));
     }
 
@@ -212,7 +215,8 @@ class JournalVisibility {
                         .filter(pin -> isAllowed.test(pin.audience()))
                         .map(pin -> withoutHiddenLinks(pin, targets))
                         .toList(),
-                List.of());
+                List.of(),
+                Set.of());
     }
 
     private VisiblePart withoutHiddenLinks(VisiblePart part, Targets targets) {
@@ -243,7 +247,7 @@ class JournalVisibility {
     }
 
     private VisibleJournal load(Long campaignId, List<JournalGrant> grants, List<JournalNpcResponse> npcs,
-                                List<JournalShowing> showings) {
+                                List<JournalShowing> showings, Set<Long> playerIds) {
         Campaign campaign = campaignRepository.getReferenceById(campaignId);
         JournalState state = loadState(campaign);
         List<JournalCharacterResponse> characters = loadCharacters(campaignId);
@@ -264,7 +268,7 @@ class JournalVisibility {
                         .map(page -> toVisiblePage(page, pictures, characters, npcs, grantsByTarget,
                                 partsByPage.getOrDefault(page.getId(), List.of()),
                                 pinsByPage.getOrDefault(page.getId(), List.of()), state,
-                                shownBySession.getOrDefault(page.getId(), List.of())))
+                                shownBySession.getOrDefault(page.getId(), List.of()), playerIds))
                         .sorted(SESSIONS_THEN_TITLES)
                         .toList(),
                 pictures.values().stream()
@@ -289,7 +293,7 @@ class JournalVisibility {
                                       List<JournalCharacterResponse> characters, List<JournalNpcResponse> npcs,
                                       Map<String, List<JournalGrant>> grantsByTarget,
                                       List<JournalPart> parts, List<JournalPin> pins, JournalState state,
-                                      List<String> shown) {
+                                      List<String> shown, Set<Long> playerIds) {
         JournalCharacterResponse character = characterOf(page, characters);
         List<JournalGrant> grants = grantsOn(page.getId(), grantsByTarget);
         return new VisiblePage(
@@ -316,7 +320,8 @@ class JournalVisibility {
                                 line.getCreatedAt(), isLive(line, state), line.getStep()))
                         .toList(),
                 pins.stream().map(pin -> toVisiblePin(pin, grantsOn(pin.getId(), grantsByTarget))).toList(),
-                shown);
+                shown,
+                playerIds);
     }
 
     private boolean isLive(JournalPart line, JournalState state) {

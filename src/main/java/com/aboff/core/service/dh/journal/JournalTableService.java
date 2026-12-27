@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InvalidFieldException;
+import com.aboff.core.exception.ReadersChangedException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.request.journal.ShareJournalFearRequest;
@@ -75,6 +76,7 @@ public class JournalTableService {
      * @return what is on the table, and who sees the page now that didn't see it before
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such page
      * @throws EditConflictException if the page isn't for everyone and the request doesn't share it
+     * @throws ReadersChangedException if this would share the page, and it has other readers than the request says
      * @throws IllegalStateException if the campaign has ended
      */
     public GmJournalShownResponse show(Long campaignId, ShowJournalPageRequest request, Authentication auth) {
@@ -84,7 +86,7 @@ public class JournalTableService {
             throw new EditConflictException("Not everyone has this page");
         }
         JournalAudienceChangeDto change = audienceService.give(new JournalItem(JournalItemType.PAGE, page.id()),
-                JournalAudience.of(JournalAudienceKind.ALL, Set.of()), false, null, viewer, auth);
+                JournalAudience.of(JournalAudienceKind.ALL, Set.of()), false, request.readers(), viewer, auth);
 
         JournalState state = stateWriter.of(campaignId);
         if (state.getShownPage() == null || !state.getShownPage().getId().equals(page.id())) {

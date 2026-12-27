@@ -108,7 +108,7 @@ class PageAudiencesTest {
         PageAudiences before = PageAudiences.of(new VisiblePage(PAGE.id(), JournalPageKind.MAP, "Map", null, null, null, null,
                 false, null, null, audience("S"), null, null, List.of(), List.of(), List.of(
                         JournalExamples.pin("opener", null, audience("K")),
-                        JournalExamples.pin("other", null, audience("ALL"))), List.of()));
+                        JournalExamples.pin("other", null, audience("ALL"))), List.of(), Set.of()));
 
         assertThat(before.openedBy(opener).audiences())
                 .isEqualTo(Map.of(PAGE, audience("SK"), opener, audience("K"), other, audience("S")));
@@ -183,7 +183,7 @@ class PageAudiencesTest {
                 audience(page), null, null,
                 List.of(new VisiblePart(OPENER.id(), null, "", audience(opener), null)),
                 List.of(new VisibleLine(new VisiblePart(OTHER.id(), null, "", audience(other), null), null, false, 0)),
-                List.of(), List.of());
+                List.of(), List.of(), Set.of());
     }
 
     private static JournalAudienceChangeDto.Item dto(JournalItem item, String audience) {
