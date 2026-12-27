@@ -37,18 +37,6 @@ public class JournalStatusService {
     private final Clock clock;
 
     /**
-     * Makes sure that the current user may read the journal, without reading it.
-     *
-     * @param campaignId the ID of the campaign
-     * @param auth the current user
-     * @throws EntityNotFoundException if the user has no access
-     */
-    @Transactional(readOnly = true)
-    public void checkAccess(Long campaignId, Authentication auth) {
-        journalAccess.member(campaignId, auth);
-    }
-
-    /**
      * Reads the state of the journal for the current user. The isolation matters, see
      * {@link JournalVisibility}.
      *
@@ -78,14 +66,14 @@ public class JournalStatusService {
      * @throws EntityNotFoundException if the user has no access
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    JournalStreamState getStreamState(Long campaignId, Authentication auth) {
+    JournalLiveView getStreamState(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.member(campaignId, auth);
         VisibleJournal journal = journalVisibility.of(viewer);
         String liveLineId = stateRepository.findById(campaignId)
                 .map(JournalState::getLiveLine)
                 .map(JournalPart::getId)
                 .orElse(null);
-        return new JournalStreamState(!viewer.isGameMaster(), revisionOf(viewer, journal),
+        return new JournalLiveView(!viewer.isGameMaster(), revisionOf(viewer, journal),
                 revisionOf(viewer, journal.withoutUnannounced(liveLineId)), liveLineId, journal.mapIds());
     }
 

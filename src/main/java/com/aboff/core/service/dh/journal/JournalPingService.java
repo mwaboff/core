@@ -7,6 +7,8 @@ import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.service.dh.CampaignService;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.OwnerRow;
+import com.aboff.core.service.live.LiveConnections;
+import com.aboff.core.service.live.LiveMessage;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -26,10 +29,13 @@ public class JournalPingService {
 
     private static final String GAME_MASTER = "GM";
 
+    /** Later nobody would know what was meant. */
+    private static final Duration KEEP_PING = Duration.ofSeconds(3);
+
     private final JournalAccess journalAccess;
     private final JournalVisibility journalVisibility;
     private final JournalPingLimit pingLimit;
-    private final JournalStreams journalStreams;
+    private final LiveConnections liveConnections;
     private final JournalCharacterRepository characterRepository;
     private final CampaignRepository campaignRepository;
     private final CampaignService campaignService;
@@ -55,7 +61,8 @@ public class JournalPingService {
         Campaign campaign = campaignRepository.getReferenceById(campaignId);
         campaignService.validateNotEnded(campaign, "ping on a map of");
         if (pingLimit.allows(viewer.userId(), System.nanoTime())) {
-            journalStreams.ping(campaignId, new JournalPingMessage(mapId, request.x(), request.y(), nameOf(viewer)));
+            JournalPingMessage ping = new JournalPingMessage(mapId, request.x(), request.y(), nameOf(viewer));
+            liveConnections.pass(JournalLive.topic(campaignId), LiveMessage.moment("ping", ping, KEEP_PING));
         }
     }
 

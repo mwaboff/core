@@ -7,6 +7,9 @@ import com.aboff.core.repository.UserRepository;
 import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.service.dh.CampaignService;
 import com.aboff.core.service.dh.journal.JournalCharacterRepository.OwnerRow;
+import com.aboff.core.service.live.LiveConnections;
+import com.aboff.core.service.live.LiveMessage;
+import com.aboff.core.service.live.LiveTopic;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,7 +49,7 @@ class JournalPingServiceTest {
     private JournalPingLimit pingLimit;
 
     @Mock
-    private JournalStreams journalStreams;
+    private LiveConnections liveConnections;
 
     @Mock
     private JournalCharacterRepository characterRepository;
@@ -103,14 +107,14 @@ class JournalPingServiceTest {
 
         pingService.ping(CAMPAIGN, "map", SPOT, null);
 
-        verifyNoInteractions(journalStreams);
+        verifyNoInteractions(liveConnections);
     }
 
     @Test
     void aMapThatIsNotVisibleIsNotFound() {
         assertThatThrownBy(() -> pingService.ping(CAMPAIGN, "hidden", SPOT, null))
                 .isInstanceOf(EntityNotFoundException.class).hasMessage("Not found");
-        verifyNoInteractions(journalStreams, pingLimit);
+        verifyNoInteractions(liveConnections, pingLimit);
     }
 
     private void comesFrom(JournalViewer viewer) {
@@ -124,6 +128,7 @@ class JournalPingServiceTest {
     private void assertPingedAs(String name) {
         pingService.ping(CAMPAIGN, "map", SPOT, null);
 
-        verify(journalStreams).ping(CAMPAIGN, new JournalPingMessage("map", 0.25, 0.75, name));
+        verify(liveConnections).pass(new LiveTopic("journal", CAMPAIGN), LiveMessage.moment(
+                "ping", new JournalPingMessage("map", 0.25, 0.75, name), Duration.ofSeconds(3)));
     }
 }
