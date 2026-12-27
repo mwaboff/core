@@ -3,6 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.CoreApplication;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
 import com.aboff.core.model.dto.dh.request.UpdateCampaignFearRequest;
+import com.aboff.core.model.dto.dh.request.UpdateCharacterSheetRequest;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalLineRequest;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalPageRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalSessionRequest;
@@ -10,6 +11,8 @@ import com.aboff.core.model.dto.dh.request.journal.UpdateJournalAudienceRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalLineRequest;
 import com.aboff.core.model.dto.dh.request.journal.UpdateJournalPageRequest;
 import com.aboff.core.model.entity.User;
+import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.CharacterSheet;
 import com.aboff.core.model.enums.JournalAudienceKind;
 import com.aboff.core.model.enums.JournalItemType;
 import com.aboff.core.model.enums.JournalPageKind;
@@ -17,6 +20,7 @@ import com.aboff.core.model.enums.Role;
 import com.aboff.core.security.CustomUserDetails;
 import com.aboff.core.service.AuthenticationService;
 import com.aboff.core.service.dh.CampaignService;
+import com.aboff.core.service.dh.CharacterSheetService;
 import com.aboff.core.service.dh.journal.JournalListener.Event;
 import com.jayway.jsonpath.JsonPath;
 import com.zaxxer.hikari.HikariDataSource;
@@ -43,6 +47,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -88,6 +93,12 @@ class JournalStreamIntegrationTest {
 
     @Autowired
     private JournalSessionService sessionService;
+
+    @Autowired
+    private JournalStatusService statusService;
+
+    @Autowired
+    private CharacterSheetService sheetService;
 
     @Autowired
     private HikariDataSource dataSource;
@@ -232,9 +243,11 @@ class JournalStreamIntegrationTest {
 
         type(lineId, "The river runs", false);
         Event last = forSam.next();
-        assertThat(last.name()).isEqualTo("line");
-        assertThat((Boolean) JsonPath.read(last.data(), "$.live")).isFalse();
-        assertThat(forSam.next().data()).contains(revisionOf(sam));
+        if (last.name().equals("line")) {
+            assertThat((Boolean) JsonPath.read(last.data(), "$.live")).isFalse();
+            last = forSam.next();
+        }
+        assertThat(last.data()).contains(revisionOf(sam));
         assertThat(forGameMaster.next().name()).isEqualTo("changed");
     }
 
@@ -283,6 +296,59 @@ class JournalStreamIntegrationTest {
         }
     }
 
+    /** A sheet doesn't announce this, so it must not wait for a hidden change to be told. */
+    @Test
+    void aChangedCharacterDoesNotGiveAHiddenChangeAway() throws Exception {
+        Long sheetId = inTransaction(fixture -> {
+            CharacterSheet maren = fixture.sheet("Maren", entityManager.getReference(User.class, sam.getId()));
+            entityManager.find(Campaign.class, campaignId).getPlayerCharacters().add(maren);
+            return maren;
+        }).getId();
+        pageService.createPage(campaignId, new CreateJournalPageRequest(
+                JournalPageKind.CHARACTER, null, null, sheetId, null, null), asGameMaster);
+        String lineId = startLiveLine("T");
+        JournalListener forSam = listenFromNowOn(sam);
+        JournalListener forKim = listenFromNowOn(kim);
+        String before = revisionOf(kim);
+
+        sheetService.updateCharacterSheet(sheetId,
+                UpdateCharacterSheetRequest.builder().name("Maren the brave").build(), auth(sam));
+        inTransaction(_ -> entityManager.createQuery("UPDATE CharacterSheet s SET s.level = 4 WHERE s.id = :id")
+                .setParameter("id", sheetId).executeUpdate());
+        createPage(MARKER);
+
+        assertNextIsTheLine(lineId, "words", forSam, forKim);
+        assertThat(revisionOf(kim)).isNotEqualTo(before);
+    }
+
+    /** Players don't see an empty line any more after 30 seconds, but nothing announces that. */
+    @Test
+    void aLiveLineThatIsLeftEmptyDoesNotGiveAHiddenChangeAway() throws Exception {
+        String lineId = startLiveLine("T");
+        JournalListener forSam = listenFromNowOn(sam);
+        assertNextIsTheLine(lineId, "", forSam);
+
+        inTransaction(_ -> entityManager
+                .createQuery("UPDATE JournalState s SET s.liveAt = :then WHERE s.campaignId = :id")
+                .setParameter("then", LocalDateTime.now().minusSeconds(31))
+                .setParameter("id", campaignId).executeUpdate());
+        createPage(MARKER);
+        assertNextIsTheLine(lineId, "words", forSam);
+        createPage(MARKER);
+        assertNextIsTheLine(lineId, "more words", forSam);
+    }
+
+    /** With this a stream drops a text that waits after its line was hidden. */
+    @Test
+    void aHiddenLineIsNotTheLiveLineAnyMore() {
+        String lineId = startLiveLine("T");
+        assertThat(statusService.getStreamState(campaignId, auth(sam)).liveLineId()).isEqualTo(lineId);
+
+        give(JournalItemType.PART, lineId, FOR_GM);
+
+        assertThat(statusService.getStreamState(campaignId, auth(sam)).liveLineId()).isNull();
+    }
+
     // ==================== THE END ====================
 
     @Test
@@ -297,6 +363,15 @@ class JournalStreamIntegrationTest {
         assertThat(forSam.next()).isEqualTo(Event.END);
         assertThat(listen(sam).status()).isEqualTo(404);
         assertThat(forKim.next().name()).isEqualTo("line");
+    }
+
+    @Test
+    void gameMastersHearWhenAPlayerLeaves() throws Exception {
+        JournalListener forGameMaster = listenFromNowOn(gameMaster);
+
+        campaignService.leaveCampaign(campaignId, auth(sam));
+
+        assertThat(forGameMaster.next().data()).contains(revisionOf(gameMaster));
     }
 
     @Test

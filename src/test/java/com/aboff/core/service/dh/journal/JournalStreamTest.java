@@ -32,6 +32,7 @@ class JournalStreamTest {
 
     private final Recorder recorder = new Recorder();
     private volatile String revision = "r1";
+    private volatile String liveLineId = "a";
     private JournalStream stream;
 
     /** Writes down what is sent. Holds it up while a reader doesn't read. */
@@ -146,6 +147,36 @@ class JournalStreamTest {
         assertThat(recorder.next()).isEqualTo(END);
     }
 
+    /** While the reader didn't read, the line was hidden, and with it a text that they haven't got yet. */
+    @Test
+    void doesNotSendATextThatWasHiddenWhileItWaited() throws Exception {
+        startAndSkipTheBeginning(true, LONG, LONG);
+        recorder.isReading = new CountDownLatch(1);
+        pass("a", "stuck", true, 1);
+        Thread.sleep(100);
+        pass("a", "a slip", true, 2);
+
+        liveLineId = null;
+        revision = "r2";
+        stream.look();
+        recorder.isReading.countDown();
+
+        assertThat(recorder.next()).contains("stuck");
+        assertThat(recorder.next()).contains("event:changed", "r2");
+        pass("a", "written later", true, 3);
+        assertThat(recorder.next()).contains("written later");
+    }
+
+    @Test
+    void tellsWhenAnotherLineIsLive() throws Exception {
+        startAndSkipTheBeginning(true, LONG, LONG);
+
+        liveLineId = "b";
+        stream.look();
+
+        assertThat(recorder.next()).contains("event:changed");
+    }
+
     @Test
     void endsWhenTooMuchWaits() throws Exception {
         startAndSkipTheBeginning(true, LONG, LONG);
@@ -256,7 +287,7 @@ class JournalStreamTest {
     }
 
     private JournalStreamState state(boolean isPlayer) {
-        return new JournalStreamState(isPlayer, revision, revision);
+        return new JournalStreamState(isPlayer, revision, revision, liveLineId);
     }
 
     private void pass(String lineId, String text, boolean isLive, int step) {

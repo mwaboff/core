@@ -792,7 +792,6 @@ class CampaignServiceTest {
         assertThat(result.getPendingCharacterSheetIds()).doesNotContain(1L);
         assertThat(result.getPlayerCharacterIds()).contains(1L);
         verify(eventPublisher).publishEvent(new CharacterApproved(1L, 1L, "Hero"));
-        verify(eventPublisher).publishEvent(new JournalChanged(1L));
     }
 
     @Test

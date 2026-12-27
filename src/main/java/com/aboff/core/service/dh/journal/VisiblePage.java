@@ -62,13 +62,14 @@ record VisiblePage(
     }
 
     /**
-     * Makes a copy with other lines.
+     * Leaves out what {@link VisibleJournal#withoutUnannounced} leaves out.
      *
-     * @param otherLines the lines, the oldest first
-     * @return the copy
+     * @param liveLineId the ID of the line that is written live, or null
+     * @return the page without that line and without its character
      */
-    VisiblePage withLines(List<VisibleLine> otherLines) {
-        return new VisiblePage(id, kind, title, summary, sessionNumber, sessionDate, isRunning, character, npc,
+    VisiblePage withoutUnannounced(String liveLineId) {
+        List<VisibleLine> otherLines = lines.stream().filter(line -> !line.part().id().equals(liveLineId)).toList();
+        return new VisiblePage(id, kind, title, summary, sessionNumber, sessionDate, isRunning, null, npc,
                 audience, givenAt, version, parts, otherLines, shown);
     }
 

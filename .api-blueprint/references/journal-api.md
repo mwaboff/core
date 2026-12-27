@@ -283,11 +283,13 @@ data:{}
 
 | Event | When |
 |-------|------|
-| `changed` | Right after connecting, and whenever something the reader may see has changed. `revision` is the one of the status. Several changes can arrive as one event |
-| `line` | For players only, with each change of the live line: all of its text, but only the words of links. `live` is `false` with the last one. A text that is overtaken by the next one is left out |
+| `changed` | Right after connecting, and whenever something the reader may see has changed. `revision` is the one of the status. Several changes can arrive as one event. For characters see below |
+| `line` | For players only, with each change of the live line: all of its text, but only the words of links. `live` is `false` with the last one. A text that is overtaken, by the next one or by the end of the line, is left out; then `changed` follows |
 | `beat` | After 25 seconds of silence. If it doesn't come, the connection is broken |
 
 - While a line is live, its text alone sends no `changed`, although the revision is a new one.
+- A change of a character, such as a new level, sends no `changed` either, only a new title of its page does. Ask
+  for the status now and then to notice it.
 - Nothing is repeated after an interruption. The first `changed` of the new connection tells whether something
   was missed.
 - The server ends every connection after 30 minutes, and sooner when it stops, when the user signs out on any

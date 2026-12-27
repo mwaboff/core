@@ -531,7 +531,6 @@ public class CampaignService {
         campaign.getPendingCharacterSheets().remove(characterSheet);
         campaign.getPlayerCharacters().add(characterSheet);
         Campaign updatedCampaign = campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(campaignId));
         eventPublisher.publishEvent(new CharacterApproved(campaignId, characterSheetId, characterSheet.getName()));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withCharacterSheetId(characterSheetId).build();

@@ -35,18 +35,17 @@ record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> ch
     }
 
     /**
-     * Makes a copy in which a line has another text.
+     * Leaves out what can change without a {@link com.aboff.core.event.JournalChanged}: the characters,
+     * which belong to their sheets, and the line that is written live, which players get as it is typed.
+     * If a live connection compared them, it would find out about such a change only with the next one,
+     * and so let its reader notice when that is a hidden one.
      *
-     * @param lineId the ID of the line; if the viewer may not see it, the copy is the same
-     * @param text the text
-     * @return the copy
+     * @param liveLineId the ID of the line that is written live, or null
+     * @return the rest
      */
-    VisibleJournal withLineText(String lineId, String text) {
-        return new VisibleJournal(pages.stream()
-                .map(page -> page.withLines(page.lines().stream()
-                        .map(line -> line.part().id().equals(lineId) ? line.withText(text) : line)
-                        .toList()))
-                .toList(), characters, npcs, table, fear);
+    VisibleJournal withoutUnannounced(String liveLineId) {
+        return new VisibleJournal(pages.stream().map(page -> page.withoutUnannounced(liveLineId)).toList(),
+                List.of(), npcs, table, fear);
     }
 
     /**

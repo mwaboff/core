@@ -50,7 +50,7 @@ class JournalStreamsTest {
     void setUp() {
         lenient().when(authenticationService.isSignedIn(anyLong())).thenReturn(true);
         lenient().when(statusService.getStreamState(anyLong(), any()))
-                .thenReturn(new JournalStreamState(true, "r1", "r1"));
+                .thenReturn(new JournalStreamState(true, "r1", "r1", null));
         streams = new JournalStreams(statusService, authenticationService, Duration.ofMinutes(5));
     }
 
@@ -88,7 +88,7 @@ class JournalStreamsTest {
         lenient().when(statusService.getStreamState(anyLong(), any())).thenAnswer(_ -> {
             reading.incrementAndGet();
             mayGoOn.acquire();
-            return new JournalStreamState(true, "r1", "r1");
+            return new JournalStreamState(true, "r1", "r1", null);
         });
 
         for (long userId = 1; userId <= 20; userId++) {

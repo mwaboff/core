@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalStatusResponse;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.JournalPart;
 import com.aboff.core.model.entity.dh.JournalState;
 import com.aboff.core.model.enums.JournalRole;
 import com.aboff.core.repository.dh.CampaignRepository;
@@ -24,9 +25,6 @@ import java.time.LocalDateTime;
 @Service
 @RequiredArgsConstructor
 public class JournalStatusService {
-
-    /** Stands for whatever is being typed. No stored text can be the same: it has no control characters. */
-    private static final String BEING_TYPED = "\0";
 
     private final CampaignRepository campaignRepository;
     private final JournalStateRepository stateRepository;
@@ -76,19 +74,19 @@ public class JournalStatusService {
      *
      * @param campaignId the ID of the campaign
      * @param auth the current user
-     * @return who they are in the journal, and its revisions
+     * @return who they are in the journal, and what is in it now
      * @throws EntityNotFoundException if the user has no access
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     JournalStreamState getStreamState(Long campaignId, Authentication auth) {
         JournalViewer viewer = journalAccess.member(campaignId, auth);
         VisibleJournal journal = journalVisibility.of(viewer);
-        VisibleJournal withoutTyping = stateRepository.findById(campaignId)
+        String liveLineId = stateRepository.findById(campaignId)
                 .map(JournalState::getLiveLine)
-                .map(line -> journal.withLineText(line.getId(), BEING_TYPED))
-                .orElse(journal);
+                .map(JournalPart::getId)
+                .orElse(null);
         return new JournalStreamState(!viewer.isGameMaster(), revisionOf(viewer, journal),
-                revisionOf(viewer, withoutTyping));
+                revisionOf(viewer, journal.withoutUnannounced(liveLineId)), liveLineId);
     }
 
     /**

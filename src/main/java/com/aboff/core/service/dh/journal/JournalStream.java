@@ -31,8 +31,11 @@ import java.util.function.Supplier;
 @Slf4j
 final class JournalStream {
 
-    /** More than this waits only for a reader who doesn't read. */
+    /** Limits the memory for a reader who doesn't read. Newer things replace older ones, so little waits. */
     private static final int MOST_WAITING = 16;
+
+    private static final String LOOK = "look";
+    private static final String LINE = "line ";
 
     /** Something this connection still has to do. */
     @FunctionalInterface
@@ -47,15 +50,14 @@ final class JournalStream {
     private final long beatNanos;
     private final long endsAt;
 
-    /** By what they are about: a newer one takes the place of one that waits. */
+    /** By what they are about: a newer one takes the place of one that waits. A look is always the first. */
     private final LinkedHashMap<String, Task> waiting = new LinkedHashMap<>();
     private final Map<String, Integer> lastSteps = new HashMap<>();
     private boolean isClosed;
 
     // Only the connection's own thread uses these.
     private long lastSentAt = System.nanoTime();
-    private String knownRevision;
-    private boolean isPlayer;
+    private JournalStreamState told;
 
     /**
      * Prepares a connection. The first thing it does once it runs is to look at the journal, so no
@@ -101,8 +103,11 @@ final class JournalStream {
     }
 
     /** Leaves word that the journal has changed. Whether this reader may know is found out later. */
-    void look() {
-        add("look", this::sendRevisionIfNew);
+    synchronized void look() {
+        if (!isClosed) {
+            waiting.putFirst(LOOK, this::lookNow);
+            notifyAll();
+        }
     }
 
     /**
@@ -114,7 +119,7 @@ final class JournalStream {
     synchronized void pass(JournalLineTyped line) {
         if (line.step() >= lastSteps.getOrDefault(line.lineId(), line.step())) {
             lastSteps.put(line.lineId(), line.step());
-            add("line " + line.lineId(), () -> sendLine(line));
+            add(LINE + line.lineId(), () -> sendLine(line));
         }
     }
 
@@ -181,18 +186,24 @@ final class JournalStream {
         return null;
     }
 
-    private void sendRevisionIfNew() throws IOException {
+    private void lookNow() throws IOException {
         JournalStreamState state = stateReader.get();
-        isPlayer = state.isPlayer();
-        if (!state.revisionWithoutTyping().equals(knownRevision)) {
-            knownRevision = state.revisionWithoutTyping();
+        keepOnlyLine(state.liveLineId());
+        boolean isNew = state.isNewSince(told);
+        told = state;
+        if (isNew) {
             send("changed", new JournalChangedMessage(state.revision()));
         }
     }
 
+    /** Drops waiting texts of any other line: since they were typed, it may have been hidden. */
+    private synchronized void keepOnlyLine(String liveLineId) {
+        waiting.keySet().removeIf(about -> about.startsWith(LINE) && !about.equals(LINE + liveLineId));
+    }
+
     /** Game masters don't get it: one of them is typing it. */
     private void sendLine(JournalLineTyped line) throws IOException {
-        if (isPlayer) {
+        if (told.isPlayer()) {
             send("line", new JournalLineMessage(line.pageId(), line.lineId(), line.text(), line.isLive()));
         }
     }
