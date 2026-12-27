@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -376,6 +377,37 @@ class JournalPageIntegrationTest {
 
         save(page, 0, parts).andExpect(status().isOk()).andExpect(content().json(answer, JsonCompareMode.STRICT));
         save(page, 1, parts).andExpect(status().isOk()).andExpect(content().json(answer, JsonCompareMode.STRICT));
+    }
+
+    /** The first save changes or deletes the part the new one is like, so it can't be compared again. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{ 'id': 'ID', 'text': 'a', 'audience': { 'kind': 'GM' } }, ",
+            ""
+    })
+    void theRepeatOfACutIsAccepted(String original) throws Exception {
+        JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
+        JournalPart part = fixture.part(page, ALL, null, "a b c");
+        String parts = (original + "{ 'text': 'b', 'audience': { 'kind': 'GM' } }, { 'text': 'c', 'likePart': 'ID' }")
+                .replace("ID", part.getId()).replace('\'', '"');
+
+        String answer = save(page, 0, parts).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(answer).contains("\"version\":1");
+        save(page, 0, parts).andExpect(status().isOk()).andExpect(content().json(answer, JsonCompareMode.STRICT));
+        save(page, 0, parts.replace("\"c\"", "\"d\"")).andExpect(status().isConflict());
+    }
+
+    /** With the current version it isn't a repeat, so what it says about the audience counts. */
+    @Test
+    void likePartIsNotSkippedBecauseTheTextIsTheSame() throws Exception {
+        JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
+        fixture.part(page, ALL, null, "a");
+        String hidden = fixture.part(page, GM, null, "b").getId();
+
+        save(page, 0, "{ \"text\": \"a\", \"likePart\": \"%1$s\" }, { \"id\": \"%1$s\", \"text\": \"b\" }".formatted(hidden))
+                .andExpect(jsonPath("$.parts[0].audience.kind").value("GM"));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh.journal;
 
+import com.aboff.core.event.CharacterApproved;
 import com.aboff.core.event.CharacterRenamed;
 import com.aboff.core.event.JournalChanged;
 import com.aboff.core.repository.dh.CampaignRepository;
@@ -34,9 +35,25 @@ class JournalCharacterTitles {
     public void onCharacterRenamed(CharacterRenamed event) {
         for (Long campaignId : campaignRepository.findActiveCampaignIdsByCharacterSheetId(event.sheetId())) {
             campaignRepository.findActiveByIdForUpdate(campaignId);
-            if (pageRepository.renameCharacter(campaignId, event.sheetId(), event.name()) > 0) {
-                eventPublisher.publishEvent(new JournalChanged(campaignId));
-            }
+            storeName(campaignId, event.sheetId(), event.name());
+        }
+    }
+
+    /**
+     * Stores the name of a character who comes back and was renamed in the meantime. Other campaigns
+     * the character is in stay untouched: locking them after this one could end in a deadlock.
+     *
+     * @param event the campaign, which is locked already, and the character
+     */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onCharacterApproved(CharacterApproved event) {
+        storeName(event.campaignId(), event.sheetId(), event.name());
+    }
+
+    private void storeName(Long campaignId, Long sheetId, String name) {
+        if (pageRepository.renameCharacter(campaignId, sheetId, name) > 0) {
+            eventPublisher.publishEvent(new JournalChanged(campaignId));
         }
     }
 }

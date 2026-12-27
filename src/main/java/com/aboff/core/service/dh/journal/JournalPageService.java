@@ -36,6 +36,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.stream.IntStream;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
@@ -61,7 +63,6 @@ public class JournalPageService {
     private final GmJournalMapper mapper;
     private final JournalPageRepository pageRepository;
     private final JournalPartRepository partRepository;
-    private final JournalGrantRepository grantRepository;
     private final JournalCharacterRepository characterRepository;
     private final CampaignRepository campaignRepository;
     private final CharacterSheetRepository characterSheetRepository;
@@ -88,7 +89,7 @@ public class JournalPageService {
      * A part as it is to be stored.
      *
      * @param id the ID of the stored part, null for a new one
-     * @param audience who it is to be for
+     * @param audience who it is to be for; null if {@code likePart} isn't on the page
      * @param likePart for a new part the ID of the stored part it was cut from, or null
      */
     private record NewPart(String id, String heading, String text, JournalAudience audience, String likePart) {
@@ -97,6 +98,14 @@ public class JournalPageService {
             return (id == null || id.equals(stored.id()))
                     && text.equals(stored.text())
                     && Objects.equals(heading, stored.heading());
+        }
+
+        /**
+         * Says whether the stored part is what an earlier save of this one left. That save may have
+         * changed or deleted the part it was cut from, so {@code likePart} can't be checked any more.
+         */
+        boolean canHaveBecome(VisiblePart stored) {
+            return likePart != null || stored.audience().equals(audience);
         }
     }
 
@@ -212,13 +221,16 @@ public class JournalPageService {
                 request.sheetId(), request.session(), journal, stored);
         List<NewPart> parts = readParts(campaignId, request, stored);
 
-        boolean sameContents = contents.equals(Contents.of(stored)) && haveContentsOf(parts, stored.parts());
-        boolean sameAudiences = parts.stream().map(NewPart::audience).toList()
-                .equals(stored.parts().stream().map(VisiblePart::audience).toList());
-        if (sameContents && sameAudiences) {
+        boolean isCurrent = request.version().equals(stored.version());
+        boolean sameContents = contents.equals(Contents.of(stored))
+                && allMatch(parts, stored.parts(), NewPart::hasContentsOf);
+        boolean isStored = sameContents && allMatch(parts, stored.parts(), isCurrent
+                ? (part, storedPart) -> storedPart.audience().equals(part.audience())
+                : NewPart::canHaveBecome);
+        if (isStored) {
             return mapper.toPage(stored, journal);
         }
-        if (!request.version().equals(stored.version())) {
+        if (!isCurrent || parts.stream().anyMatch(part -> part.audience() == null)) {
             throw changedSomewhereElse();
         }
 
@@ -348,7 +360,7 @@ public class JournalPageService {
             }
             String source = part.id() != null ? part.id() : part.likePart();
             JournalAudience audience = source == null ? forNewParts : storedAudiences.get(source);
-            if (audience == null) {
+            if (audience == null && part.id() != null) {
                 throw changedSomewhereElse();
             }
             if (part.audience() != null) {
@@ -370,16 +382,11 @@ public class JournalPageService {
         return tidied.isEmpty() ? null : tidied;
     }
 
-    private boolean haveContentsOf(List<NewPart> parts, List<VisiblePart> stored) {
-        if (parts.size() != stored.size()) {
-            return false;
-        }
-        for (int i = 0; i < parts.size(); i++) {
-            if (!parts.get(i).hasContentsOf(stored.get(i))) {
-                return false;
-            }
-        }
-        return true;
+    /** Compares each part with the stored one at the same place. */
+    private boolean allMatch(List<NewPart> parts, List<VisiblePart> stored,
+                             BiPredicate<NewPart, VisiblePart> isSame) {
+        return parts.size() == stored.size()
+                && IntStream.range(0, parts.size()).allMatch(i -> isSame.test(parts.get(i), stored.get(i)));
     }
 
     private EditConflictException changedSomewhereElse() {
@@ -425,10 +432,7 @@ public class JournalPageService {
                 }
             }
         }
-        for (JournalPart part : leftOver.values()) {
-            grantRepository.deleteAll(grantRepository.findOfTarget(part.getId()));
-            partRepository.delete(part);
-        }
+        partRepository.deleteAll(leftOver.values());
     }
 
     private void storeNewPart(NewPart part, JournalPage page, int position, JournalPart original) {
