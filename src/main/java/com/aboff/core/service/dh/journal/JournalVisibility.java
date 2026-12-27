@@ -1,0 +1,202 @@
+package com.aboff.core.service.dh.journal;
+
+import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+import com.aboff.core.model.entity.dh.JournalGrant;
+import com.aboff.core.model.entity.dh.JournalPage;
+import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.service.dh.journal.JournalCharacterRepository.NameRow;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.joining;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toList;
+import static java.util.stream.Collectors.toMap;
+import static java.util.stream.Collectors.toSet;
+
+/**
+ * Decides who sees what in the journal. This is the only place that does.
+ * <ol>
+ *   <li>Those who run the campaign see everything.</li>
+ *   <li>A player sees a page that is for everyone, or for them by name.</li>
+ *   <li>A player sees something on a page if they see the page, and it is for everyone or for them by
+ *       name.</li>
+ *   <li>The table shows the same to all: what is for everyone, on pages that are for everyone.</li>
+ * </ol>
+ * <p>
+ * What is left out here is gone for good: the texts lose their references to it as well, so nothing
+ * made from the result has to look again.
+ * </p>
+ * <p>
+ * Call it in a transaction that reads at one point in time ({@code REPEATABLE_READ}), or in one that
+ * has locked the campaign. The rows come from several queries, and a page from before a change must
+ * not meet a part from after it.
+ * </p>
+ */
+@Component
+@RequiredArgsConstructor
+class JournalVisibility {
+
+    private static final Comparator<VisiblePage> SESSIONS_THEN_TITLES = Comparator
+            .comparing((VisiblePage page) -> page.kind() != JournalPageKind.SESSION)
+            .thenComparing(VisiblePage::sessionNumber, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(VisiblePage::title, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(VisiblePage::id);
+
+    private final JournalPageRepository pageRepository;
+    private final JournalPartRepository partRepository;
+    private final JournalGrantRepository grantRepository;
+    private final JournalCharacterRepository characterRepository;
+
+    /**
+     * Loads a campaign's journal and leaves out what the viewer may not see. The number of queries
+     * doesn't depend on the size of the journal.
+     *
+     * @param viewer whose rights count
+     * @return the journal for this viewer
+     */
+    VisibleJournal of(JournalViewer viewer) {
+        if (viewer.isGameMaster()) {
+            return load(viewer.campaignId(), grantRepository.findAllOfCampaign(viewer.campaignId()));
+        }
+        // Only their own grants, so that no other player's ID can get into the result.
+        VisibleJournal everything = load(viewer.campaignId(),
+                grantRepository.findOfPlayer(viewer.campaignId(), viewer.userId()));
+        return only(everything, audience -> audience.includes(viewer.userId()));
+    }
+
+    /**
+     * Leaves only what may lie on the table, where everyone sees the same.
+     *
+     * @param journal the journal of any viewer; the result is the same for each
+     * @return what is for everyone
+     */
+    VisibleJournal forTable(VisibleJournal journal) {
+        return only(journal, JournalAudience::isForEveryone);
+    }
+
+    private VisibleJournal only(VisibleJournal journal, Predicate<JournalAudience> isAllowed) {
+        List<VisiblePage> pages = journal.pages().stream()
+                .filter(page -> isAllowed.test(page.audience()))
+                .toList();
+        Set<String> pageIds = pages.stream().map(VisiblePage::id).collect(toSet());
+        return withCharacters(
+                pages.stream().map(page -> only(page, isAllowed, pageIds)).toList(),
+                journal.characters());
+    }
+
+    private VisiblePage only(VisiblePage page, Predicate<JournalAudience> isAllowed, Set<String> pageIds) {
+        List<VisiblePart> parts = page.parts().stream()
+                .filter(part -> isAllowed.test(part.audience()))
+                .map(part -> new VisiblePart(
+                        part.id(),
+                        JournalText.forReader(part.heading(), pageIds),
+                        JournalText.forReader(part.text(), pageIds),
+                        part.audience()))
+                .toList();
+        return new VisiblePage(
+                page.id(),
+                page.kind(),
+                JournalText.forReader(page.title(), pageIds),
+                JournalText.forReader(page.summary(), pageIds),
+                page.sessionNumber(),
+                page.sessionDate(),
+                page.character(),
+                page.audience(),
+                parts);
+    }
+
+    private VisibleJournal load(Long campaignId, List<JournalGrant> grants) {
+        List<JournalCharacterResponse> characters = loadCharacters(campaignId);
+        Map<String, Set<Long>> grantedTo = grants.stream().collect(groupingBy(
+                JournalGrant::getTargetId, mapping(grant -> grant.getUser().getId(), toSet())));
+        List<JournalPage> pages = pageRepository.findAllOfCampaign(campaignId);
+        Map<String, List<VisiblePart>> partsByPage = partRepository.findAllOfCampaign(campaignId).stream()
+                .collect(groupingBy(part -> part.getPage().getId(),
+                        mapping(part -> toVisiblePart(part, grantedTo), toList())));
+
+        return withCharacters(
+                pages.stream()
+                        .map(page -> toVisiblePage(page, characters, grantedTo,
+                                partsByPage.getOrDefault(page.getId(), List.of())))
+                        .sorted(SESSIONS_THEN_TITLES)
+                        .toList(),
+                characters);
+    }
+
+    private VisiblePage toVisiblePage(JournalPage page, List<JournalCharacterResponse> characters,
+                                      Map<String, Set<Long>> grantedTo, List<VisiblePart> parts) {
+        JournalCharacterResponse character = characterOf(page, characters);
+        return new VisiblePage(
+                page.getId(),
+                page.getKind(),
+                character != null ? character.name() : page.getTitle(),
+                page.getSummary(),
+                page.getSessionNumber(),
+                page.getSessionDate(),
+                character,
+                JournalAudience.of(page.getAudience(), grantedTo.getOrDefault(page.getId(), Set.of())),
+                parts);
+    }
+
+    private VisiblePart toVisiblePart(JournalPart part, Map<String, Set<Long>> grantedTo) {
+        return new VisiblePart(
+                part.getId(),
+                part.getHeading(),
+                part.getBody(),
+                JournalAudience.of(part.getAudience(), grantedTo.getOrDefault(part.getId(), Set.of())));
+    }
+
+    /**
+     * Finds the player character a page is about. The sheet of a person's page is an NPC, which
+     * isn't for players, so it is not looked up. A character who left the campaign isn't found.
+     */
+    private JournalCharacterResponse characterOf(JournalPage page, List<JournalCharacterResponse> characters) {
+        if (page.getKind() != JournalPageKind.CHARACTER || page.getCharacterSheet() == null) {
+            return null;
+        }
+        Long sheetId = page.getCharacterSheet().getId();
+        return characters.stream()
+                .filter(character -> character.sheetId().equals(sheetId))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Gives each character the ID of its page, if that is one of these. */
+    private VisibleJournal withCharacters(List<VisiblePage> pages, List<JournalCharacterResponse> characters) {
+        Map<Long, String> pageIds = pages.stream()
+                .filter(page -> page.character() != null)
+                .collect(toMap(page -> page.character().sheetId(), VisiblePage::id));
+        return new VisibleJournal(pages, characters.stream()
+                .map(character -> character.withPageId(pageIds.get(character.sheetId())))
+                .toList());
+    }
+
+    private List<JournalCharacterResponse> loadCharacters(Long campaignId) {
+        Map<Long, String> ancestries = joinNames(characterRepository.findAncestries(campaignId));
+        Map<Long, String> communities = joinNames(characterRepository.findCommunities(campaignId));
+        Map<Long, String> classes = joinNames(characterRepository.findClasses(campaignId));
+        return characterRepository.findCharacters(campaignId).stream()
+                .map(character -> new JournalCharacterResponse(
+                        character.sheetId(),
+                        character.name(),
+                        ancestries.get(character.sheetId()),
+                        communities.get(character.sheetId()),
+                        classes.get(character.sheetId()),
+                        character.level(),
+                        null))
+                .toList();
+    }
+
+    private Map<Long, String> joinNames(List<NameRow> rows) {
+        return rows.stream().collect(groupingBy(NameRow::sheetId, mapping(NameRow::name, joining(" / "))));
+    }
+}

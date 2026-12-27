@@ -1,0 +1,41 @@
+package com.aboff.core.service.dh.journal;
+
+import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * A campaign's journal as one viewer may see it. {@link JournalVisibility} makes it, and everything
+ * that is sent to somebody is made from it and from nothing else.
+ *
+ * @param pages the pages: sessions first, the newest on top, then all others by title
+ * @param characters the player characters of the campaign by name, each with the ID of its page if
+ *                   the viewer may see that page
+ */
+record VisibleJournal(List<VisiblePage> pages, List<JournalCharacterResponse> characters) {
+
+    /**
+     * Finds a page.
+     *
+     * @param pageId the ID of the page
+     * @return the page, empty if there is none or the viewer may not see it
+     */
+    Optional<VisiblePage> page(String pageId) {
+        return pages.stream().filter(page -> page.id().equals(pageId)).findFirst();
+    }
+
+    /**
+     * Finds the other pages that link to a page from the text of a part. Titles, headings and
+     * summaries are plain text and don't count.
+     *
+     * @param pageId the ID of the page
+     * @return the pages with a link in a text the viewer may see
+     */
+    List<VisiblePage> pagesMentioning(String pageId) {
+        return pages.stream()
+                .filter(page -> !page.id().equals(pageId))
+                .filter(page -> page.parts().stream().anyMatch(part -> JournalText.mentions(part.text(), pageId)))
+                .toList();
+    }
+}

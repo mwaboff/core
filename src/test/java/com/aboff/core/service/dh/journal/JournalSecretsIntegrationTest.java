@@ -1,0 +1,441 @@
+package com.aboff.core.service.dh.journal;
+
+import com.aboff.core.model.annotation.SearchIndexed;
+import com.aboff.core.model.entity.User;
+import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.CharacterSheet;
+import com.aboff.core.model.entity.dh.JournalPage;
+import com.aboff.core.model.entity.dh.JournalPart;
+import com.aboff.core.model.enums.JournalAudienceKind;
+import com.aboff.core.model.enums.JournalPageKind;
+import com.aboff.core.model.enums.Role;
+import jakarta.persistence.EntityManager;
+import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static java.util.stream.Collectors.toSet;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+/**
+ * Looks for secrets in raw answers. One campaign is full of hidden things that all contain a marker
+ * word; everybody who might ask calls every address, and no answer may contain a marker or the ID of
+ * something hidden from them.
+ * <p>
+ * <strong>A new endpoint below {@code /journal}</strong> goes into {@link #calls()}; the test fails
+ * until it is there. <strong>A new kind of thing in the journal</strong> goes into
+ * {@link #storeSecrets()}: hidden with {@link #MARKER} in every text it has and its ID in
+ * {@link #hiddenFromAll}, and once more for Sam alone with {@link #SAM_ONLY} and {@link #onlyForSam}.
+ * </p>
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(locations = "classpath:application-test.properties")
+@Transactional
+class JournalSecretsIntegrationTest {
+
+    /** Stands in everything that no player may see. */
+    private static final String MARKER = "Zanzibar";
+
+    /** Stands in everything that only Sam may see. */
+    private static final String SAM_ONLY = "Samarkand";
+
+    /**
+     * The name of an NPC. The journal never tells a player that somebody has a sheet; elsewhere only
+     * moderators and above learn it.
+     */
+    private static final String NPC = "Timbuktu";
+
+    private static final String CAMPAIGN = "/api/dh/campaigns/{campaignId}";
+    private static final String JOURNAL = CAMPAIGN + "/journal";
+    private static final String UNKNOWN_ID = "zzzzzzzzzzzz";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private ApplicationContext applicationContext;
+
+    private JournalFixture fixture;
+
+    private User gameMaster;
+    private User sam;
+    private User kim;
+    private User adminWhoPlays;
+    private User adminFromOutside;
+    private User stranger;
+    private User kicked;
+
+    private Campaign campaign;
+    private CharacterSheet character;
+    private CharacterSheet npc;
+    private JournalPage harbor;
+    private JournalPage silas;
+    private JournalPage pageForSam;
+
+    /** IDs no player may ever read. */
+    private final List<String> hiddenFromAll = new ArrayList<>();
+
+    /** IDs only Sam may read. */
+    private final List<String> onlyForSam = new ArrayList<>();
+
+    /**
+     * One request that everybody makes.
+     *
+     * @param pattern the address as the controller declares it
+     * @param variables the values for its placeholders
+     */
+    private record Call(HttpMethod method, String pattern, Object... variables) {
+
+        String endpoint() {
+            return method + " " + pattern;
+        }
+    }
+
+    /** What came back, without the parts that repeat the request or change with time. */
+    private record Answer(int status, String body, String headers) {
+    }
+
+    /** Every endpoint of the journal, and the others that show something of a campaign. */
+    private List<Call> calls() {
+        List<Call> calls = new ArrayList<>(journalCalls());
+        calls.add(new Call(HttpMethod.GET, CAMPAIGN + "?expand=all", campaign.getId()));
+        calls.add(new Call(HttpMethod.GET, "/api/dh/campaigns/mine?expand=all"));
+        calls.add(new Call(HttpMethod.GET, "/api/dh/character-sheets/{id}?expand=all", character.getId()));
+        calls.add(new Call(HttpMethod.GET, "/api/dh/character-sheets/{id}?expand=all", npc.getId()));
+        calls.add(new Call(HttpMethod.GET, "/api/dh/character-sheets?size=100"));
+        return calls;
+    }
+
+    private List<Call> journalCalls() {
+        List<Call> calls = new ArrayList<>();
+        calls.add(new Call(HttpMethod.GET, JOURNAL, campaign.getId()));
+        for (String pageId : allPageIds()) {
+            calls.add(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), pageId));
+        }
+        return calls;
+    }
+
+    /** Pages of every kind of audience, one of another campaign and one that doesn't exist. */
+    private List<String> allPageIds() {
+        return Stream.concat(
+                entityManager.createQuery("SELECT p.id FROM JournalPage p", String.class).getResultStream(),
+                Stream.of(UNKNOWN_ID)).toList();
+    }
+
+    @BeforeEach
+    void storeSecrets() {
+        fixture = new JournalFixture(entityManager);
+        gameMaster = fixture.person("secrets-gm", Role.USER);
+        sam = fixture.person("secrets-sam", Role.USER);
+        kim = fixture.person("secrets-kim", Role.USER);
+        adminWhoPlays = fixture.person("secrets-admin-player", Role.ADMIN);
+        adminFromOutside = fixture.person("secrets-admin", Role.ADMIN);
+        stranger = fixture.person("secrets-stranger", Role.USER);
+        kicked = fixture.person("secrets-kicked", Role.USER);
+
+        campaign = fixture.campaign("Open campaign", gameMaster, sam, kim, adminWhoPlays);
+        character = fixture.sheet("Maren", sam);
+        campaign.getPlayerCharacters().add(character);
+        npc = fixture.sheet(NPC, gameMaster);
+        campaign.getNonPlayerCharacters().add(npc);
+        silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
+        silas.setCharacterSheet(npc);
+
+        JournalPage secret = hiddenPage(JournalPageKind.PERSON);
+        hiddenPage(JournalPageKind.CHARACTER).setCharacterSheet(character);
+
+        JournalPage takenBack = hiddenPage(JournalPageKind.SESSION);
+        fixture.grant(takenBack, sam);
+        fixture.grant(takenBack, kicked);
+
+        JournalPage forNobody = hiddenPage(JournalPageKind.PLACE);
+        forNobody.setAudience(JournalAudienceKind.SOME);
+
+        JournalPage forTheKicked = hiddenPage(JournalPageKind.QUEST);
+        forTheKicked.setAudience(JournalAudienceKind.SOME);
+        fixture.grant(forTheKicked, kicked);
+
+        Campaign elsewhere = fixture.campaign("Another campaign", stranger);
+        JournalPage foreign = fixture.openPage(elsewhere, JournalPageKind.OTHER, MARKER);
+        hiddenFromAll.add(foreign.getId());
+
+        pageForSam = fixture.pageFor(campaign, JournalPageKind.HISTORY, SAM_ONLY, sam);
+        pageForSam.setSummary(SAM_ONLY);
+        onlyForSam.add(pageForSam.getId());
+
+        harbor = fixture.openPage(campaign, JournalPageKind.PLACE, "Harbor");
+        harbor.setSummary("Busy [day](page:%s) and night".formatted(secret.getId()));
+        fillWithSecrets(harbor, List.of(secret, takenBack, foreign));
+        fixture.part(harbor, JournalAudienceKind.ALL, null, linksInEverySpelling(pageForSam.getId(), SAM_ONLY));
+        onlyForSam.add(fixture.partFor(harbor, SAM_ONLY, SAM_ONLY, sam).getId());
+
+        fillWithSecrets(pageForSam, List.of(secret));
+        fixture.part(pageForSam, JournalAudienceKind.ALL, SAM_ONLY,
+                "%s. Back to the [harbor](page:%s)".formatted(SAM_ONLY, harbor.getId()));
+        fixture.part(secret, JournalAudienceKind.ALL, MARKER,
+                "%s went to the [harbor](page:%s)".formatted(MARKER, harbor.getId()));
+        fixture.done();
+    }
+
+    /** A page for nobody. Everything on it is hidden with it, whatever its own audience says. */
+    private JournalPage hiddenPage(JournalPageKind kind) {
+        JournalPage page = fixture.page(campaign, kind, MARKER);
+        page.setSummary(MARKER);
+        hiddenFromAll.add(page.getId());
+        hiddenFromAll.add(fixture.part(page, JournalAudienceKind.ALL, MARKER, MARKER).getId());
+        JournalPart givenByName = fixture.partFor(page, MARKER, MARKER, sam, kim, kicked);
+        hiddenFromAll.add(givenByName.getId());
+        return page;
+    }
+
+    /** Hidden parts, and visible ones with links to hidden pages. */
+    private void fillWithSecrets(JournalPage page, List<JournalPage> hiddenPages) {
+        hiddenFromAll.add(fixture.part(page, JournalAudienceKind.GM, MARKER, MARKER).getId());
+        hiddenFromAll.add(fixture.partFor(page, MARKER, MARKER).getId());
+        hiddenFromAll.add(fixture.partFor(page, MARKER, MARKER, kicked).getId());
+        for (JournalPage hidden : hiddenPages) {
+            fixture.part(page, JournalAudienceKind.ALL, "See page:" + hidden.getId(),
+                    linksInEverySpelling(hidden.getId(), MARKER));
+        }
+    }
+
+    /**
+     * Many ways to write a link, with the marker wherever a reader wouldn't see it. Each stands in a
+     * paragraph of its own, so that none is dropped because of its neighbor.
+     */
+    private static String linksInEverySpelling(String id, String marker) {
+        return """
+                [words](page:ID) and [words](page:ID "MARK") and [words](page:ID 'MARK (MARK)')
+                [words](page:ID (MARK)) and [words]( PAGE:ID ) and [`words`](page:ID) and `[words](page:ID)`
+                [wo [rd] s](page:ID "MARK") and [wo \\] rds](page:ID "MARK") and ![words](page:ID "MARK")
+                ![MARK](picture:ID "MARK") and [![MARK](picture:ID)](page:ID)
+
+                [words](<page:ID> "MARK")
+
+                [words]( page:ID
+                "MARK" )
+
+                [wo `]` rds](page:ID "MARK")
+
+                [words](page:ID#a(b)c "MARK")
+
+                [words](page:ID(MARK))
+
+                [words](page:ID\\) "MARK")
+
+                [words](page:ID "MARK \\" MARK")
+
+                [words](page:ID?MARK)
+
+                [words](page\\:ID "MARK")
+
+                [words](page&#58;ID "MARK")
+
+                [words](p&#97;ge&colon;ID
+                'MARK')
+
+                [words](p%61ge%3AID "MARK
+                MARK")
+
+                [words][one] and [words][two] and [three]
+
+                [one]: page:ID "MARK"
+                [two]: <page:ID>
+                  'MARK'
+
+                [three]: page:ID (MARK)
+
+                [four]: page:ID#a(b) "MARK"
+
+                [five]: <page:ID#a b> "MARK"
+
+                > [six]:
+                > page:ID
+                > "MARK"
+
+                <page:ID> and `page:ID` and page:ID
+
+                <a title="MARK"
+                href="page:ID">words</a>
+
+                ```
+                page:ID
+                ```
+                """.replace("ID", id).replace("MARK", marker);
+    }
+
+    @Test
+    void noAnswerContainsASecret() throws Exception {
+        SoftAssertions softly = new SoftAssertions();
+        for (User visitor : visitors()) {
+            for (Call call : calls()) {
+                Answer answer = ask(call, visitor, null);
+                softly.assertThat(answer.body() + answer.headers())
+                        .as("%s for %s", call.endpoint(), visitor.getUsername())
+                        .doesNotContain(secretsFor(visitor));
+                softly.assertThat(answer.status()).as(call.endpoint()).isLessThan(500);
+            }
+        }
+        softly.assertAll();
+    }
+
+    @Test
+    void aGameMasterWhoReadsAsAPlayerGetsThatPlayersAnswers() throws Exception {
+        for (User player : List.of(sam, kim, adminWhoPlays)) {
+            for (Call call : journalCalls()) {
+                assertThat(ask(call, gameMaster, player))
+                        .as("%s as %s", call.endpoint(), player.getUsername())
+                        .isEqualTo(ask(call, player, null));
+            }
+        }
+    }
+
+    @Test
+    void whoeverIsNotInTheCampaignIsAlwaysToldTheSame() throws Exception {
+        for (User outsider : List.of(adminFromOutside, stranger, kicked)) {
+            Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL, 999_999_999), outsider, null);
+            for (Call call : journalCalls()) {
+                assertThat(ask(call, outsider, null)).as(call.endpoint()).isEqualTo(unknown);
+            }
+        }
+    }
+
+    @Test
+    void aHiddenPageLooksLikeOneThatDoesNotExist() throws Exception {
+        Answer unknown = ask(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), UNKNOWN_ID),
+                kim, null);
+        assertThat(unknown.status()).isEqualTo(404);
+        Set<String> visible = Set.of(harbor.getId(), silas.getId());
+        for (String pageId : allPageIds()) {
+            Answer answer = ask(
+                    new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), pageId), kim, null);
+            if (visible.contains(pageId)) {
+                assertThat(answer.status()).isEqualTo(200);
+            } else {
+                assertThat(answer).isEqualTo(unknown);
+            }
+        }
+    }
+
+    @Test
+    void noPlayerLearnsWhichNpcAPageIsAbout() throws Exception {
+        for (Call call : journalCalls()) {
+            assertThat(ask(call, adminWhoPlays, null).body()).as(call.endpoint()).doesNotContain(NPC);
+        }
+        Answer page = ask(new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), silas.getId()),
+                sam, null);
+        assertThat(page.body()).contains("Silas").doesNotContain("character", "sheet");
+    }
+
+    @Test
+    void samSeesWhatIsForSam() throws Exception {
+        Answer answer = ask(
+                new Call(HttpMethod.GET, JOURNAL + "/pages/{pageId}", campaign.getId(), harbor.getId()), sam, null);
+
+        assertThat(answer.body()).contains(SAM_ONLY).contains(onlyForSam);
+    }
+
+    /**
+     * Two methods with the same address, told apart by a parameter or a content type, are listed
+     * twice and fail too: each needs a call of its own.
+     */
+    @Test
+    void everyEndpointOfTheJournalIsCalled() {
+        List<String> declared = applicationContext.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
+                .flatMap(mapping -> mapping.getHandlerMethods().entrySet().stream())
+                .flatMap(entry -> journalEndpoints(entry.getKey(), entry.getValue()))
+                .toList();
+
+        assertThat(declared)
+                .as("every endpoint of the journal has to be in journalCalls()")
+                .containsExactlyInAnyOrderElementsOf(journalCalls().stream().map(Call::endpoint).collect(toSet()));
+        assertThat(applicationContext.getBeansOfType(RouterFunction.class))
+                .as("addresses that are declared without a controller aren't checked here")
+                .isEmpty();
+    }
+
+    /** The endpoints of a handler that belongs to the journal by its class, its package or its address. */
+    private static Stream<String> journalEndpoints(RequestMappingInfo mapping, HandlerMethod handler) {
+        boolean isInJournalClass = handler.getBeanType().getName().toLowerCase(Locale.ROOT).contains("journal");
+        List<String> methods = mapping.getMethodsCondition().getMethods().isEmpty()
+                ? List.of("ANY METHOD")
+                : mapping.getMethodsCondition().getMethods().stream().map(Enum::name).toList();
+        return mapping.getPatternValues().stream()
+                .filter(pattern -> isInJournalClass || pattern.toLowerCase(Locale.ROOT).contains("journal"))
+                .flatMap(pattern -> methods.stream().map(method -> method + " " + pattern));
+    }
+
+    /** The search over all content only knows entities with this annotation. */
+    @Test
+    void theSearchOverAllContentDoesNotKnowTheJournal() {
+        assertThat(entityManager.getMetamodel().getEntities())
+                .filteredOn(entity -> entity.getName().startsWith("Journal"))
+                .isNotEmpty()
+                .allSatisfy(entity -> assertThat(entity.getJavaType().isAnnotationPresent(SearchIndexed.class))
+                        .isFalse());
+    }
+
+    private List<User> visitors() {
+        return List.of(sam, kim, adminWhoPlays, adminFromOutside, stranger, kicked);
+    }
+
+    private List<String> secretsFor(User visitor) {
+        List<String> secrets = new ArrayList<>(hiddenFromAll);
+        secrets.add(MARKER);
+        if (visitor.getRole() == Role.USER) {
+            secrets.add(NPC);
+        }
+        if (visitor != sam) {
+            secrets.addAll(onlyForSam);
+            secrets.add(SAM_ONLY);
+        }
+        return secrets;
+    }
+
+    private Answer ask(Call call, User visitor, User asPlayer) throws Exception {
+        MockHttpServletRequestBuilder request = request(call.method(), call.pattern(), call.variables())
+                .with(signedInAs(visitor));
+        if (asPlayer != null) {
+            request.param("as", asPlayer.getId().toString());
+        }
+        entityManager.clear();
+        var result = mockMvc.perform(request).andReturn();
+        MockHttpServletResponse response = result.getResponse();
+        String headers = response.getHeaderNames().stream()
+                .map(name -> name + ": " + response.getHeaders(name))
+                .sorted()
+                .toList()
+                .toString();
+        // An error repeats the address that was asked for, and says when.
+        String body = response.getContentAsString()
+                .replace(result.getRequest().getRequestURI(), "")
+                .replaceAll("\"timestamp\":\"[^\"]*\"", "");
+        return new Answer(response.getStatus(), body, headers);
+    }
+}
