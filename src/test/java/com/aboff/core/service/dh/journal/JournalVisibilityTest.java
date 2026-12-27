@@ -265,7 +265,7 @@ class JournalVisibilityTest {
 
         assertThat(journal.pictureIds()).containsExactly("pageqqqqqqqq");
         assertThat(journal.toString()).doesNotContain("namedqqqqqqq");
-        assertThat(journal.page("open").orElseThrow().picture().title()).isEqualTo("x");
+        assertThat(journal.page("open").orElseThrow().picture().title()).isNull();
     }
 
     @Test

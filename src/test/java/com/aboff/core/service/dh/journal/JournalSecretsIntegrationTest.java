@@ -355,9 +355,9 @@ class JournalSecretsIntegrationTest {
      * players see names some of them where no picture is shown. Each file says what its picture is.
      */
     private void storePictures(List<JournalPage> hiddenPages, JournalPage foreign) {
-        pictureForAll = picture(campaign, "Harbor");
+        pictureForAll = pictureNamedInSecret();
         harbor.setPicture(pictureForAll);
-        pictureOnPageForSam = picture(campaign, SAM_ONLY);
+        pictureOnPageForSam = pictureNamedInSecret();
         pageForSam.setPicture(pictureOnPageForSam);
         pictureInPartForSam = picture(campaign, SAM_ONLY);
         partForSam.setBody("%s ![x](picture:%s)".formatted(SAM_ONLY, pictureInPartForSam.getId()));
@@ -439,7 +439,7 @@ class JournalSecretsIntegrationTest {
         return picture;
     }
 
-    /** Players see it in a text. What the game master calls it is not for them; its file says nothing of it. */
+    /** Players see it. What the game master calls it is not for them; its file says nothing of that. */
     private JournalPicture pictureNamedInSecret() {
         JournalPicture picture = fixture.picture(campaign, MARKER + ", the traitor");
         TestPictures.store(pictureFolder, picture, "Docks");

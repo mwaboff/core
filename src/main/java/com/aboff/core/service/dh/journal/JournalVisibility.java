@@ -197,7 +197,7 @@ class JournalVisibility {
                 page.kind(),
                 lineForReader(page.title(), targets),
                 lineForReader(page.summary(), targets),
-                pictureForReader(page.picture(), targets),
+                pictureForReader(page.picture()),
                 page.sessionNumber(),
                 page.sessionDate(),
                 page.isRunning(),
@@ -230,11 +230,11 @@ class JournalVisibility {
                 leadsToVisiblePage ? pin.linkPageId() : null, pin.audience());
     }
 
-    private JournalPictureResponse pictureForReader(JournalPictureResponse picture, Targets targets) {
+    /** The title is the game master's name for the picture, so readers don't get it. */
+    private JournalPictureResponse pictureForReader(JournalPictureResponse picture) {
         return picture == null
                 ? null
-                : new JournalPictureResponse(picture.id(), lineForReader(picture.title(), targets),
-                        picture.width(), picture.height());
+                : new JournalPictureResponse(picture.id(), null, picture.width(), picture.height());
     }
 
     /** A title, summary, heading or label shows no pictures, so nobody sees a picture named there. */

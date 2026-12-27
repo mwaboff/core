@@ -1,8 +1,8 @@
 package com.aboff.core.model.dto.dh.response.journal;
 
 /**
- * A picture that stands in a text, with just enough to make room for it. Its title is left out: it is
- * the game master's name for the picture, and the text says other words.
+ * A picture that stands in a text, with just enough to make room for it. It has no title, for game
+ * masters either.
  *
  * @param id the ID of the picture
  * @param width the width of the large file in pixels
