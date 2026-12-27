@@ -524,7 +524,83 @@ class JournalSessionIntegrationTest {
                 .andExpect(jsonPath("$.lastTime.id").value(session));
     }
 
+    // ==================== the readers the author saw ====================
+
+    /** A line that was given to everyone on another screen must not get a secret. */
+    @Test
+    void aTextForOtherReadersIsRefused() throws Exception {
+        String session = start(6);
+        String id = JsonPath.read(write("They arrive", "GM"), "$.line.id");
+        assertThat(readersOf(session)).containsExactly("GM");
+        give("PART", id, "{ \"kind\": \"ALL\" }", true);
+
+        typeFor("GM", id, "They lie").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Readers Changed"));
+        assertThat(linesOf(session)).containsExactly("They arrive");
+        typeFor("GM", id, "They arrive").andExpect(status().isOk());
+
+        String readers = readersOf(session).getFirst();
+        typeFor(readers, id, "They leave").andExpect(status().isOk()).andExpect(jsonPath("$.readers").value(readers));
+        assertThat(linesSeenBy(sam, session)).containsExactly("They leave");
+    }
+
+    @Test
+    void whoHasTheSessionCountsForTheReadersOfItsLines() throws Exception {
+        String session = start(6);
+        String id = JsonPath.read(write("They arrive", "ALL"), "$.line.id");
+        String readByAll = readersOf(session).getFirst();
+
+        give("PAGE", session, "{ \"kind\": \"GM\" }", false);
+        assertThat(readersOf(session)).containsExactly("GM");
+        typeFor("GM", id, "They lie").andExpect(status().isOk());
+
+        give("PAGE", session, "{ \"kind\": \"ALL\" }", false);
+        assertThat(readersOf(session)).containsExactly(readByAll);
+        typeFor("GM", id, "All of them").andExpect(status().isConflict());
+    }
+
+    /** What arrives late changes nothing, so it isn't refused either. */
+    @Test
+    void theLiveLineIsCheckedAsWell() throws Exception {
+        String session = start(6);
+        String answer = writeLive("T");
+        String id = JsonPath.read(answer, "$.line.id");
+        String seen = JsonPath.read(answer, "$.line.readers");
+        typeFor(seen, id, "They", 3).andExpect(status().isOk())
+                .andExpect(jsonPath("$.live").value(true)).andExpect(jsonPath("$.step").value(3));
+
+        give("PART", id, "{ \"kind\": \"GM\" }", false);
+
+        typeFor(seen, id, "The", 2).andExpect(status().isOk()).andExpect(jsonPath("$.text").value("They"));
+        typeFor(seen, id, "They lie", 4).andExpect(status().isConflict());
+        assertThat(linesOf(session)).containsExactly("They");
+        typeFor("GM", id, "They lie", 4).andExpect(status().isOk()).andExpect(jsonPath("$.step").value(4));
+    }
+
     // ==================== helpers ====================
+
+    private void give(String type, String id, String audience, boolean opensPage) throws Exception {
+        send(put(JOURNAL + "/gm/audience", campaign.getId()),
+                "{ \"type\": \"%s\", \"id\": \"%s\", \"audience\": %s, \"openPage\": %b }"
+                        .formatted(type, id, audience, opensPage)).andExpect(status().isOk());
+    }
+
+    /** Changes a line as an author who saw these readers. */
+    private ResultActions typeFor(String readers, String lineId, String text) throws Exception {
+        return send(put(LINE, campaign.getId(), lineId),
+                "{ \"text\": \"%s\", \"readers\": \"%s\" }".formatted(text, readers));
+    }
+
+    private ResultActions typeFor(String readers, String lineId, String text, int step) throws Exception {
+        return send(put(LINE, campaign.getId(), lineId),
+                "{ \"text\": \"%s\", \"live\": true, \"step\": %d, \"readers\": \"%s\" }".formatted(text, step, readers));
+    }
+
+    /** Those of each line. */
+    private List<String> readersOf(String pageId) throws Exception {
+        return JsonPath.read(body(send(get(GM_PAGE, campaign.getId(), pageId))), "$.lines[*].readers");
+    }
+
 
     private void session(int number) {
         fixture.page(campaign, JournalPageKind.SESSION, "Session " + number).setSessionNumber(number);

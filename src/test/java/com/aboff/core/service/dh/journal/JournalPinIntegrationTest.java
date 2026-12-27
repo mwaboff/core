@@ -90,7 +90,7 @@ class JournalPinIntegrationTest {
         String pinId = JsonPath.read(pin, "$.id");
         String expected = """
                 { "id": "%s", "x": 0.41, "y": 0.63, "label": "The inn", "sign": "INN",
-                  "link": { "id": "%s", "kind": "PLACE", "title": "The Old Inn" }, "audience": { "kind": "GM" } }
+                  "link": { "id": "%s", "kind": "PLACE", "title": "The Old Inn" }, "audience": { "kind": "GM" }, "readers": "GM" }
                 """.formatted(pinId, inn.getId());
 
         assertThat(pinId).matches("[a-z2-9]{12}");
@@ -122,10 +122,29 @@ class JournalPinIntegrationTest {
         JournalPin pin = fixture.pinFor(map, "The inn", inn, sam);
 
         send(put(PIN, campaign.getId(), pin.getId()), "{ \"x\": 0.1, \"y\": 0.2 }").andExpect(content().json("""
-                { "id": "%s", "x": 0.1, "y": 0.2, "sign": "STAR", "audience": { "kind": "SOME", "userIds": [%d] } }
-                """.formatted(pin.getId(), sam.getId()), JsonCompareMode.STRICT));
+                { "id": "%s", "x": 0.1, "y": 0.2, "sign": "STAR", "audience": { "kind": "SOME", "userIds": [%d] },
+                  "readers": "%s" }
+                """.formatted(pin.getId(), sam.getId(), readersOf(pin)), JsonCompareMode.STRICT));
 
         read(get(PAGE, campaign.getId(), map.getId()), sam).andExpect(jsonPath("$.pins[0].x").value(0.1));
+    }
+
+    /** A pin that was given to everyone on another screen must not get a secret. */
+    @Test
+    void aChangeForOtherReadersIsRefused() throws Exception {
+        JournalPin pin = fixture.pin(map, JournalAudienceKind.GM, "The inn", inn);
+        String same = "{ \"x\": 0.5, \"y\": 0.5, \"label\": \" The inn\", \"sign\": \"INN\", \"linkPageId\": \"%s\", \"readers\": \"%s\" }";
+        String secret = "{ \"x\": 0.5, \"y\": 0.5, \"label\": \"The lair\", \"readers\": \"%s\" }";
+        assertThat(readersOf(pin)).isEqualTo("GM");
+        give("PIN", pin.getId(), "{ \"kind\": \"ALL\" }").andExpect(status().isOk());
+
+        send(put(PIN, campaign.getId(), pin.getId()), secret.formatted("GM"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Readers Changed"));
+        send(put(PIN, campaign.getId(), pin.getId()), same.formatted(inn.getId(), "GM"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.label").value("The inn"));
+
+        send(put(PIN, campaign.getId(), pin.getId()), secret.formatted(readersOf(pin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.label").value("The lair"));
     }
 
     @Test
@@ -393,6 +412,12 @@ class JournalPinIntegrationTest {
     private ResultActions give(String type, String id, String audience) throws Exception {
         return send(put(JOURNAL + "/gm/audience", campaign.getId()),
                 "{ \"type\": \"%s\", \"id\": \"%s\", \"audience\": %s }".formatted(type, id, audience));
+    }
+
+    private String readersOf(JournalPin pin) throws Exception {
+        List<String> readers = JsonPath.read(succeed(send(get(GM_PAGE, campaign.getId(), map.getId()))),
+                "$.pins[?(@.id == '%s')].readers".formatted(pin.getId()));
+        return readers.getFirst();
     }
 
     private List<String> pinsSeenBy(User player) throws Exception {

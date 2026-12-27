@@ -7,10 +7,13 @@ import jakarta.validation.constraints.NotNull;
  *
  * @param pageId the ID of the page
  * @param share whether to give the page to everyone, if not everyone has it
+ * @param readers what the last answer said about the page's readers, as the author saw them. If they
+ *                aren't the same any more, the page is neither shared nor shown. Left out: not checked
  */
 public record ShowJournalPageRequest(
         @NotNull(message = "Page ID is required") String pageId,
-        Boolean share) {
+        Boolean share,
+        String readers) {
 
     /**
      * Says whether everyone may get the page for this.

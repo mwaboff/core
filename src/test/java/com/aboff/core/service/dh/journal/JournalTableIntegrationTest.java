@@ -126,6 +126,23 @@ class JournalTableIntegrationTest {
         read(get(TABLE, campaign.getId()), kim).andExpect(jsonPath("$.page.title").value("Silas"));
     }
 
+    /** Hidden on this screen, and given to Sam on another one. */
+    @Test
+    void aPageWithOtherReadersIsNeitherSharedNorShown() throws Exception {
+        JournalPage silas = fixture.page(campaign, JournalPageKind.PERSON, "Silas");
+        share(silas, "{ \"kind\": \"SOME\", \"userIds\": [%d] }".formatted(sam.getId()));
+
+        showFor("GM", silas).andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Readers Changed"));
+        read(get(TABLE, campaign.getId()), sam).andExpect(jsonPath("$.page").doesNotExist());
+        read(get(JOURNAL + "/pages/{pageId}", campaign.getId(), silas.getId()), kim).andExpect(status().isNotFound());
+
+        String readers = JsonPath.read(succeed(
+                send(get(JOURNAL + "/gm/pages/{pageId}", campaign.getId(), silas.getId()))), "$.readers");
+        succeed(showFor(readers, silas));
+        read(get(TABLE, campaign.getId()), kim).andExpect(jsonPath("$.page.title").value("Silas"));
+        showFor(readers, silas).andExpect(status().isOk());
+    }
+
     @Test
     void undoingTheSharingEmptiesTheTable() throws Exception {
         JournalPage secret = fixture.page(campaign, JournalPageKind.PERSON, "Silas");
@@ -190,16 +207,21 @@ class JournalTableIntegrationTest {
     @Test
     void theLastThreeLinesForEveryoneAreOnTheTable() throws Exception {
         JournalPage session = fixture.openPage(campaign, JournalPageKind.SESSION, "Session 6");
+        String older = fixture.picture(campaign, "Older").getId();
+        String last = fixture.picture(campaign, "Last").getId();
+        asLine(fixture.part(session, JournalAudienceKind.ALL, null, "![](picture:%s)".formatted(older)));
         for (int i = 1; i <= 4; i++) {
             asLine(fixture.part(session, JournalAudienceKind.ALL, null, "Line " + i));
             asLine(fixture.partFor(session, null, "For Sam " + i, sam));
             asLine(fixture.part(session, JournalAudienceKind.GM, null, "Hidden " + i));
         }
+        asLine(fixture.part(session, JournalAudienceKind.ALL, null, "![](picture:%s)".formatted(last)));
         fixture.state(campaign, session, null, null);
 
         for (User player : List.of(sam, kim)) {
             read(get(TABLE, campaign.getId()), player)
-                    .andExpect(jsonPath("$.lines[*].text", contains("Line 2", "Line 3", "Line 4")))
+                    .andExpect(jsonPath("$.lines[*].text", contains("Line 3", "Line 4", "![](picture:%s)".formatted(last))))
+                    .andExpect(jsonPath("$.pictures[*].id", contains(last)))
                     .andExpect(jsonPath("$.lines[*].forYou", contains(false, false, false)));
         }
     }
@@ -306,6 +328,12 @@ class JournalTableIntegrationTest {
         return send(put(GM_TABLE, campaign.getId()), share
                 ? "{ \"pageId\": \"%s\", \"share\": true }".formatted(page.getId())
                 : "{ \"pageId\": \"%s\" }".formatted(page.getId()));
+    }
+
+    /** Shares and shows a page as an author who saw these readers. */
+    private ResultActions showFor(String readers, JournalPage page) throws Exception {
+        return send(put(GM_TABLE, campaign.getId()),
+                "{ \"pageId\": \"%s\", \"share\": true, \"readers\": \"%s\" }".formatted(page.getId(), readers));
     }
 
     private void share(JournalPage page, String audience) throws Exception {

@@ -5,6 +5,7 @@ import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.enums.JournalAudienceKind;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +13,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -30,6 +32,9 @@ import java.util.List;
  * </p>
  */
 final class JournalRevision {
+
+    /** The readers of what no player reads. So whoever makes something hidden knows them beforehand. */
+    static final String ONLY_GAME_MASTERS = "GM";
 
     private static final int BYTES = 16;
 
@@ -86,6 +91,52 @@ final class JournalRevision {
         return revision.finish();
     }
 
+    /**
+     * Makes a value of who really reads a page and each of its parts now, not of whom they are meant
+     * for. What nobody reads doesn't count, and neither does the order of the parts. Lines and pins have
+     * a value of their own.
+     *
+     * @param page the page as a game master sees it
+     * @return 22 letters, digits, "-" and "_", or {@link #ONLY_GAME_MASTERS}
+     */
+    static String ofReaders(VisiblePage page) {
+        JournalAudience ofPage = page.readersOf(page.audience());
+        if (isHidden(ofPage)) {
+            return ONLY_GAME_MASTERS;
+        }
+        JournalRevision revision = new JournalRevision();
+        revision.add(ofPage);
+        page.parts().stream().sorted(Comparator.comparing(VisiblePart::id)).forEach(part -> {
+            JournalAudience readers = page.readersOf(part.audience());
+            if (!isHidden(readers)) {
+                revision.add(part.id());
+                revision.add(readers);
+            }
+        });
+        return revision.finish();
+    }
+
+    /**
+     * Makes a value of who really reads one line or pin now.
+     *
+     * @param page the page it is on, as a game master sees it
+     * @param audience who the line or pin is for
+     * @return 22 letters, digits, "-" and "_", or {@link #ONLY_GAME_MASTERS}
+     */
+    static String ofReaders(VisiblePage page, JournalAudience audience) {
+        JournalAudience readers = page.readersOf(audience);
+        if (isHidden(readers)) {
+            return ONLY_GAME_MASTERS;
+        }
+        JournalRevision revision = new JournalRevision();
+        revision.add(readers);
+        return revision.finish();
+    }
+
+    private static boolean isHidden(JournalAudience audience) {
+        return audience.kind() == JournalAudienceKind.GM;
+    }
+
     private String finish() {
         byte[] hash = Arrays.copyOf(digest.digest(), BYTES);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
@@ -107,10 +158,11 @@ final class JournalRevision {
 
     private void add(VisiblePage page) {
         switch (page) {
-            // What was shown changes only together with the table, which counts.
+            // What was shown changes only together with the table, which counts. The players
+            // are counted once for the whole journal.
             case VisiblePage(var id, var kind, var title, var summary, var picture, var sessionNumber, var sessionDate,
                              var isRunning, var character, var npc, var audience, var _, var _, var parts,
-                             var lines, var pins, var _) -> {
+                             var lines, var pins, var _, var _) -> {
                 List<VisibleLine> linesWithText = lines.stream().filter(line -> !line.isBlank()).toList();
                 add(id, kind, title, summary, sessionNumber, sessionDate, isRunning, character != null, npc != null,
                         parts.size(), linesWithText.size(), pins.size());

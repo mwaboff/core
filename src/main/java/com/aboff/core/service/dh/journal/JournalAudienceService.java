@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InvalidFieldException;
+import com.aboff.core.exception.ReadersChangedException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceDto;
@@ -50,13 +51,14 @@ public class JournalAudienceService {
      * @return everything whose audience changed, for showing it and for undoing it
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such thing
      * @throws InvalidFieldException if the audience names somebody who isn't a player
+     * @throws ReadersChangedException if the page has other readers than the request says
      * @throws IllegalStateException if the campaign has ended
      */
     public JournalAudienceChangeDto change(Long campaignId, UpdateJournalAudienceRequest request, Authentication auth) {
         JournalViewer gameMaster = journalAccess.gameMasterForChange(campaignId, auth);
         JournalItem item = new JournalItem(request.type(), request.id());
         return give(item, audienceWriter.read(campaignId, request.audience(), "audience"), request.opensPage(),
-                gameMaster, auth);
+                request.readers(), gameMaster, auth);
     }
 
     /**
@@ -65,17 +67,36 @@ public class JournalAudienceService {
      * @param item a page, or something on a page
      * @param audience who it is for from now on
      * @param opensPage whether its page opens with it
+     * @param readers the readers of the page as the author saw them, or null to leave that unchecked
      * @param gameMaster the viewer that {@link JournalAccess#gameMasterForChange} made
      * @param auth the current user
      * @return everything whose audience changed
      * @throws EntityNotFoundException if the campaign has no such thing
+     * @throws ReadersChangedException if this would change something, and the page has other readers
      */
-    JournalAudienceChangeDto give(JournalItem item, JournalAudience audience, boolean opensPage,
+    JournalAudienceChangeDto give(JournalItem item, JournalAudience audience, boolean opensPage, String readers,
                                   JournalViewer gameMaster, Authentication auth) {
-        PageAudiences before = PageAudiences.of(
-                pageWith(Set.of(item), gameMaster).orElseThrow(JournalAccess::notFound));
-        PageAudiences after = before.with(Map.of(item, audience));
-        return store(before, opensPage ? after.openedBy(item) : after, gameMaster, auth);
+        VisiblePage page = pageWith(Set.of(item), gameMaster).orElseThrow(JournalAccess::notFound);
+        PageAudiences before = PageAudiences.of(page);
+        PageAudiences given = before.with(Map.of(item, audience));
+        PageAudiences after = opensPage ? given.openedBy(item) : given;
+        if (!after.equals(before)) {
+            checkReaders(JournalRevision.ofReaders(page), readers);
+        }
+        return store(before, after, gameMaster, auth);
+    }
+
+    /**
+     * Makes sure that the author of a change saw who reads what they change.
+     *
+     * @param now the readers before the change, from {@link JournalRevision}
+     * @param seen the readers as the author saw them, or null to leave that unchecked
+     * @throws ReadersChangedException if they are others by now
+     */
+    static void checkReaders(String now, String seen) {
+        if (seen != null && !seen.equals(now)) {
+            throw new ReadersChangedException("Who can read this has changed in the meantime");
+        }
     }
 
     /**

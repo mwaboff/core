@@ -14,6 +14,9 @@ import jakarta.validation.constraints.Size;
  * @param label its name
  * @param sign what it looks like, a star if left out
  * @param linkPageId the page of the same campaign it leads to
+ * @param readers what the last answer said about the pin's readers, as the author saw them. If they
+ *                aren't the same any more, the change is refused. Left out: not checked.
+ *                Says nothing for a new pin, which only game masters see
  */
 public record JournalPinRequest(
         @NotNull(message = "x is required")
@@ -27,5 +30,6 @@ public record JournalPinRequest(
         @Size(max = 80, message = "Label must not exceed 80 characters")
         String label,
         JournalPinSign sign,
-        String linkPageId) {
+        String linkPageId,
+        String readers) {
 }

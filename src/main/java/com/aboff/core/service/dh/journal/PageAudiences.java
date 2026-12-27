@@ -101,7 +101,8 @@ record PageAudiences(JournalItem page, Map<JournalItem, JournalAudience> audienc
         return new JournalAudienceChangeDto(
                 changed.stream().map(item -> toDto(item, after.audienceOf(item))).toList(),
                 changed.stream().map(item -> toDto(item, audienceBefore(item))).toList(),
-                JournalRevision.of(stored));
+                JournalRevision.of(stored),
+                JournalRevision.ofReaders(stored));
     }
 
     private JournalAudience audienceBefore(JournalItem item) {

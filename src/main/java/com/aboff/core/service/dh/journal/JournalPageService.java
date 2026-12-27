@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InvalidFieldException;
+import com.aboff.core.exception.ReadersChangedException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalPageRequest;
 import com.aboff.core.model.dto.dh.request.journal.JournalSessionRequest;
@@ -187,7 +188,8 @@ public class JournalPageService {
      * changes its audience if the request says so.
      * <p>
      * A request that started from an older version is refused, unless it says what is stored already:
-     * then it is the repeat of a save whose answer got lost.
+     * then it is the repeat of a save whose answer got lost. The same goes for one whose author saw
+     * other readers than the page has.
      * </p>
      *
      * @param campaignId the ID of the campaign
@@ -198,6 +200,7 @@ public class JournalPageService {
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such page
      * @throws EditConflictException if the page has changed since the version the request names, or it names
      *                               a part that isn't on the page
+     * @throws ReadersChangedException if the page has other readers than the request says
      * @throws InvalidFieldException if a field doesn't fit the kind of page or the campaign, or a limit is reached
      * @throws IllegalStateException if the campaign has ended
      */
@@ -223,6 +226,7 @@ public class JournalPageService {
         if (!isCurrent || parts.stream().anyMatch(part -> part.audience() == null)) {
             throw changedSomewhereElse();
         }
+        JournalAudienceService.checkReaders(JournalRevision.ofReaders(stored), request.readers());
 
         JournalPage page = pageRepository.findById(pageId).orElseThrow(JournalAccess::notFound);
         if (!contents.equals(Contents.of(stored))) {

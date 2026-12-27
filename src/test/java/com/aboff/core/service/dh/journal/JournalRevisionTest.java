@@ -27,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class JournalRevisionTest {
 
+    private static final JournalAudience FOR_GM = JournalAudience.of(JournalAudienceKind.GM, Set.of());
+
     private static final VisiblePart PART = part("a", "Debt", "text", NOW);
     private static final VisiblePart OTHER_PART = part("b", null, "more", NOW);
 
@@ -115,6 +117,89 @@ class JournalRevisionTest {
     }
 
     @Test
+    void whoReadsAPageAndEachPartCounts() {
+        VisiblePart forSam = new VisiblePart("a", null, "text", FOR_SAM, NOW);
+        VisiblePart forAll = new VisiblePart("a", null, "text", FOR_ALL, NOW);
+        VisiblePart otherForAll = new VisiblePart("b", null, "text", FOR_ALL, NOW);
+
+        assertThat(Stream.of(
+                readers(FOR_GM), readers(FOR_SAM), readers(FOR_ALL),
+                readers(FOR_ALL, forSam), readers(FOR_ALL, forAll), readers(FOR_ALL, otherForAll),
+                readers(FOR_ALL, forAll, otherForAll), readers(FOR_ALL, forSam, otherForAll), readers(FOR_SAM, forSam)))
+                .doesNotHaveDuplicates().allMatch(readers -> readers.matches("GM|[\\w-]{22}"));
+    }
+
+    @Test
+    void whatNobodyReadsIsNotAmongTheReaders() {
+        VisiblePart forSam = new VisiblePart("a", null, "text", FOR_SAM, NOW);
+        VisiblePart forAll = new VisiblePart("a", null, "text", FOR_ALL, NOW);
+        VisiblePart hidden = new VisiblePart("b", null, "text", FOR_GM, NOW);
+        JournalAudience forKim = new JournalAudience(JournalAudienceKind.SOME, Set.of(8L));
+
+        assertThat(readers(FOR_GM, forAll, hidden)).isEqualTo(readers(FOR_GM)).isEqualTo("GM");
+        assertThat(readers(FOR_ALL, forAll, hidden)).isEqualTo(readers(FOR_ALL, forAll));
+        assertThat(readers(forKim, forSam)).isEqualTo(readers(forKim));
+        assertThat(readers(FOR_SAM, forAll)).as("everyone who has the page is Sam").isEqualTo(readers(FOR_SAM, forSam));
+        assertThat(readers(FOR_ALL, new VisiblePart("b", null, "text", FOR_ALL, NOW), forSam))
+                .as("in another order").isEqualTo(readers(FOR_ALL, forSam, new VisiblePart("b", null, "text", FOR_ALL, NOW)));
+    }
+
+    /** Sam, who runs the campaign for a while, reads it as a game master. */
+    @Test
+    void whoeverIsNoPlayerNowIsNotAmongTheReaders() {
+        VisiblePart forSam = new VisiblePart("a", null, "text", FOR_SAM, NOW);
+        VisiblePart forAll = new VisiblePart("a", null, "text", FOR_ALL, NOW);
+        JournalAudience forBoth = new JournalAudience(JournalAudienceKind.SOME, Set.of(7L, 8L));
+        JournalAudience forKim = new JournalAudience(JournalAudienceKind.SOME, Set.of(8L));
+        Set<Long> kim = Set.of(8L);
+
+        assertThat(readers(kim, FOR_SAM, forAll)).isEqualTo("GM");
+        assertThat(readers(kim, forBoth, forAll)).isEqualTo(readers(forKim, forAll));
+        assertThat(readers(kim, FOR_ALL, forSam)).isEqualTo(readers(FOR_ALL));
+        assertThat(JournalRevision.of(pageFor(kim, FOR_SAM, forAll))).as("the revision is about whom it is for")
+                .isEqualTo(JournalRevision.of(pageFor(Set.of(), FOR_SAM, forAll)));
+    }
+
+    @Test
+    void aLineOrPinIsReadByWhoeverHasItsPage() {
+        VisiblePage hidden = pageFor(Set.of(7L, 8L), FOR_GM);
+        VisiblePage forSam = pageFor(Set.of(7L, 8L), FOR_SAM);
+        VisiblePage open = pageFor(Set.of(7L, 8L), FOR_ALL);
+
+        assertThat(JournalRevision.ofReaders(hidden, FOR_ALL)).isEqualTo("GM");
+        assertThat(JournalRevision.ofReaders(open, FOR_GM)).isEqualTo("GM");
+        assertThat(JournalRevision.ofReaders(pageFor(Set.of(8L), FOR_ALL), FOR_SAM)).isEqualTo("GM");
+        assertThat(JournalRevision.ofReaders(forSam, FOR_ALL)).isEqualTo(JournalRevision.ofReaders(open, FOR_SAM))
+                .isNotEqualTo(JournalRevision.ofReaders(open, FOR_ALL)).matches("[\\w-]{22}");
+    }
+
+    @Test
+    void textsLinesAndPinsDoNotCountAmongTheReadersOfThePage() {
+        VisiblePage page = page("p", "P", null, NOW, PART);
+
+        assertThat(JournalRevision.ofReaders(page("p", "Q", "S", NOW.plusDays(1), part("a", "H", "other", NOW))))
+                .isEqualTo(JournalRevision.ofReaders(page));
+        assertThat(JournalRevision.ofReaders(session("s", true, line("a", "text", FOR_ALL, NOW))))
+                .isEqualTo(JournalRevision.ofReaders(session("s", true)));
+        assertThat(JournalRevision.ofReaders(
+                map("m", "M", new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, null, FOR_ALL))))
+                .isEqualTo(JournalRevision.ofReaders(map("m", "M")));
+    }
+
+    private static String readers(JournalAudience ofPage, VisiblePart... parts) {
+        return readers(Set.of(7L, 8L), ofPage, parts);
+    }
+
+    private static String readers(Set<Long> playerIds, JournalAudience ofPage, VisiblePart... parts) {
+        return JournalRevision.ofReaders(pageFor(playerIds, ofPage, parts));
+    }
+
+    private static VisiblePage pageFor(Set<Long> playerIds, JournalAudience audience, VisiblePart... parts) {
+        return new VisiblePage("p", JournalPageKind.OTHER, "P", null, null, null, null, false,
+                null, null, audience, NOW, 0, List.of(parts), List.of(), List.of(), List.of(), playerIds);
+    }
+
+    @Test
     void theVersionDoesNotCount() {
         assertThat(JournalRevision.of(pageOf(NPC, 0))).isEqualTo(JournalRevision.of(pageOf(NPC, 1)));
     }
@@ -142,11 +227,11 @@ class JournalRevisionTest {
 
     private static VisiblePage pageWith(JournalPageKind kind, Integer number, LocalDate date, JournalAudience audience) {
         return new VisiblePage("p", kind, "P", null, null, number, date, false, null, null, audience, NOW, 0,
-                List.of(), List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), Set.of());
     }
 
     private static VisiblePage pageOf(JournalNpcResponse npc, int version) {
         return new VisiblePage("p", JournalPageKind.PERSON, "P", null, null, null, null, false, null, npc, FOR_ALL, NOW, version,
-                List.of(), List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), Set.of());
     }
 }

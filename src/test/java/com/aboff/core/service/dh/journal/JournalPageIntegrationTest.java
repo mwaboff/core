@@ -142,12 +142,13 @@ class JournalPageIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         { "id": "%s", "version": 0, "kind": "PLACE", "title": "The inn", "audience": { "kind": "ALL" },
+                          "readers": "%s",
                           "parts": [
                             { "id": "%s", "heading": "Rooms", "text": "See [nobody](page:zzzzzzzzzzzz)",
                               "audience": { "kind": "ALL" } },
                             { "id": "%s", "text": "A cellar", "audience": { "kind": "GM" } } ],
                           "lines": [], "pins": [], "pictures": [], "mentionedIn": [] }
-                        """.formatted(page.getId(), open.getId(), hidden.getId()), JsonCompareMode.STRICT));
+                        """.formatted(page.getId(), readersOf(page), open.getId(), hidden.getId()), JsonCompareMode.STRICT));
     }
 
     // ==================== POST /gm/pages ====================
@@ -391,6 +392,66 @@ class JournalPageIntegrationTest {
         entityManager.clear();
         assertThat(entityManager.find(JournalPart.class, part.getId()).getBody()).isEqualTo("text");
         assertThat(page(page.getId()).getVersion()).isEqualTo(3);
+    }
+
+    /** The page was given to somebody on another screen while this text was written. */
+    @Test
+    void aSaveForOtherReadersIsRefused() throws Exception {
+        JournalPage page = fixture.page(campaign, JournalPageKind.OTHER, "Page");
+        JournalPart part = fixture.part(page, ALL, null, "text");
+        String parts = "{ \"id\": \"%s\", \"text\": \"a secret\" }".formatted(part.getId());
+        page.setAudience(JournalAudienceKind.ALL);
+
+        saveFor("GM", page, 0, parts)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Readers Changed"));
+        entityManager.clear();
+        assertThat(entityManager.find(JournalPart.class, part.getId()).getBody()).isEqualTo("text");
+        assertThat(page(page.getId()).getVersion()).isZero();
+
+        saveFor(readersOf(page), page, 0, parts).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.readers").value(readersOf(page)));
+    }
+
+    @Test
+    void aPageThatWasGivenAndTakenBackHasTheSameReadersAgain() throws Exception {
+        JournalPage page = fixture.page(campaign, JournalPageKind.OTHER, "Page");
+        page.setAudience(JournalAudienceKind.ALL);
+        page.setAudience(JournalAudienceKind.GM);
+
+        saveFor("GM", page, 0, "{ \"text\": \"new\" }").andExpect(status().isOk())
+                .andExpect(jsonPath("$.readers").value("GM"));
+    }
+
+    /** While Sam runs the campaign, only game masters read the page that is for Sam. */
+    @Test
+    void aSaveIsRefusedOnceAGameMasterIsAPlayerAgain() throws Exception {
+        JournalPage page = fixture.pageFor(campaign, JournalPageKind.OTHER, "Page", sam);
+        String readBySam = readersOf(page);
+        entityManager.find(Campaign.class, campaign.getId()).getGameMasters().add(entityManager.find(User.class, sam.getId()));
+        assertThat(readersOf(page)).isEqualTo("GM");
+        entityManager.find(Campaign.class, campaign.getId()).getGameMasters().remove(entityManager.find(User.class, sam.getId()));
+
+        assertThat(readersOf(page)).isEqualTo(readBySam);
+        saveFor("GM", page, 0, "{ \"text\": \"a secret\" }").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Readers Changed"));
+    }
+
+    @Test
+    void theRepeatOfASaveIsAcceptedWhoeverReadsIt() throws Exception {
+        JournalPage page = fixture.openPage(campaign, JournalPageKind.OTHER, "Page");
+        String readers = readersOf(page);
+        String parts = "{ \"text\": \"new\", \"audience\": { \"kind\": \"ALL\" } }";
+        String id = JsonPath.read(saveFor(readers, page, 0, parts).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.parts[0].id");
+        assertThat(readersOf(page)).isNotEqualTo(readers);
+
+        saveFor(readers, page, 0, parts).andExpect(status().isOk())
+                .andExpect(jsonPath("$.parts[0].id").value(id))
+                .andExpect(jsonPath("$.readers").value(readersOf(page)));
+        saveFor(readers, page, 0, parts.replace("new", "newer")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Edit Conflict"));
     }
 
     @Test
@@ -668,6 +729,18 @@ class JournalPageIntegrationTest {
     private ResultActions save(JournalPage page, int version, String parts) throws Exception {
         return send(put(PAGE, campaign.getId(), page.getId()),
                 "{ \"version\": %d, \"kind\": \"OTHER\", \"title\": \"Page\", \"parts\": [ %s ] }".formatted(version, parts));
+    }
+
+    /** Saves as an author who saw these readers. */
+    private ResultActions saveFor(String readers, JournalPage page, int version, String parts) throws Exception {
+        return send(put(PAGE, campaign.getId(), page.getId()), """
+                { "version": %d, "kind": "OTHER", "title": "Page", "readers": "%s", "parts": [ %s ] }
+                """.formatted(version, readers, parts));
+    }
+
+    private String readersOf(JournalPage page) throws Exception {
+        return JsonPath.read(send(get(PAGE, campaign.getId(), page.getId()))
+                .andReturn().getResponse().getContentAsString(), "$.readers");
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String body) throws Exception {

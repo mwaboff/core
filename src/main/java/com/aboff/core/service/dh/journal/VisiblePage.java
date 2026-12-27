@@ -10,6 +10,7 @@ import com.aboff.core.model.enums.JournalPageKind;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -37,6 +38,8 @@ import java.util.stream.Stream;
  * @param pins the pins on a map, from top to bottom
  * @param shown the IDs of the pages that were on the table while the session ran, the first one first;
  *              always empty in a player's journal
+ * @param playerIds everyone who is a player now and doesn't run the campaign; always empty in a player's
+ *                  journal
  */
 record VisiblePage(
         String id,
@@ -55,7 +58,8 @@ record VisiblePage(
         List<VisiblePart> parts,
         List<VisibleLine> lines,
         List<VisiblePin> pins,
-        List<String> shown) {
+        List<String> shown,
+        Set<Long> playerIds) {
 
     /**
      * Collects everything on the page that has a text of its own.
@@ -75,7 +79,18 @@ record VisiblePage(
     VisiblePage withoutUnannounced(String liveLineId) {
         List<VisibleLine> otherLines = lines.stream().filter(line -> !line.part().id().equals(liveLineId)).toList();
         return new VisiblePage(id, kind, title, summary, picture, sessionNumber, sessionDate, isRunning, null, npc,
-                audience, givenAt, version, parts, otherLines, pins, shown);
+                audience, givenAt, version, parts, otherLines, pins, shown, playerIds);
+    }
+
+    /**
+     * Finds out who reads something on the page now: players who have the page as well. Somebody who runs
+     * the campaign for a while keeps what they were given, but doesn't count until they are a player again.
+     *
+     * @param audience who the thing is for, or the page's own audience
+     * @return the players who read it
+     */
+    JournalAudience readersOf(JournalAudience audience) {
+        return audience.among(this.audience).amongPlayers(playerIds);
     }
 
     /**

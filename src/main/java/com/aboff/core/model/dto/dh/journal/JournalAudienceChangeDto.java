@@ -14,11 +14,14 @@ import java.util.List;
  * @param before the same things as they were
  * @param state stands for the whole page right after the change, so that undoing notices what has
  *              changed since. Opaque
+ * @param readers stands for who reads the page and its parts right after the change. Opaque, and not
+ *                needed for undoing
  */
 public record JournalAudienceChangeDto(
         @NotNull(message = "now is required") List<@NotNull(message = "must not be null") @Valid Item> now,
         @NotNull(message = "before is required") List<@NotNull(message = "must not be null") @Valid Item> before,
-        String state) {
+        String state,
+        String readers) {
 
     /**
      * A thing in the journal and who it is for.

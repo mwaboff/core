@@ -61,6 +61,9 @@ class JournalVisibilityTest {
     private static final LocalDateTime TUESDAY = MONDAY.plusDays(1);
 
     @Mock
+    private JournalAccess journalAccess;
+
+    @Mock
     private JournalPageRepository pageRepository;
 
     @Mock
@@ -129,6 +132,16 @@ class JournalVisibilityTest {
         assertThat(partIds(journal, "hidden")).containsExactly("a", "b");
         assertThat(journal.page("hidden").orElseThrow().parts().getLast().audience().userIds())
                 .containsExactlyInAnyOrder(SAM, KIM);
+    }
+
+    /** Only a game master's answers say who really reads something. */
+    @Test
+    void onlyAGameMastersPagesKnowThePlayers() {
+        page("open", ALL);
+        when(journalAccess.playersOf(CAMPAIGN)).thenReturn(List.of(User.builder().id(KIM).build()));
+
+        assertThat(visibility.of(GAME_MASTER).page("open").orElseThrow().playerIds()).containsExactly(KIM);
+        assertThat(visibility.of(new JournalViewer(CAMPAIGN, SAM, false)).page("open").orElseThrow().playerIds()).isEmpty();
     }
 
     @Test

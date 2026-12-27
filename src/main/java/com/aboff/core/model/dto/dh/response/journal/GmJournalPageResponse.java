@@ -22,6 +22,7 @@ import java.util.List;
  * @param character the player character, only on a {@code CHARACTER} page
  * @param npc the NPC, only on a {@code PERSON} page
  * @param audience who the page is for
+ * @param readers stands for who reads the page and its parts, to be sent back with a change. Opaque
  * @param parts all parts in order
  * @param lines all lines of the session, the oldest first
  * @param pins all pins on a map, from top to bottom
@@ -42,6 +43,7 @@ public record GmJournalPageResponse(
         JournalCharacterResponse character,
         JournalNpcResponse npc,
         JournalAudienceDto audience,
+        String readers,
         List<Part> parts,
         List<Line> lines,
         List<Pin> pins,
@@ -71,9 +73,11 @@ public record GmJournalPageResponse(
      * @param live true while it is being written, otherwise left out
      * @param step the number of its last change, to count on from
      * @param audience who the line is for among those who have the page
+     * @param readers stands for who reads the line, to be sent back with a change. Opaque
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Line(String id, String text, LocalDateTime at, Boolean live, int step, JournalAudienceDto audience) {
+    public record Line(String id, String text, LocalDateTime at, Boolean live, int step, JournalAudienceDto audience,
+                       String readers) {
     }
 
     /**
@@ -86,9 +90,10 @@ public record GmJournalPageResponse(
      * @param sign what it looks like
      * @param link the page it leads to
      * @param audience who the pin is for among those who have the map
+     * @param readers stands for who reads the pin, to be sent back with a change. Opaque
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Pin(String id, double x, double y, String label, JournalPinSign sign, JournalPageRefResponse link,
-                      JournalAudienceDto audience) {
+                      JournalAudienceDto audience, String readers) {
     }
 }

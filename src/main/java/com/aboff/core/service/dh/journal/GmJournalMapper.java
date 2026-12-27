@@ -75,9 +75,10 @@ class GmJournalMapper {
                 page.character(),
                 page.npc(),
                 page.audience().toDto(),
+                JournalRevision.ofReaders(page),
                 parts,
-                page.lines().stream().map(this::toLine).toList(),
-                page.pins().stream().map(pin -> toPin(pin, journal)).toList(),
+                page.lines().stream().map(line -> toLine(line, page)).toList(),
+                page.pins().stream().map(pin -> toPin(pin, page, journal)).toList(),
                 journal.picturesIn(page.texts()),
                 page.kind() == JournalPageKind.SESSION ? toRefs(page.shown(), journal) : null,
                 journal.pagesMentioning(page.id()).stream().map(VisiblePage::toRef).toList(),
@@ -88,23 +89,27 @@ class GmJournalMapper {
      * Makes one line of a session.
      *
      * @param line the line
+     * @param session the page it is on
      * @return the answer
      */
-    GmJournalPageResponse.Line toLine(VisibleLine line) {
+    GmJournalPageResponse.Line toLine(VisibleLine line, VisiblePage session) {
         return new GmJournalPageResponse.Line(line.part().id(), line.part().text(), line.at(),
-                line.isLive() ? true : null, line.step(), line.part().audience().toDto());
+                line.isLive() ? true : null, line.step(), line.part().audience().toDto(),
+                JournalRevision.ofReaders(session, line.part().audience()));
     }
 
     /**
      * Makes one pin of a map.
      *
      * @param pin the pin
+     * @param map the page it is on
      * @param journal the game master's journal
      * @return the answer
      */
-    GmJournalPageResponse.Pin toPin(VisiblePin pin, VisibleJournal journal) {
+    GmJournalPageResponse.Pin toPin(VisiblePin pin, VisiblePage map, VisibleJournal journal) {
         return new GmJournalPageResponse.Pin(pin.id(), pin.x(), pin.y(), pin.label(), pin.sign(),
-                journal.pageBehind(pin).map(VisiblePage::toRef).orElse(null), pin.audience().toDto());
+                journal.pageBehind(pin).map(VisiblePage::toRef).orElse(null), pin.audience().toDto(),
+                JournalRevision.ofReaders(map, pin.audience()));
     }
 
     /**

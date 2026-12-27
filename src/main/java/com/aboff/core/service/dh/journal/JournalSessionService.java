@@ -2,6 +2,7 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.event.JournalLineTyped;
 import com.aboff.core.exception.InvalidFieldException;
+import com.aboff.core.exception.ReadersChangedException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.dh.journal.JournalAudienceChangeDto;
 import com.aboff.core.model.dto.dh.request.journal.CreateJournalLineRequest;
@@ -159,20 +160,22 @@ public class JournalSessionService {
                 .build());
         JournalLimits.checkText(partRepository.countCharacters(campaignId), "text");
         JournalAudienceChangeDto change = audienceService.give(
-                itemOf(line), JournalAudience.of(request.audience().kind(), Set.of()), true, viewer, auth);
+                itemOf(line), JournalAudience.of(request.audience().kind(), Set.of()), true, null, viewer, auth);
         if (request.isLive()) {
             state.setLiveLine(line);
             state.setLiveAt(LocalDateTime.now(clock));
         }
 
         log(AuditAction.CAMPAIGN_JOURNAL_LINE_CREATED, campaignId, line.getId(), auth);
-        return new GmJournalNewLineResponse(mapper.toLine(find(line, journalVisibility.of(viewer))), change);
+        VisiblePage page = pageOf(line, journalVisibility.of(viewer));
+        return new GmJournalNewLineResponse(mapper.toLine(find(line, page), page), change);
     }
 
     /**
      * Changes the text of a line. While the line is live, everyone gets the text at once, and it stays
      * live until a change says otherwise. A line that isn't live doesn't become so: what was written
-     * for few must not go out by accident.
+     * for few must not go out by accident. A new text is refused if its author saw other readers than the
+     * line has.
      *
      * @param campaignId the ID of the campaign
      * @param lineId the ID of the line
@@ -182,17 +185,25 @@ public class JournalSessionService {
      * @return the line as stored
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such line
      * @throws InvalidFieldException if the text isn't valid, or the journal is full
+     * @throws ReadersChangedException if the line has other readers than the request says
      * @throws IllegalStateException if the campaign has ended
      */
     public GmJournalPageResponse.Line updateLine(Long campaignId, String lineId, UpdateJournalLineRequest request,
                                                  Authentication auth) {
         JournalViewer viewer = journalAccess.gameMasterForLine(campaignId, auth);
         JournalPart line = partRepository.findLine(campaignId, lineId).orElseThrow(JournalAccess::notFound);
+        VisiblePage page = pageOf(line, journalVisibility.of(viewer));
+        VisibleLine before = find(line, page);
         if (request.step() != null && request.step() <= line.getStep()) {
-            return mapper.toLine(find(line, journalVisibility.of(viewer)));
+            return mapper.toLine(before, page);
+        }
+        String text = readText(request.text(), request.isLive());
+        if (!text.equals(line.getBody())) {
+            JournalAudienceService.checkReaders(
+                    JournalRevision.ofReaders(page, before.part().audience()), request.readers());
         }
 
-        line.setBody(readText(request.text(), request.isLive()));
+        line.setBody(text);
         if (request.step() != null) {
             line.setStep(request.step());
         }
@@ -206,9 +217,8 @@ public class JournalSessionService {
             stateWriter.clearLiveLine(state);
         }
 
-        VisibleJournal journal = journalVisibility.of(viewer);
-        VisibleLine stored = find(line, journal);
-        boolean isTyped = wasLive && isForEveryone(line, stored, journal);
+        VisibleLine stored = before.with(text, wasLive && request.isLive(), line.getStep());
+        boolean isTyped = wasLive && journalVisibility.isForEveryone(page, stored.part());
         if (isTyped) {
             eventPublisher.publishEvent(new JournalLineTyped(campaignId, line.getPage().getId(), lineId,
                     JournalText.withoutLinks(line.getBody()), request.isLive(), line.getStep()));
@@ -217,7 +227,7 @@ public class JournalSessionService {
             journalAccess.announceChange(campaignId);
             log(AuditAction.CAMPAIGN_JOURNAL_LINE_UPDATED, campaignId, lineId, auth);
         }
-        return mapper.toLine(stored);
+        return mapper.toLine(stored, page);
     }
 
     /**
@@ -247,24 +257,22 @@ public class JournalSessionService {
 
     /** What the first request opened besides the line isn't known any more, so undoing this hides the line only. */
     private GmJournalNewLineResponse toRepeatedLine(JournalPart line, JournalViewer viewer) {
-        VisibleJournal journal = journalVisibility.of(viewer);
-        VisiblePage page = journal.page(line.getPage().getId()).orElseThrow();
+        VisiblePage page = pageOf(line, journalVisibility.of(viewer));
         JournalAudienceChangeDto change = PageAudiences.of(page)
                 .with(Map.of(itemOf(line), JournalAudience.of(JournalAudienceKind.GM, Set.of())))
                 .changeTo(page);
-        return new GmJournalNewLineResponse(mapper.toLine(find(line, journal)), change);
+        return new GmJournalNewLineResponse(mapper.toLine(find(line, page), page), change);
     }
 
-    private VisibleLine find(JournalPart line, VisibleJournal journal) {
-        return journal.page(line.getPage().getId()).orElseThrow().lines().stream()
+    private VisiblePage pageOf(JournalPart line, VisibleJournal journal) {
+        return journal.page(line.getPage().getId()).orElseThrow();
+    }
+
+    private VisibleLine find(JournalPart line, VisiblePage page) {
+        return page.lines().stream()
                 .filter(visible -> visible.part().id().equals(line.getId()))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    private boolean isForEveryone(JournalPart line, VisibleLine stored, VisibleJournal journal) {
-        return journalVisibility.isForEveryone(
-                journal.page(line.getPage().getId()).orElseThrow(), stored.part());
     }
 
     private JournalItem itemOf(JournalPart line) {
