@@ -191,7 +191,7 @@ public class LiveConnections {
 
     /**
      * Until then others still read the old state. {@code afterCompletion} rather than {@code afterCommit},
-     * because it is also called if this is used in something that itself runs after the commit.
+     * because it is also called if this is used in another callback after the commit.
      */
     private static void afterCommit(Runnable work) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {

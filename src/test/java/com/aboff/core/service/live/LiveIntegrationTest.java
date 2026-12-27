@@ -305,6 +305,21 @@ class LiveIntegrationTest {
         }
     }
 
+    @Test
+    void lookingWorksInACallbackAfterTheCommit() throws Exception {
+        LiveListener listener = listenToTheBoard();
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ ->
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        board.writeOnFront("cleaned up");
+                    }
+                }));
+
+        assertThat(listener.next().data()).contains("cleaned up");
+    }
+
     /** Though the board was written on first, and after the commit something else takes its time. */
     @Test
     void whoeverLosesTheirPlaceHearsNothingOfTheSameChange() throws Exception {
