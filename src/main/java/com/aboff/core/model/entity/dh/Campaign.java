@@ -280,7 +280,9 @@ public class Campaign extends BaseEntity {
     }
 
     /**
-     * Checks if the specified user runs this campaign, as its creator or as a game master.
+     * Checks if the specified user runs this campaign, as its creator or as a game master. A role on the
+     * site doesn't count: this decides who reads the game masters' journal. For managing the campaign, which
+     * the site's staff may do as well, there is {@code CampaignService.hasGameMasterAccess}.
      *
      * @param userId the ID of the user to check
      * @return true if the user is the creator or a game master, false otherwise

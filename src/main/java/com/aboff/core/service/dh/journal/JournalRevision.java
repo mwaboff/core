@@ -27,7 +27,7 @@ import java.util.List;
  * while they are live.
  * </p>
  * <p>
- * Whatever counts has to publish {@link com.aboff.core.event.JournalChanged} when it changes, or be left
+ * Whatever counts has to be announced when it changes, by an event {@link JournalLive} listens to, or be left
  * out in {@link VisibleJournal#withoutUnannounced}. Otherwise the next hidden change gives itself away.
  * </p>
  */

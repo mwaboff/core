@@ -1,8 +1,8 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CampaignChanged;
 import com.aboff.core.event.CampaignMemberChanged;
 import com.aboff.core.event.CharacterApproved;
-import com.aboff.core.event.JournalChanged;
 import com.aboff.core.exception.EditConflictException;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
@@ -255,7 +255,7 @@ public class CampaignService {
         }
 
         Campaign updatedCampaign = campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(id));
+        eventPublisher.publishEvent(new CampaignChanged(id));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(updatedCampaign.getId()).build();
         auditLogger.log(AuditAction.CAMPAIGN_UPDATED, ctx,
@@ -284,7 +284,7 @@ public class CampaignService {
 
         campaign.softDelete();
         campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(id));
+        eventPublisher.publishEvent(new CampaignChanged(id));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(id).build();
         auditLogger.log(AuditAction.CAMPAIGN_DELETED, ctx,
@@ -391,7 +391,7 @@ public class CampaignService {
 
         campaign.getPlayers().add(user);
         Campaign updatedCampaign = campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(campaignId));
+        eventPublisher.publishEvent(new CampaignMemberChanged(campaignId, userId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withTargetUserId(userId).build();
         auditLogger.log(AuditAction.CAMPAIGN_PLAYER_ADDED, ctx,
@@ -613,7 +613,7 @@ public class CampaignService {
 
         campaign.getNonPlayerCharacters().add(characterSheet);
         Campaign updatedCampaign = campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(campaignId));
+        eventPublisher.publishEvent(new CampaignChanged(campaignId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withCharacterSheetId(characterSheetId).build();
         auditLogger.log(AuditAction.CAMPAIGN_NPC_ADDED, ctx,
@@ -660,7 +660,7 @@ public class CampaignService {
         campaign.getNonPlayerCharacters().removeIf(cs -> cs.getId().equals(characterSheetId));
 
         Campaign updatedCampaign = campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(campaignId));
+        eventPublisher.publishEvent(new CampaignChanged(campaignId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).withCharacterSheetId(characterSheetId).build();
         auditLogger.log(AuditAction.CAMPAIGN_CHARACTER_REMOVED, ctx,
@@ -777,7 +777,7 @@ public class CampaignService {
 
         campaign.endCampaign();
         Campaign updatedCampaign = campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(id));
+        eventPublisher.publishEvent(new CampaignChanged(id));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(id).build();
         auditLogger.log(AuditAction.CAMPAIGN_ENDED, ctx,
@@ -875,7 +875,7 @@ public class CampaignService {
 
         campaignRepository.save(campaign);
         campaignInviteRepository.save(invite);
-        eventPublisher.publishEvent(new JournalChanged(campaign.getId()));
+        eventPublisher.publishEvent(new CampaignMemberChanged(campaign.getId(), userId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaign.getId()).build();
         auditLogger.log(AuditAction.CAMPAIGN_JOINED_VIA_INVITE, ctx,
@@ -949,7 +949,7 @@ public class CampaignService {
 
         campaign.setFear(request.getFear());
         Campaign updatedCampaign = campaignRepository.save(campaign);
-        eventPublisher.publishEvent(new JournalChanged(campaignId));
+        eventPublisher.publishEvent(new CampaignChanged(campaignId));
 
         AuditContext ctx = AuditContext.forUser(auth).withCampaignId(campaignId).build();
         auditLogger.log(AuditAction.CAMPAIGN_FEAR_UPDATED, ctx,
@@ -1208,9 +1208,13 @@ public class CampaignService {
     }
 
     /**
-     * Determines, without throwing, whether the current user has game master-level access.
+     * Determines, without throwing, whether the current user may manage the campaign as a game master.
      * <p>
-     * This is the single definition of "is a GM" for the application: {@link #validateGameMasterAccess}
+     * That includes the site's staff. Who really runs the campaign, and so may read what is written for its
+     * game masters in the journal, is decided by {@link Campaign#isRunBy} instead.
+     * </p>
+     * <p>
+     * Everything about managing a campaign uses this one rule: {@link #validateGameMasterAccess}
      * delegates to it, {@link #toResponse(Campaign, Set, Authentication)} uses it to decide
      * whether GM-only fields may be serialized, and other campaign-scoped services
      * (e.g. {@code CountdownService}) delegate here rather than reimplementing the rule.
