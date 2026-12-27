@@ -3,9 +3,7 @@ package com.aboff.core.service.dh.journal;
 import com.aboff.core.model.annotation.RandomIdGenerator;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.MatchResult;
@@ -32,9 +30,6 @@ final class JournalText {
     private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cf}\\p{Cntrl}&&[^\\t\\n]]");
 
     private static final Pattern BLANK_LINES = Pattern.compile("(?<=\\n)(?=[ \\t]*+\\n)");
-    private static final Pattern ESCAPED = Pattern.compile("\\\\.");
-    private static final Pattern OPEN_SINGLE_QUOTE = Pattern.compile("(?:^|\\s)'[^']*+$");
-    private static final Pattern STARTS_WITH_TITLE = Pattern.compile("[\\s>*+-]*+[\"'(]");
 
     private JournalText() {
         // Utility class — prevent instantiation.
@@ -46,8 +41,7 @@ final class JournalText {
      *   <li>The words of an ordinary link stay as plain words; its address and title go. A picture
      *       goes altogether.</li>
      *   <li>Markdown knows many other ways to write a reference, each with places for words that
-     *       aren't shown. A line that still has one goes as a whole. So does its paragraph if the
-     *       line doesn't seem to be all of it.</li>
+     *       aren't shown. A paragraph that still has one goes as a whole.</li>
      * </ol>
      *
      * @param text Markdown, or null
@@ -64,7 +58,11 @@ final class JournalText {
         }
         StringBuilder result = new StringBuilder(withoutLinks.length());
         for (String paragraph : BLANK_LINES.split(withoutLinks)) {
-            result.append(withoutHiddenLines(paragraph, visiblePageIds));
+            if (!hasHiddenReference(paragraph, visiblePageIds)) {
+                result.append(paragraph);
+            } else if (paragraph.endsWith("\n")) {
+                result.append('\n');
+            }
         }
         return result.toString();
     }
@@ -121,47 +119,6 @@ final class JournalText {
         } else {
             result.deleteCharAt(start);
         }
-    }
-
-    /** Drops each line with a hidden reference, or the paragraph if that isn't enough. */
-    private static String withoutHiddenLines(String paragraph, Set<String> visiblePageIds) {
-        if (!hasHiddenReference(paragraph, visiblePageIds)) {
-            return paragraph;
-        }
-        String end = paragraph.endsWith("\n") ? "\n" : "";
-        List<String> lines = paragraph.lines().toList();
-        List<String> kept = new ArrayList<>();
-        for (int i = 0; i < lines.size(); i++) {
-            if (!hasHiddenReference(lines.get(i), visiblePageIds)) {
-                kept.add(lines.get(i));
-            } else if (!standsAlone(lines, i)) {
-                return end;
-            }
-        }
-        // A reference that is itself spread over two lines is in none of them.
-        String rest = String.join("\n", kept);
-        return hasHiddenReference(rest, visiblePageIds) ? end : rest + end;
-    }
-
-    /**
-     * Says whether a line with a reference holds all that belongs to it: every bracket and quote is
-     * closed, no name of a definition stands before it and no title after it.
-     */
-    private static boolean standsAlone(List<String> lines, int index) {
-        String line = ESCAPED.matcher(lines.get(index).replaceFirst("^[\\s>]*+", "")).replaceAll("");
-        boolean isClosed = count(line, '(') == count(line, ')')
-                && count(line, '[') == count(line, ']')
-                && count(line, '<') == count(line, '>')
-                && count(line, '"') % 2 == 0
-                && !OPEN_SINGLE_QUOTE.matcher(line).find();
-        boolean followsName = index > 0 && lines.get(index - 1).stripTrailing().endsWith(":");
-        boolean precedesTitle = index + 1 < lines.size()
-                && STARTS_WITH_TITLE.matcher(lines.get(index + 1)).lookingAt();
-        return isClosed && !followsName && !precedesTitle;
-    }
-
-    private static long count(String line, char wanted) {
-        return line.chars().filter(character -> character == wanted).count();
     }
 
     private static boolean hasHiddenReference(String text, Set<String> visiblePageIds) {

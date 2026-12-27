@@ -100,15 +100,7 @@ class JournalTextTest {
             "<page:HIDDEN>",
             "`page:HIDDEN`",
             "It's page:HIDDEN",
-            "[never closed page:HIDDEN]"
-    })
-    void aLineWithAnyOtherReferenceToAHiddenPageGoes(String line) {
-        assertThat(forReader("Before\n" + line + "\nAfter")).isEqualTo("Before\nAfter");
-        assertThat(forReader(line)).isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
+            "[never closed page:HIDDEN]",
             "[r]: page:HIDDEN\n  \"secret\"",
             "> [r]:\n> page:HIDDEN\n> \"secret\"",
             "[the secret]:\npage:HIDDEN",
@@ -125,8 +117,10 @@ class JournalTextTest {
             "[a `]` b](page:HIDDEN \"secret\")",
             "page:\nHIDDEN secret"
     })
-    void aReferenceOverSeveralLinesTakesItsParagraph(String lines) {
-        assertThat(forReader("Before\n\n" + lines + "\n\nAfter")).isEqualTo("Before\n\n\nAfter");
+    void aParagraphWithAnyOtherReferenceToAHiddenPageGoes(String reference) {
+        assertThat(forReader("Before\n\n" + reference + "\n\nAfter")).isEqualTo("Before\n\n\nAfter");
+        assertThat(forReader("Before\n\nA line\n" + reference + "\nA line\n\nAfter")).isEqualTo("Before\n\n\nAfter");
+        assertThat(forReader(reference)).isEmpty();
     }
 
     @Test
