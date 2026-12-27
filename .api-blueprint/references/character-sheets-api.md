@@ -108,7 +108,13 @@ curl -b "AUTH_TOKEN=<token>" \
 GET /api/dh/character-sheets/{id}
 ```
 
-**Authorization:** Any authenticated user.
+**Authorization:** Everyone who may see the sheet.
+
+#### Who may see a sheet
+
+Any authenticated user, unless the sheet is an NPC of a campaign. An NPC is there for its owner, the campaign's creator and game masters, and MODERATOR/ADMIN/OWNER. For anyone else it does not exist: every endpoint that takes the ID of the sheet, or of one of its companions, Experiences or conditions, answers `404`, as for an unknown ID.
+
+An ended campaign keeps its NPCs. If one is submitted to another campaign, that campaign's game masters may see it as well, and once approved there it is a player character like any other. A deleted campaign no longer counts.
 
 **Path Parameters:**
 

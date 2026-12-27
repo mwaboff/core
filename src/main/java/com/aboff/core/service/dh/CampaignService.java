@@ -44,7 +44,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -87,6 +86,7 @@ public class CampaignService {
     private final TransformationCardRepository transformationCardRepository;
     private final CharacterSheetService characterSheetService;
     private final RoleHierarchyService roleHierarchyService;
+    private final CharacterSheetAccessService characterSheetAccessService;
     private final AuditLogger auditLogger;
     private final UserService userService;
 
@@ -217,7 +217,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_CREATED, ctx,
                 String.format("\"%s\" (campaign_id: %d)", savedCampaign.getName(), savedCampaign.getId()));
 
-        return toResponse(savedCampaign, Set.of());
+        return toResponse(savedCampaign, Set.of(), auth);
     }
 
     /**
@@ -254,7 +254,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_UPDATED, ctx,
                 String.format("\"%s\" (campaign_id: %d)", updatedCampaign.getName(), updatedCampaign.getId()));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -316,7 +316,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_GM_ADDED, ctx,
                 String.format("user_id: %d to \"%s\" (campaign_id: %d)", userId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -352,7 +352,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_GM_REMOVED, ctx,
                 String.format("user_id: %d from \"%s\" (campaign_id: %d)", userId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -386,7 +386,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_PLAYER_ADDED, ctx,
                 String.format("user_id: %d to \"%s\" (campaign_id: %d)", userId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -424,7 +424,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_PLAYER_KICKED, ctx,
                 String.format("user_id: %d from \"%s\" (campaign_id: %d)", userId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     // ==================== CHARACTER SHEET MANAGEMENT ====================
@@ -457,6 +457,8 @@ public class CampaignService {
 
         // Must be the character sheet owner
         if (!characterSheet.getOwner().getId().equals(userId)) {
+            characterSheetAccessService.requireVisible(characterSheet, auth,
+                    "CharacterSheet not found with id: " + characterSheetId);
             throw new InsufficientPermissionsException(
                     "You must be the owner of the character sheet to submit it");
         }
@@ -483,7 +485,7 @@ public class CampaignService {
                 String.format("\"%s\" (character_sheet_id: %d) to \"%s\" (campaign_id: %d)",
                         characterSheet.getName(), characterSheetId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -523,7 +525,7 @@ public class CampaignService {
                 String.format("\"%s\" (character_sheet_id: %d) in \"%s\" (campaign_id: %d)",
                         characterSheet.getName(), characterSheetId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -559,7 +561,7 @@ public class CampaignService {
                 String.format("character_sheet_id: %d in \"%s\" (campaign_id: %d)",
                         characterSheetId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -587,6 +589,9 @@ public class CampaignService {
         CharacterSheet characterSheet = lockedSheet
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
 
+        characterSheetAccessService.requireVisible(characterSheet, auth,
+                "CharacterSheet not found with id: " + characterSheetId);
+
         // One-campaign constraint
         if (campaignRepository.isCharacterSheetInActiveCampaign(characterSheetId)) {
             throw new IllegalStateException(
@@ -601,7 +606,7 @@ public class CampaignService {
                 String.format("\"%s\" (character_sheet_id: %d) to \"%s\" (campaign_id: %d)",
                         characterSheet.getName(), characterSheetId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -626,7 +631,7 @@ public class CampaignService {
         // Allow GM/creator access OR character sheet owner
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         Long userId = userDetails.getUserId();
-        boolean isGmOrCreator = campaign.isCreator(userId) || campaign.isGameMaster(userId);
+        boolean isGmOrCreator = campaign.isRunBy(userId);
         boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
         boolean isSheetOwner = isCharacterSheetOwner(campaign, characterSheetId, userId);
 
@@ -647,7 +652,7 @@ public class CampaignService {
                 String.format("character_sheet_id: %d from \"%s\" (campaign_id: %d)",
                         characterSheetId, campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     // ==================== CAMPAIGN LIFECYCLE ====================
@@ -762,7 +767,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_ENDED, ctx,
                 String.format("\"%s\" (campaign_id: %d)", campaign.getName(), id));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     /**
@@ -897,7 +902,7 @@ public class CampaignService {
         auditLogger.log(AuditAction.CAMPAIGN_PLAYER_LEFT, ctx,
                 String.format("\"%s\" (campaign_id: %d)", campaign.getName(), campaignId));
 
-        return toResponse(updatedCampaign, Set.of());
+        return toResponse(updatedCampaign, Set.of(), auth);
     }
 
     // ==================== GM SCREEN ====================
@@ -1202,9 +1207,7 @@ public class CampaignService {
             return false;
         }
 
-        Long userId = userDetails.getUserId();
-        return campaign.isCreator(userId)
-                || campaign.isGameMaster(userId)
+        return campaign.isRunBy(userDetails.getUserId())
                 || roleHierarchyService.hasModeratorOrHigher(userDetails);
     }
 
@@ -1291,35 +1294,25 @@ public class CampaignService {
     }
 
     /**
-     * Converts a Campaign entity to CampaignResponse DTO, omitting all GM-only fields.
+     * Converts a Campaign entity to CampaignResponse DTO, for the role the requesting user has in
+     * the campaign.
      * <p>
      * Always includes IDs for relationships. Optionally expands full relationship
      * objects based on the expand set.
      * </p>
      * <p>
-     * This overload is the fail-closed default: it never emits the GM notes or their version, so any
-     * response built through it is safe to hand to a player. Use
-     * {@link #toResponse(Campaign, Set, Authentication)} on paths where the caller has
-     * been identified and GM-only fields should be included when permitted.
+     * Users with game master-level access, see {@link #hasGameMasterAccess}, get everything. For
+     * anyone else:
      * </p>
-     *
-     * @param campaign The campaign entity
-     * @param expand Set of relationships to expand
-     * @return CampaignResponse DTO without GM-only fields
-     */
-    private CampaignResponse toResponse(Campaign campaign, Set<String> expand) {
-        return toResponse(campaign, expand, null);
-    }
-
-    /**
-     * Converts a Campaign entity to CampaignResponse DTO, including GM-only fields when
-     * the supplied authentication has game master-level access to the campaign.
+     * <ul>
+     *   <li>{@code gmNotes} and {@code gmNotesVersion} are left null and therefore omitted from the
+     *       serialized JSON, since CampaignResponse is {@code @JsonInclude(NON_NULL)}</li>
+     *   <li>the list of NPCs is empty</li>
+     *   <li>the list of pending sheets has only the user's own</li>
+     * </ul>
      * <p>
-     * {@code gmNotes} and {@code gmNotesVersion} are populated only for the campaign creator, its
-     * game masters, and MODERATOR/ADMIN/OWNER users. For anyone else they are left null and
-     * therefore omitted from the serialized JSON, since CampaignResponse is
-     * {@code @JsonInclude(NON_NULL)}. {@code fear} is always included: it is a table-visible
-     * shared resource.
+     * This holds for the IDs, the expanded sheets and the character summaries. {@code fear} is
+     * always included: it is a table-visible shared resource.
      * </p>
      * <p>
      * Character sheets are always listed by name, so the party keeps its order between requests.
@@ -1327,13 +1320,17 @@ public class CampaignService {
      *
      * @param campaign The campaign entity
      * @param expand Set of relationships to expand
-     * @param auth The authentication object for the requesting user, or null to omit GM-only fields
+     * @param auth The authentication object for the requesting user
      * @return CampaignResponse DTO
      */
     private CampaignResponse toResponse(Campaign campaign, Set<String> expand, Authentication auth) {
-        List<CharacterSheet> pendingCharacterSheets = sortByName(campaign.getPendingCharacterSheets());
+        boolean isGameMaster = hasGameMasterAccess(campaign, auth);
         List<CharacterSheet> playerCharacters = sortByName(campaign.getPlayerCharacters());
-        List<CharacterSheet> nonPlayerCharacters = sortByName(campaign.getNonPlayerCharacters());
+        List<CharacterSheet> nonPlayerCharacters =
+                isGameMaster ? sortByName(campaign.getNonPlayerCharacters()) : List.of();
+        List<CharacterSheet> pendingCharacterSheets = sortByName(isGameMaster
+                ? campaign.getPendingCharacterSheets()
+                : ownedBy(auth, campaign.getPendingCharacterSheets()));
 
         CampaignResponse.CampaignResponseBuilder builder = CampaignResponse.builder()
                 .id(campaign.getId())
@@ -1363,7 +1360,7 @@ public class CampaignService {
                 .deletedAt(campaign.getDeletedAt());
 
         // GM-only: never expose prep notes to players
-        if (hasGameMasterAccess(campaign, auth)) {
+        if (isGameMaster) {
             builder.gmNotes(campaign.getGmNotes())
                     .gmNotesVersion(campaign.getGmNotesVersion());
         }
@@ -1411,21 +1408,32 @@ public class CampaignService {
 
         // Expand character summaries if requested
         if (ExpandUtil.shouldExpand(expand, "characterSummaries")) {
-            prefetchTransformationCards(campaign);
-            List<CampaignCharacterSummaryResponse> summaries = new ArrayList<>();
-            for (CharacterSheet sheet : playerCharacters) {
-                summaries.add(toCampaignCharacterSummary(sheet));
-            }
-            for (CharacterSheet sheet : nonPlayerCharacters) {
-                summaries.add(toCampaignCharacterSummary(sheet));
-            }
-            for (CharacterSheet sheet : pendingCharacterSheets) {
-                summaries.add(toCampaignCharacterSummary(sheet));
-            }
-            builder.characterSummaries(summaries);
+            List<CharacterSheet> listedSheets = Stream.of(playerCharacters, nonPlayerCharacters, pendingCharacterSheets)
+                    .flatMap(List::stream)
+                    .toList();
+            prefetchTransformationCards(listedSheets);
+            builder.characterSummaries(listedSheets.stream()
+                    .map(this::toCampaignCharacterSummary)
+                    .toList());
         }
 
         return builder.build();
+    }
+
+    /**
+     * Picks the character sheets that belong to the current user. An unknown user has none.
+     *
+     * @param auth The authentication object containing the current user
+     * @param sheets The character sheets to pick from
+     * @return The user's own sheets
+     */
+    private Set<CharacterSheet> ownedBy(Authentication auth, Set<CharacterSheet> sheets) {
+        if (auth == null || !(auth.getPrincipal() instanceof CustomUserDetails userDetails)) {
+            return Set.of();
+        }
+        return sheets.stream()
+                .filter(sheet -> sheet.getOwner().getId().equals(userDetails.getUserId()))
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -1481,20 +1489,17 @@ public class CampaignService {
     }
 
     /**
-     * Initializes the lazy transformation card association for every character sheet in the
-     * campaign with a single query.
+     * Initializes the lazy transformation card association for the given character sheets with a
+     * single query.
      * <p>
      * The character summaries expose the assigned transformation card's name; without this
      * pre-fetch Hibernate would issue one additional select per sheet while building the roster.
      * </p>
      *
-     * @param campaign The campaign whose character sheets are being summarized
+     * @param sheets The character sheets being summarized
      */
-    private void prefetchTransformationCards(Campaign campaign) {
-        Set<Long> sheetIds = new HashSet<>();
-        campaign.getPlayerCharacters().forEach(sheet -> sheetIds.add(sheet.getId()));
-        campaign.getNonPlayerCharacters().forEach(sheet -> sheetIds.add(sheet.getId()));
-        campaign.getPendingCharacterSheets().forEach(sheet -> sheetIds.add(sheet.getId()));
+    private void prefetchTransformationCards(List<CharacterSheet> sheets) {
+        Set<Long> sheetIds = sheets.stream().map(CharacterSheet::getId).collect(Collectors.toSet());
 
         if (!sheetIds.isEmpty()) {
             characterSheetRepository.findAllByIdInWithTransformationCard(sheetIds);

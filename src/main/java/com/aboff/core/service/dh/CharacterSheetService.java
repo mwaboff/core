@@ -57,7 +57,7 @@ import java.util.stream.Collectors;
  * <p>
  * Access control:
  * - Create: Any authenticated user
- * - Read: Any authenticated user
+ * - Read: Everyone who may see the sheet, see {@link CharacterSheetAccessService}
  * - Update/Delete: Character sheet owner OR users with MODERATOR/ADMIN/OWNER role
  * </p>
  */
@@ -83,6 +83,7 @@ public class CharacterSheetService {
     private final LootRepository lootRepository;
     private final CampaignRepository campaignRepository;
     private final RoleHierarchyService roleHierarchyService;
+    private final CharacterSheetAccessService characterSheetAccessService;
     private final WeaponService weaponService;
     private final ArmorService armorService;
     private final CommunityCardService communityCardService;
@@ -176,12 +177,13 @@ public class CharacterSheetService {
      * @param expand Comma-separated list of relationships to expand (owner, experiences)
      * @param auth The authentication object containing the current user (optional)
      * @return CharacterSheetResponse containing the character sheet details
-     * @throws EntityNotFoundException if the character sheet is not found or is deleted
+     * @throws EntityNotFoundException if the character sheet is not found, is deleted or is not there for the user
      */
     @Transactional(readOnly = true)
     public CharacterSheetResponse getCharacterSheetById(Long id, String expand, Authentication auth) {
         CharacterSheet characterSheet = characterSheetRepository.findActiveById(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + id));
+        characterSheetAccessService.requireVisible(characterSheet, auth, "CharacterSheet not found with id: " + id);
 
         Set<String> expandSet = ExpandUtil.parseExpand(expand);
         CharacterSheetResponse response = toResponse(characterSheet, expandSet, auth);
@@ -203,7 +205,7 @@ public class CharacterSheetService {
      * @param id The character sheet ID
      * @param expand Comma-separated list of relationships to expand
      * @return CharacterSheetResponse containing the character sheet details
-     * @throws EntityNotFoundException if the character sheet is not found or is deleted
+     * @throws EntityNotFoundException if the character sheet is not found, is deleted or is not there for the user
      */
     @Transactional(readOnly = true)
     public CharacterSheetResponse getCharacterSheetById(Long id, String expand) {
@@ -743,10 +745,13 @@ public class CharacterSheetService {
      * @param characterSheet The character sheet to validate access for
      * @param auth The authentication object containing the current user
      * @param operation The operation being performed (for error message)
-     * @throws InsufficientPermissionsException if the user lacks permission
+     * @throws EntityNotFoundException if the user may not see the character sheet
+     * @throws InsufficientPermissionsException if the user may see it but lacks permission
      */
     void validateAccess(CharacterSheet characterSheet, Authentication auth, String operation) {
         if (!hasOwnerOrModeratorAccess(characterSheet, auth)) {
+            characterSheetAccessService.requireVisible(characterSheet, auth,
+                    "CharacterSheet not found with id: " + characterSheet.getId());
             throw new InsufficientPermissionsException(
                     "You do not have permission to " + operation + " this character sheet");
         }

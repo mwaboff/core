@@ -42,17 +42,15 @@ import java.util.Set;
  * <p>
  * Access control:
  * - Read, filtered (ID lookup, and the {@code characterSheetId}/{@code companionId} filters):
- *   any authenticated user. Character sheets -- and everything attached to them, including
- *   Experiences -- are intentionally public; a filtered read here is deliberately unscoped to
- *   match {@code CharacterSheetService.getCharacterSheetById}, which already embeds the same
- *   rows unconditionally via {@code ?expand=experiences}. A soft-deleted companion is still
+ *   everyone who may see the character sheet, see {@link CharacterSheetAccessService}. This matches
+ *   {@code CharacterSheetService.getCharacterSheetById}, which already embeds the same
+ *   rows via {@code ?expand=experiences}. A soft-deleted companion is still
  *   excluded from the {@code expand=companion} response, since a soft-deleted record should not
- *   be readable through a side door even where the owning data is otherwise public.
+ *   be readable through a side door even where the owning data is.
  * - Read, unfiltered: scoped to the caller's own experiences for a non-privileged caller (via
  *   {@link ExperienceRepository#findByOwnerId}), same as
- *   {@code CharacterSheetService.getAllCharacterSheets}. This isn't about hiding any single
- *   experience -- any of them is readable by ID or by filter -- it's about not letting an
- *   unfiltered list enumerate every user's experiences in one call. A privileged caller still
+ *   {@code CharacterSheetService.getAllCharacterSheets}. An unfiltered list is the
+ *   user's own collection, not everything they may look up. A privileged caller still
  *   sees everything unfiltered.
  * - Create: Any authenticated user, but the target character sheet/companion's owner
  *   requirement is checked (see {@link #requireOwnerOrModerator}), and a companion experience is
@@ -71,14 +69,15 @@ public class ExperienceService {
     private final CompanionRepository companionRepository;
     private final UserRepository userRepository;
     private final RoleHierarchyService roleHierarchyService;
+    private final CharacterSheetAccessService characterSheetAccessService;
     private final AuditLogger auditLogger;
 
     /**
      * Retrieves a paginated list of experiences.
      * <p>
-     * Optionally filters by character sheet ID or companion ID; either filter is open to any
-     * authenticated user (character sheets, and everything attached to them, are intentionally
-     * public). A {@code companionId} filter targeting a soft-deleted companion 404s the same way
+     * Optionally filters by character sheet ID or companion ID; either filter is open to everyone
+     * who may see the character sheet, see {@link CharacterSheetAccessService}. A
+     * {@code companionId} filter targeting a soft-deleted companion 404s the same way
      * {@code GET /api/dh/companions/{id}} does, since a soft-deleted record should not be
      * readable through a side door. An <strong>unfiltered</strong> request is scoped to the
      * caller's own experiences unless the caller is privileged, so it can't be used to enumerate
@@ -109,14 +108,18 @@ public class ExperienceService {
         Page<Experience> experiencePage;
         if (characterSheetId != null) {
             // Verify character sheet exists and is not deleted
-            characterSheetRepository.findActiveById(characterSheetId)
+            CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
                     .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
+            characterSheetAccessService.requireVisible(characterSheet, auth,
+                    "CharacterSheet not found with id: " + characterSheetId);
 
             // Filter by character sheet
             experiencePage = experienceRepository.findByCharacterSheetId(characterSheetId, pageable);
         } else if (companionId != null) {
             // Verify companion exists and is not soft-deleted
-            findActiveCompanionOrThrow(companionId);
+            Companion companion = findActiveCompanionOrThrow(companionId);
+            characterSheetAccessService.requireVisible(companion.getCharacterSheet(), auth,
+                    "Companion not found with id: " + companionId);
 
             // Filter by companion
             experiencePage = experienceRepository.findByCompanionId(companionId, pageable);
@@ -147,13 +150,15 @@ public class ExperienceService {
      *
      * @param id The experience ID
      * @param expand Comma-separated list of relationships to expand (characterSheet, companion, createdBy)
+     * @param auth The authentication object containing the current user
      * @return ExperienceResponse containing the experience details
-     * @throws EntityNotFoundException if the experience is not found
+     * @throws EntityNotFoundException if the experience is not found or its sheet is not there for the user
      */
     @Transactional(readOnly = true)
-    public ExperienceResponse getExperienceById(Long id, String expand) {
+    public ExperienceResponse getExperienceById(Long id, String expand, Authentication auth) {
         Experience experience = experienceRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Experience not found with id: " + id));
+        characterSheetAccessService.requireVisible(sheetOf(experience), auth, "Experience not found with id: " + id);
 
         Set<String> expandSet = ExpandUtil.parseExpand(expand);
         return toResponse(experience, expandSet);
@@ -206,8 +211,9 @@ public class ExperienceService {
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Companion not found with id: " + request.getCompanionId()));
 
-            requireOwnerOrModerator(companion.getCharacterSheet().getOwner().getId(), userDetails,
-                    "create an experience for this companion");
+            requireOwnerOrModerator(companion.getCharacterSheet(), auth,
+                    "create an experience for this companion",
+                    "Companion not found with id: " + request.getCompanionId());
 
             // The printed companion sheet has exactly MAX_EXPERIENCES Experience lines -- shared
             // with LevelUpService.validateCompanionExperienceGrants so both the manual/GM path
@@ -226,8 +232,9 @@ public class ExperienceService {
                             "CharacterSheet not found with id: " + request.getCharacterSheetId()));
             characterSheet = lockedSheet;
 
-            requireOwnerOrModerator(characterSheet.getOwner().getId(), userDetails,
-                    "create an experience for this character sheet");
+            requireOwnerOrModerator(characterSheet, auth,
+                    "create an experience for this character sheet",
+                    "CharacterSheet not found with id: " + request.getCharacterSheetId());
         }
 
         // Build the experience
@@ -348,21 +355,24 @@ public class ExperienceService {
     }
 
     /**
-     * Validates that the current user is the given owner or holds a MODERATOR/ADMIN/OWNER
-     * role, throwing otherwise. Shared by both branches of {@link #createExperience}: the
-     * character-sheet branch previously performed no check at all while the companion branch
-     * did, letting any authenticated user create an experience on someone else's sheet.
+     * Validates that the current user owns the given character sheet or holds a
+     * MODERATOR/ADMIN/OWNER role, throwing otherwise.
      *
-     * @param ownerId The ID of the user who owns the resource being acted on
-     * @param userDetails The current user's details
+     * @param characterSheet The character sheet being acted on, directly or through a companion
+     * @param auth The authentication object containing the current user
      * @param operation Describes what is being attempted, for the error message
-     * @throws InsufficientPermissionsException if the current user is neither the owner nor privileged
+     * @param notFoundMessage The message for a user who may not see the character sheet
+     * @throws EntityNotFoundException if the user may not see the character sheet
+     * @throws InsufficientPermissionsException if the user may see it but is neither its owner nor privileged
      */
-    private void requireOwnerOrModerator(Long ownerId, CustomUserDetails userDetails, String operation) {
-        boolean isOwner = ownerId.equals(userDetails.getUserId());
+    private void requireOwnerOrModerator(
+            CharacterSheet characterSheet, Authentication auth, String operation, String notFoundMessage) {
+        CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
+        boolean isOwner = characterSheet.getOwner().getId().equals(userDetails.getUserId());
         boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
 
         if (!isOwner && !isModerator) {
+            characterSheetAccessService.requireVisible(characterSheet, auth, notFoundMessage);
             throw new InsufficientPermissionsException("You do not have permission to " + operation);
         }
     }
@@ -378,28 +388,24 @@ public class ExperienceService {
      * @param experience The experience to validate access for
      * @param auth The authentication object containing the current user
      * @param operation The operation being performed (for error message)
-     * @throws InsufficientPermissionsException if the user lacks permission
+     * @throws EntityNotFoundException if the user may not see the character sheet
+     * @throws InsufficientPermissionsException if the user may see it but lacks permission
      */
     private void validateAccess(Experience experience, Authentication auth, String operation) {
-        CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
-        Long userId = userDetails.getUserId();
+        requireOwnerOrModerator(sheetOf(experience), auth, operation + " this experience",
+                "Experience not found with id: " + experience.getId());
+    }
 
-        Long ownerId;
-        if (experience.getCompanion() != null) {
-            // For companion experiences, get owner from companion's character sheet
-            ownerId = experience.getCompanion().getCharacterSheet().getOwner().getId();
-        } else {
-            // For character sheet experiences
-            ownerId = experience.getCharacterSheet().getOwner().getId();
-        }
-
-        boolean isOwner = ownerId.equals(userId);
-        boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
-
-        if (!isOwner && !isModerator) {
-            throw new InsufficientPermissionsException(
-                    "You do not have permission to " + operation + " this experience");
-        }
+    /**
+     * Returns the character sheet an experience belongs to, directly or through a companion.
+     *
+     * @param experience The experience
+     * @return the character sheet
+     */
+    private CharacterSheet sheetOf(Experience experience) {
+        return experience.getCompanion() != null
+                ? experience.getCompanion().getCharacterSheet()
+                : experience.getCharacterSheet();
     }
 
     /**

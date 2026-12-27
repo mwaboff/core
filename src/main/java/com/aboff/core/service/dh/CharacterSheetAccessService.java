@@ -1,0 +1,89 @@
+package com.aboff.core.service.dh;
+
+import com.aboff.core.model.entity.dh.Campaign;
+import com.aboff.core.model.entity.dh.CharacterSheet;
+import com.aboff.core.repository.dh.CampaignRepository;
+import com.aboff.core.security.CustomUserDetails;
+import com.aboff.core.service.RoleHierarchyService;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * Decides who may see a character sheet, and with it everything that belongs to the sheet, such as
+ * its companions, Experiences and conditions.
+ * <p>
+ * Every signed-in user may see a sheet, unless it is an NPC of a campaign. An NPC is there for its
+ * owner, for those who run the campaign, and for users with MODERATOR/ADMIN/OWNER role. For anyone
+ * else it does not exist.
+ * </p>
+ * <p>
+ * An ended campaign keeps its NPCs. If one is submitted to another campaign, whoever runs that
+ * campaign may see it as well, and once it is played there it is a player character like any other.
+ * </p>
+ */
+@Service
+@RequiredArgsConstructor
+public class CharacterSheetAccessService {
+
+    private final CampaignRepository campaignRepository;
+    private final RoleHierarchyService roleHierarchyService;
+
+    /**
+     * Requires that the current user may see a character sheet.
+     *
+     * @param sheet The character sheet
+     * @param auth The authentication object containing the current user, may be null
+     * @param notFoundMessage The message for a user who may not see the sheet: the one the caller
+     *                        uses for an ID that does not exist
+     * @throws EntityNotFoundException if the user may not see the sheet
+     */
+    public void requireVisible(CharacterSheet sheet, Authentication auth, String notFoundMessage) {
+        if (!isVisible(sheet, auth)) {
+            throw new EntityNotFoundException(notFoundMessage);
+        }
+    }
+
+    /**
+     * Determines whether the current user may see a character sheet.
+     *
+     * @param sheet The character sheet
+     * @param auth The authentication object containing the current user, may be null
+     * @return true if the user may see the sheet
+     */
+    private boolean isVisible(CharacterSheet sheet, Authentication auth) {
+        CustomUserDetails viewer = auth != null && auth.getPrincipal() instanceof CustomUserDetails userDetails
+                ? userDetails : null;
+        if (viewer != null && (sheet.getOwner().getId().equals(viewer.getUserId())
+                || roleHierarchyService.hasModeratorOrHigher(viewer))) {
+            return true;
+        }
+
+        List<Campaign> npcCampaigns = campaignRepository.findActiveByNonPlayerCharacterId(sheet.getId());
+        if (npcCampaigns.isEmpty()) {
+            return true;
+        }
+        if (viewer != null && npcCampaigns.stream().anyMatch(campaign -> campaign.isRunBy(viewer.getUserId()))) {
+            return true;
+        }
+        return campaignRepository.findActiveByCampaignCharacterSheetId(sheet.getId()).stream()
+                .filter(campaign -> !campaign.isEnded())
+                .anyMatch(campaign -> lists(campaign.getPlayerCharacters(), sheet)
+                        || viewer != null && campaign.isRunBy(viewer.getUserId()));
+    }
+
+    /**
+     * Checks whether a roster lists a character sheet.
+     *
+     * @param roster The character sheets on the roster
+     * @param sheet The character sheet to look for
+     * @return true if the sheet is on the roster
+     */
+    private boolean lists(Collection<CharacterSheet> roster, CharacterSheet sheet) {
+        return roster.stream().anyMatch(member -> member.getId().equals(sheet.getId()));
+    }
+}

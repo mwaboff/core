@@ -66,14 +66,15 @@ public class CompanionService {
     private final CompanionRepository companionRepository;
     private final CharacterSheetRepository characterSheetRepository;
     private final RoleHierarchyService roleHierarchyService;
+    private final CharacterSheetAccessService characterSheetAccessService;
     private final AuditLogger auditLogger;
 
     /**
      * Retrieves a paginated list of a character sheet's active (non-soft-deleted) companions.
      * <p>
      * {@code characterSheetId} is required: this endpoint is scoped to one character sheet,
-     * never a global unfiltered listing. Any authenticated user may call this, matching the
-     * public read on the character sheet that already embeds these same companions.
+     * never a global unfiltered listing. Whoever may see the character sheet, which already embeds
+     * these same companions, may call this.
      * </p>
      *
      * @param page Zero-based page number
@@ -97,8 +98,10 @@ public class CompanionService {
             throw new IllegalStateException("characterSheetId is required");
         }
 
-        characterSheetRepository.findActiveById(characterSheetId)
+        CharacterSheet characterSheet = characterSheetRepository.findActiveById(characterSheetId)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + characterSheetId));
+        characterSheetAccessService.requireVisible(characterSheet, auth,
+                "CharacterSheet not found with id: " + characterSheetId);
 
         size = Math.min(size, 100);
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
@@ -120,8 +123,7 @@ public class CompanionService {
     /**
      * Retrieves a single active (non-soft-deleted) companion by ID.
      * <p>
-     * Any authenticated user may call this, matching the public read on the character sheet
-     * that already embeds this same companion.
+     * Whoever may see the character sheet, which already embeds this same companion, may call this.
      * </p>
      *
      * @param id The companion ID
@@ -133,6 +135,8 @@ public class CompanionService {
     @Transactional(readOnly = true)
     public CompanionResponse getCompanionById(Long id, String expand, Authentication auth) {
         Companion companion = findActiveCompanionOrThrow(id);
+        characterSheetAccessService.requireVisible(companion.getCharacterSheet(), auth,
+                "Companion not found with id: " + id);
 
         Set<String> expandSet = ExpandUtil.parseExpand(expand);
         return toResponse(companion, expandSet);
@@ -158,7 +162,8 @@ public class CompanionService {
         CharacterSheet characterSheet = characterSheetRepository.findActiveByIdForUpdate(request.getCharacterSheetId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "CharacterSheet not found with id: " + request.getCharacterSheetId()));
-        validateSheetAccess(characterSheet, auth, "create a companion for");
+        validateSheetAccess(characterSheet, auth, "create a companion for",
+                "CharacterSheet not found with id: " + characterSheet.getId());
 
         DamageType damageType = request.getDamageType() != null ? request.getDamageType() : DamageType.PHYSICAL;
         validateDamageType(damageType);
@@ -464,9 +469,12 @@ public class CompanionService {
      * @param characterSheet The character sheet whose companions are being acted on
      * @param auth The authentication object containing the current user
      * @param operation The operation being performed (for the error message)
-     * @throws InsufficientPermissionsException if the user lacks permission
+     * @param notFoundMessage The message for a user who may not see the character sheet
+     * @throws EntityNotFoundException if the user may not see the character sheet
+     * @throws InsufficientPermissionsException if the user may see it but lacks permission
      */
-    private void validateSheetAccess(CharacterSheet characterSheet, Authentication auth, String operation) {
+    private void validateSheetAccess(
+            CharacterSheet characterSheet, Authentication auth, String operation, String notFoundMessage) {
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         Long userId = userDetails.getUserId();
 
@@ -475,6 +483,7 @@ public class CompanionService {
         boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
 
         if (!isOwner && !isModerator) {
+            characterSheetAccessService.requireVisible(characterSheet, auth, notFoundMessage);
             throw new InsufficientPermissionsException(
                     "You do not have permission to " + operation + " this character sheet");
         }
@@ -482,7 +491,7 @@ public class CompanionService {
 
     /**
      * Validates that the current user has access to act on a specific companion, by deferring
-     * to {@link #validateSheetAccess(CharacterSheet, Authentication, String)} on the
+     * to {@link #validateSheetAccess(CharacterSheet, Authentication, String, String)} on the
      * companion's owning character sheet.
      *
      * @param companion The companion to validate access for
@@ -492,7 +501,8 @@ public class CompanionService {
      */
     private void validateAccess(Companion companion, Authentication auth, String operation) {
         try {
-            validateSheetAccess(companion.getCharacterSheet(), auth, operation);
+            validateSheetAccess(companion.getCharacterSheet(), auth, operation,
+                    "Companion not found with id: " + companion.getId());
         } catch (InsufficientPermissionsException e) {
             throw new InsufficientPermissionsException(
                     "You do not have permission to " + operation + " this companion");
