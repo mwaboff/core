@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +44,9 @@ class JournalVisibilityTest {
     private static final Long KIM = 8L;
     private static final JournalViewer GAME_MASTER = new JournalViewer(CAMPAIGN, 5L, true);
     private static final JournalViewer SAM_READS = new JournalViewer(CAMPAIGN, SAM, false);
+
+    private static final LocalDateTime MONDAY = LocalDateTime.of(2026, 12, 21, 20, 0);
+    private static final LocalDateTime TUESDAY = MONDAY.plusDays(1);
 
     @Mock
     private JournalPageRepository pageRepository;
@@ -226,6 +230,28 @@ class JournalVisibilityTest {
 
         assertThat(pageIds(visibility.of(SAM_READS)))
                 .containsExactly("tenth", "second", "unnumbered", "a", "b", "c");
+    }
+
+    @Test
+    void whatIsForEveryoneWasGivenWhenItsAudienceChanged() {
+        page("open", ALL).setAudienceAt(MONDAY);
+        part("open", "a", ALL).setAudienceAt(TUESDAY);
+
+        VisiblePage page = visibility.of(SAM_READS).page("open").orElseThrow();
+
+        assertThat(page.givenAt()).isEqualTo(MONDAY);
+        assertThat(page.parts().getFirst().givenAt()).isEqualTo(TUESDAY);
+    }
+
+    @Test
+    void whoHasAGrantWasGivenItThen() {
+        for (JournalAudienceKind kind : List.of(SOME, ALL)) {
+            page(kind.name(), kind, KIM, SAM).setAudienceAt(TUESDAY);
+            grants.get(grants.size() - 2).setGrantedAt(TUESDAY);
+            grants.getLast().setGrantedAt(MONDAY);
+
+            assertThat(visibility.of(SAM_READS).page(kind.name()).orElseThrow().givenAt()).isEqualTo(MONDAY);
+        }
     }
 
     // ==================== Characters ====================

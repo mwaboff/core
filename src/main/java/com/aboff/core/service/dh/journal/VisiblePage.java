@@ -7,6 +7,7 @@ import com.aboff.core.model.dto.dh.response.journal.JournalSessionResponse;
 import com.aboff.core.model.enums.JournalPageKind;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -25,6 +26,7 @@ import java.util.List;
  * @param character the player character a {@code CHARACTER} page is about, or null
  * @param npc the NPC a {@code PERSON} page is about, or null; always null in a player's journal
  * @param audience who the page is for
+ * @param givenAt when a player was given the page; for a game master it says nothing. Never sent
  * @param version goes up with each change of the contents; null in a player's journal
  * @param parts the parts of the page, in order
  */
@@ -38,6 +40,7 @@ record VisiblePage(
         JournalCharacterResponse character,
         JournalNpcResponse npc,
         JournalAudience audience,
+        LocalDateTime givenAt,
         Integer version,
         List<VisiblePart> parts) {
 

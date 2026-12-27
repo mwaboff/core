@@ -57,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class JournalPageIntegrationTest {
 
     private static final String JOURNAL = "/api/dh/campaigns/{campaignId}/journal/gm";
+    private static final String STATUS = "/api/dh/campaigns/{campaignId}/journal/status";
     private static final String PAGES = JOURNAL + "/pages";
     private static final String PAGE = PAGES + "/{pageId}";
 
@@ -101,10 +102,12 @@ class JournalPageIntegrationTest {
         silas.setSummary("Runs the forge");
         silas.setCharacterSheet(npc);
 
+        String revision = JsonPath.read(send(get(STATUS, campaign.getId()))
+                .andReturn().getResponse().getContentAsString(), "$.revision");
         send(get(JOURNAL, campaign.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
-                        { "campaignName": "Alpha", "isEnded": false,
+                        { "campaignName": "Alpha", "revision": "%8$s", "isEnded": false,
                           "pages": [
                             { "id": "%1$s", "kind": "SESSION", "title": "The flood",
                               "session": { "number": 6, "date": "2026-12-20" }, "audience": { "kind": "ALL" } },
@@ -119,7 +122,7 @@ class JournalPageIntegrationTest {
                             { "userId": %5$d, "name": "pages-sam", "characterNames": ["Maren"] } ],
                           "nextSessionNumber": 7 }
                         """.formatted(session.getId(), ofMaren.getId(), silas.getId(), npc.getId(), sam.getId(),
-                        maren.getId(), kim.getId()), JsonCompareMode.STRICT));
+                        maren.getId(), kim.getId(), revision), JsonCompareMode.STRICT));
     }
 
     @Test

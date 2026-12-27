@@ -25,6 +25,7 @@ class GmJournalMapper {
     GmJournalResponse toJournal(Campaign campaign, VisibleJournal journal, List<GmJournalResponse.Player> players) {
         return new GmJournalResponse(
                 campaign.getName(),
+                JournalRevision.forGameMaster(campaign, journal, players),
                 campaign.isEnded(),
                 journal.pages().stream().map(this::toEntry).toList(),
                 journal.characters(),
