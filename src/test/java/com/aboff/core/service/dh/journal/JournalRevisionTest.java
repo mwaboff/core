@@ -126,16 +126,6 @@ class JournalRevisionTest {
                         page("p", "P", null, NOW.plusDays(1), part("a", null, "text", NOW.plusDays(2)))));
     }
 
-    /** A new title of a picture that only stands in a text shows nowhere, so it is no news. */
-    @Test
-    void whatIsKnownOfThePicturesInTextsDoesNotCount() {
-        VisibleJournal journal = new VisibleJournal(List.of(),
-                Map.of("a", new JournalPictureResponse("a", "Map", 800, 600)), List.of(), List.of(), null, null);
-
-        assertThat(JournalRevision.of("Alpha", journal))
-                .isEqualTo(JournalRevision.of("Alpha", with(null, null)));
-    }
-
     /** Nobody does anything when the time of a live line runs out, so nothing may look changed. */
     @Test
     void whetherALineIsLiveDoesNotCount() {

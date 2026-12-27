@@ -366,9 +366,9 @@ class JournalSecretsIntegrationTest {
         onlyForSam.addAll(List.of(pictureOnPageForSam.getId(), pictureInPartForSam.getId(),
                 pictureInLineForSam.getId()));
 
-        pictureInText = picture(campaign, "Docks");
+        pictureInText = pictureNamedInSecret();
         fixture.part(harbor, JournalAudienceKind.ALL, null, "![x](picture:%s)".formatted(pictureInText.getId()));
-        pictureInLine = picture(campaign, "Boat");
+        pictureInLine = pictureNamedInSecret();
         asLine(fixture.part(session, JournalAudienceKind.ALL, null,
                 "![x](picture:%s)".formatted(pictureInLine.getId())));
         asLine(fixture.part(session, JournalAudienceKind.GM, null,
@@ -436,6 +436,13 @@ class JournalSecretsIntegrationTest {
     private JournalPicture picture(Campaign owner, String words) {
         JournalPicture picture = fixture.picture(owner, words);
         TestPictures.store(pictureFolder, picture, words);
+        return picture;
+    }
+
+    /** Players see it in a text. What the game master calls it is not for them; its file says nothing of it. */
+    private JournalPicture pictureNamedInSecret() {
+        JournalPicture picture = fixture.picture(campaign, MARKER + ", the traitor");
+        TestPictures.store(pictureFolder, picture, "Docks");
         return picture;
     }
 

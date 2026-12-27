@@ -93,8 +93,7 @@ final class JournalRevision {
 
     private void add(VisibleJournal journal) {
         switch (journal) {
-            // Which pictures there are follows from the pages and their texts. A new title of one that only
-            // stands in a text shows nowhere.
+            // The pictures follow from the pages and their texts.
             case VisibleJournal(var pages, var _, var characters, var npcs, var table, var fear) -> {
                 add(pages.size(), characters.size(), npcs.size());
                 pages.forEach(this::add);

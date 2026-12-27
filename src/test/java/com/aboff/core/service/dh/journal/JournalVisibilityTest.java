@@ -1,7 +1,7 @@
 package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
-import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalTextPictureResponse;
 import com.aboff.core.model.entity.User;
 import com.aboff.core.model.entity.dh.Campaign;
 import com.aboff.core.model.entity.dh.CharacterSheet;
@@ -292,7 +292,7 @@ class JournalVisibilityTest {
         VisibleJournal journal = visibility.of(SAM_READS);
 
         assertThat(journal.picturesIn(journal.page("open").orElseThrow().texts()))
-                .extracting(JournalPictureResponse::id)
+                .extracting(JournalTextPictureResponse::id)
                 .containsExactly("zzzzzzzzzzzz", "aaaaaaaaaaaa", "mmmmmmmmmmmm");
     }
 

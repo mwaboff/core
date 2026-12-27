@@ -45,7 +45,7 @@ public record GmJournalPageResponse(
         List<Part> parts,
         List<Line> lines,
         List<Pin> pins,
-        List<JournalPictureResponse> pictures,
+        List<JournalTextPictureResponse> pictures,
         List<JournalPageRefResponse> shown,
         List<JournalPageRefResponse> mentionedIn,
         JournalAudienceChangeDto change) {

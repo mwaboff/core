@@ -17,6 +17,6 @@ import java.util.List;
 public record JournalTableResponse(
         PlayerJournalPageResponse page,
         List<PlayerJournalPageResponse.Line> lines,
-        List<JournalPictureResponse> pictures,
+        List<JournalTextPictureResponse> pictures,
         JournalFearResponse fear) {
 }

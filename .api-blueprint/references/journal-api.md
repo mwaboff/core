@@ -164,12 +164,13 @@ and headings references to pictures are always taken out.
 An answer with the texts of a page has `pictures`, so that room can be made for each before it is loaded:
 
 ```json
-"pictures": [ { "id": "p4d4wk3x9m2q", "title": "The harbor", "width": 1600, "height": 900 } ]
+"pictures": [ { "id": "p4d4wk3x9m2q", "width": 1600, "height": 900 } ]
 ```
 
-One [Picture](#picture) for each picture in the `text` of the `parts` and `lines` of that answer, so after what the
-reader may not see is taken out. Each once, the parts before the lines, in the order of the texts. A reference to a
-picture that doesn't exist has no entry. The list is always there. It is not the `picture` of the page.
+One entry for each picture in the `text` of the `parts` and `lines` of that answer, so after what the reader may not
+see is taken out. Each once, the parts before the lines, in the order of the texts. A reference to a picture that
+doesn't exist has no entry. The list is always there. It is not the `picture` of the page, and has no `title`, for
+players and game masters alike.
 
 ---
 

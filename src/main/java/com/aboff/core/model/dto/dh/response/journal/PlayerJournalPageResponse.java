@@ -37,7 +37,7 @@ public record PlayerJournalPageResponse(
         List<Part> parts,
         List<Line> lines,
         List<Pin> pins,
-        List<JournalPictureResponse> pictures,
+        List<JournalTextPictureResponse> pictures,
         List<JournalPageRefResponse> mentionedIn) {
 
     /**

@@ -2,8 +2,8 @@ package com.aboff.core.service.dh.journal;
 
 import com.aboff.core.model.dto.dh.response.journal.JournalCharacterResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalNpcResponse;
-import com.aboff.core.model.dto.dh.response.journal.JournalPictureResponse;
 import com.aboff.core.model.dto.dh.response.journal.JournalTableNoteResponse;
+import com.aboff.core.model.dto.dh.response.journal.JournalTextPictureResponse;
 import com.aboff.core.model.enums.JournalPageKind;
 
 import java.util.Comparator;
@@ -28,7 +28,7 @@ import static java.util.stream.Collectors.toSet;
  * @param table what is on the table, or null
  * @param fear the Fear, null if the viewer may not see it
  */
-record VisibleJournal(List<VisiblePage> pages, Map<String, JournalPictureResponse> pictures,
+record VisibleJournal(List<VisiblePage> pages, Map<String, JournalTextPictureResponse> pictures,
                       List<JournalCharacterResponse> characters, List<JournalNpcResponse> npcs,
                       VisibleTable table, VisibleFear fear) {
 
@@ -58,7 +58,7 @@ record VisibleJournal(List<VisiblePage> pages, Map<String, JournalPictureRespons
      * @param texts parts, or the texts of lines
      * @return each picture once, in the order of the texts
      */
-    List<JournalPictureResponse> picturesIn(List<VisiblePart> texts) {
+    List<JournalTextPictureResponse> picturesIn(List<VisiblePart> texts) {
         return texts.stream()
                 .flatMap(part -> JournalText.pictures(part.text()).stream())
                 .distinct()

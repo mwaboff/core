@@ -356,7 +356,7 @@ class JournalPictureIntegrationTest {
         fixture.part(page, JournalAudienceKind.ALL, null,
                 "![x](picture:%s) ![y](picture:%s) ![z](picture:goneqqqqqqqq)".formatted(id, id));
         String expected = """
-                [ { "id": "%s", "title": "The harbor", "width": 800, "height": 600 } ]""".formatted(id);
+                [ { "id": "%s", "width": 800, "height": 600 } ]""".formatted(id);
 
         for (String answer : List.of(
                 body(perform(get(JOURNAL + "/pages/{id}", campaign.getId(), page.getId()), sam)),
