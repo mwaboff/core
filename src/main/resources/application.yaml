@@ -35,8 +35,6 @@ spring:
 
 server:
   tomcat:
-    # Tomcat 11.0.27+ throws from request.getLocale() when Accept-Language has more than 10 entries; keep a finite bound (DoS mitigation).
-    max-locale-count: 50
     # How much of a refused upload is still read. If the connection broke off instead, the browser would
     # never see that the picture is too large.
     max-swallow-size: 10MB
