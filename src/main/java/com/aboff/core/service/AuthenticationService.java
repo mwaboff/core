@@ -1,5 +1,6 @@
 package com.aboff.core.service;
 
+import com.aboff.core.event.UserSignedOut;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.dto.response.UserResponse;
 import com.aboff.core.model.entity.ActiveToken;
@@ -13,6 +14,7 @@ import com.aboff.core.security.JwtTokenProvider;
 import lombok.Builder;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +38,7 @@ public class AuthenticationService {
     private final LoginEventRepository loginEventRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final AuditLogger auditLogger;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Constructs a new AuthenticationService with required dependencies.
@@ -45,18 +48,21 @@ public class AuthenticationService {
      * @param loginEventRepository  repository for persistent login audit rows
      * @param jwtTokenProvider      the JWT token provider
      * @param auditLogger           the audit logger
+     * @param eventPublisher        tells others when a user is signed out
      */
     public AuthenticationService(
             UserRepository userRepository,
             ActiveTokenRepository activeTokenRepository,
             LoginEventRepository loginEventRepository,
             JwtTokenProvider jwtTokenProvider,
-            AuditLogger auditLogger) {
+            AuditLogger auditLogger,
+            ApplicationEventPublisher eventPublisher) {
         this.userRepository = userRepository;
         this.activeTokenRepository = activeTokenRepository;
         this.loginEventRepository = loginEventRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.auditLogger = auditLogger;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -117,6 +123,7 @@ public class AuthenticationService {
         activeTokenRepository.findByTokenHash(tokenHash).ifPresent(activeToken -> {
             activeToken.revoke();
             activeTokenRepository.save(activeToken);
+            eventPublisher.publishEvent(new UserSignedOut(activeToken.getUserId()));
 
             AuditContext ctx = AuditContext.forIp(activeToken.getIpAddress())
                     .build();
@@ -133,12 +140,24 @@ public class AuthenticationService {
     @Transactional
     public void invalidateAllUserTokens(Long userId) {
         activeTokenRepository.revokeAllUserTokens(userId, LocalDateTime.now());
+        eventPublisher.publishEvent(new UserSignedOut(userId));
 
         AuditContext ctx = AuditContext.forIp(null)
                 .withTargetUserId(userId)
                 .build();
         auditLogger.log(AuditAction.USER_TOKENS_INVALIDATED, ctx,
                 String.format("user_id: %d", userId));
+    }
+
+    /**
+     * Checks whether a user is signed in anywhere. Nobody who is banned or deleted is.
+     *
+     * @param userId the user ID
+     * @return true if at least one of their tokens is valid
+     */
+    @Transactional(readOnly = true)
+    public boolean isSignedIn(Long userId) {
+        return activeTokenRepository.existsByUserIdAndRevokedAtIsNullAndExpiresAtAfter(userId, LocalDateTime.now());
     }
 
     private UserResponse mapToUserResponse(User user) {

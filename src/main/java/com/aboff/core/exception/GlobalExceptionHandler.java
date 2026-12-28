@@ -15,7 +15,11 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import tools.jackson.core.JacksonException;
 
 import java.time.LocalDateTime;
@@ -138,6 +142,67 @@ public class GlobalExceptionHandler {
                 .timestamp(LocalDateTime.now())
                 .build();
         return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    /**
+     * Handles ReadersChangedException.
+     * Returns 409 Conflict.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the error response entity
+     */
+    @ExceptionHandler(ReadersChangedException.class)
+    public ResponseEntity<ErrorResponse> handleReadersChanged(
+            ReadersChangedException ex,
+            HttpServletRequest request) {
+        ErrorResponse error = ErrorResponse.builder()
+                .status(HttpStatus.CONFLICT.value())
+                .error("Readers Changed")
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    /**
+     * Handles PictureRefusedException.
+     * Returns the status that belongs to the reason: 413, 415 or 507.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the error response entity
+     */
+    @ExceptionHandler(PictureRefusedException.class)
+    public ResponseEntity<ErrorResponse> handlePictureRefused(
+            PictureRefusedException ex,
+            HttpServletRequest request) {
+        PictureRefusedException.Reason reason = ex.getReason();
+        ErrorResponse error = ErrorResponse.builder()
+                .status(reason.getStatus().value())
+                .error(reason.getError())
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity.status(reason.getStatus()).body(error);
+    }
+
+    /**
+     * Handles MaxUploadSizeExceededException: the server stopped reading a file that is too large.
+     * Pictures are the only files anybody sends. Returns 413.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the error response entity
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleUploadTooLarge(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request) {
+        return handlePictureRefused(
+                new PictureRefusedException(PictureRefusedException.Reason.TOO_LARGE), request);
     }
 
     /**
@@ -360,6 +425,37 @@ public class GlobalExceptionHandler {
         return validationFailed(Map.of(ex.getParameterName(), "query parameter is required"), request);
     }
 
+    /**
+     * Handles MissingServletRequestPartException: a form without one of its files.
+     * Returns 400 Bad Request naming the file.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ValidationErrorResponse> handleMissingFile(
+            MissingServletRequestPartException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of(ex.getRequestPartName(), "file is required"), request);
+    }
+
+    /**
+     * Handles MultipartException: a body that should be a form with files and isn't, or that stops in
+     * the middle.
+     * Returns 400 Bad Request.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     * @return the validation error response entity
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ValidationErrorResponse> handleUnreadableForm(
+            MultipartException ex,
+            HttpServletRequest request) {
+        return validationFailed(Map.of("body", "missing or not a valid form"), request);
+    }
+
     private ResponseEntity<ValidationErrorResponse> validationFailed(
             Map<String, String> fieldErrors, HttpServletRequest request) {
         log.warn("Validation failed on {}: {}", request.getRequestURI(), fieldErrors);
@@ -373,6 +469,20 @@ public class GlobalExceptionHandler {
                 .build();
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    /**
+     * Handles AsyncRequestNotUsableException: the client went away while the answer was being sent, for
+     * example from a page with large pictures. Nobody is left to answer.
+     *
+     * @param ex      the exception
+     * @param request the HTTP request
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientGone(
+            AsyncRequestNotUsableException ex,
+            HttpServletRequest request) {
+        log.debug("Client left before the answer to {} was complete: {}", request.getRequestURI(), ex.getMessage());
     }
 
     /**

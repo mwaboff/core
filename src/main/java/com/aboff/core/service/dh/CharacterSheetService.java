@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import com.aboff.core.event.CharacterRenamed;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.AuditContext;
 import com.aboff.core.model.enums.AuditAction;
@@ -29,6 +30,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -57,7 +59,7 @@ import java.util.stream.Collectors;
  * <p>
  * Access control:
  * - Create: Any authenticated user
- * - Read: Any authenticated user
+ * - Read: Everyone who may see the sheet, see {@link CharacterSheetAccessService}
  * - Update/Delete: Character sheet owner OR users with MODERATOR/ADMIN/OWNER role
  * </p>
  */
@@ -67,6 +69,7 @@ import java.util.stream.Collectors;
 public class CharacterSheetService {
 
     private final AuditLogger auditLogger;
+    private final ApplicationEventPublisher eventPublisher;
     private final CharacterSheetRepository characterSheetRepository;
     private final CharacterSheetDomainCardRepository characterSheetDomainCardRepository;
     private final CharacterSheetWeaponRepository characterSheetWeaponRepository;
@@ -83,6 +86,7 @@ public class CharacterSheetService {
     private final LootRepository lootRepository;
     private final CampaignRepository campaignRepository;
     private final RoleHierarchyService roleHierarchyService;
+    private final CharacterSheetAccessService characterSheetAccessService;
     private final WeaponService weaponService;
     private final ArmorService armorService;
     private final CommunityCardService communityCardService;
@@ -176,12 +180,13 @@ public class CharacterSheetService {
      * @param expand Comma-separated list of relationships to expand (owner, experiences)
      * @param auth The authentication object containing the current user (optional)
      * @return CharacterSheetResponse containing the character sheet details
-     * @throws EntityNotFoundException if the character sheet is not found or is deleted
+     * @throws EntityNotFoundException if the character sheet is not found, is deleted or is not there for the user
      */
     @Transactional(readOnly = true)
     public CharacterSheetResponse getCharacterSheetById(Long id, String expand, Authentication auth) {
         CharacterSheet characterSheet = characterSheetRepository.findActiveById(id)
                 .orElseThrow(() -> new EntityNotFoundException("CharacterSheet not found with id: " + id));
+        characterSheetAccessService.requireVisible(characterSheet, auth, "CharacterSheet not found with id: " + id);
 
         Set<String> expandSet = ExpandUtil.parseExpand(expand);
         CharacterSheetResponse response = toResponse(characterSheet, expandSet, auth);
@@ -203,7 +208,7 @@ public class CharacterSheetService {
      * @param id The character sheet ID
      * @param expand Comma-separated list of relationships to expand
      * @return CharacterSheetResponse containing the character sheet details
-     * @throws EntityNotFoundException if the character sheet is not found or is deleted
+     * @throws EntityNotFoundException if the character sheet is not found, is deleted or is not there for the user
      */
     @Transactional(readOnly = true)
     public CharacterSheetResponse getCharacterSheetById(Long id, String expand) {
@@ -396,6 +401,7 @@ public class CharacterSheetService {
         validateAccess(characterSheet, auth, "update");
 
         // Update basic information
+        String oldName = characterSheet.getName();
         if (request.getName() != null) {
             characterSheet.setName(request.getName());
         }
@@ -631,6 +637,10 @@ public class CharacterSheetService {
         }
         cardStateService.save(updatedSheet, request.getFeatureActionStates(), request.getCardTokens());
 
+        if (request.getName() != null && !request.getName().equals(oldName)) {
+            eventPublisher.publishEvent(new CharacterRenamed(id, request.getName()));
+        }
+
         auditLogger.log(AuditAction.CHARACTER_UPDATED, AuditContext.forUser(auth).build(),
                 "\"" + updatedSheet.getName() + "\" (character_sheet_id: " + updatedSheet.getId() + ")");
 
@@ -743,38 +753,13 @@ public class CharacterSheetService {
      * @param characterSheet The character sheet to validate access for
      * @param auth The authentication object containing the current user
      * @param operation The operation being performed (for error message)
-     * @throws InsufficientPermissionsException if the user lacks permission
+     * @throws EntityNotFoundException if the user may not see the character sheet
+     * @throws InsufficientPermissionsException if the user may see it but lacks permission
      */
     void validateAccess(CharacterSheet characterSheet, Authentication auth, String operation) {
-        if (!hasOwnerOrModeratorAccess(characterSheet, auth)) {
-            throw new InsufficientPermissionsException(
-                    "You do not have permission to " + operation + " this character sheet");
-        }
-    }
-
-    /**
-     * Determines, without throwing, whether the current user is the character sheet's owner or
-     * holds MODERATOR/ADMIN/OWNER role.
-     * <p>
-     * Backs both {@link #validateAccess} (which throws) and the private-field gating in
-     * {@link #toResponse}, so notes visibility is defined in exactly one place. Fails closed for
-     * an absent or unrecognized principal, e.g. the unauthenticated overload of
-     * {@link #getCharacterSheetById(Long, String)}.
-     * </p>
-     *
-     * @param characterSheet The character sheet to check access against
-     * @param auth The authentication object containing the current user, may be null
-     * @return true if the user owns the sheet or is MODERATOR/ADMIN/OWNER
-     */
-    private boolean hasOwnerOrModeratorAccess(CharacterSheet characterSheet, Authentication auth) {
-        if (auth == null || !(auth.getPrincipal() instanceof CustomUserDetails userDetails)) {
-            return false;
-        }
-
-        Long ownerId = characterSheet.getOwner().getId();
-        boolean isOwner = ownerId.equals(userDetails.getUserId());
-        boolean isModerator = roleHierarchyService.hasModeratorOrHigher(userDetails);
-        return isOwner || isModerator;
+        characterSheetAccessService.requireEditable(characterSheet, auth,
+                "You do not have permission to " + operation + " this character sheet",
+                "CharacterSheet not found with id: " + characterSheet.getId());
     }
 
     /**
@@ -1049,7 +1034,7 @@ public class CharacterSheetService {
      * </p>
      * <p>
      * {@code notes} is a private field, not an expansion: it is populated only when {@code auth}
-     * identifies the sheet owner or a MODERATOR+ viewer (see {@link #hasOwnerOrModeratorAccess}),
+     * identifies the sheet owner or a MODERATOR+ viewer (see {@link CharacterSheetAccessService#canEdit}),
      * and otherwise left {@code null} so it is dropped from the serialized JSON.
      * </p>
      *
@@ -1083,7 +1068,7 @@ public class CharacterSheetService {
                 // Presence of this field is the client's authorization signal: an authorized
                 // viewer always receives it, as "" when nothing is written, so an owner with
                 // empty notes still gets an editor. NON_NULL strips null but keeps "".
-                .notes(hasOwnerOrModeratorAccess(sheet, auth)
+                .notes(characterSheetAccessService.canEdit(sheet, auth)
                         ? (sheet.getNotes() != null ? sheet.getNotes() : "")
                         : null)
                 .level(sheet.getLevel())

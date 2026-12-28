@@ -2,10 +2,13 @@ package com.aboff.core.exception;
 
 import com.aboff.core.model.dto.response.ErrorResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,6 +43,30 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().getError()).isEqualTo("Edit Conflict");
         assertThat(response.getBody().getMessage()).isEqualTo("changed somewhere else");
         assertThat(response.getBody().getPath()).isEqualTo("/api/dh/campaigns/1/gm-notes");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TOO_LARGE, 413, Picture Too Large", "NOT_A_PICTURE, 415, Not A Picture",
+            "CAMPAIGN_FULL, 507, Campaign Full", "SERVER_FULL, 507, Server Full"})
+    void handlePictureRefused_SaysWhy(PictureRefusedException.Reason reason, int status, String error) {
+        ResponseEntity<ErrorResponse> response = handler.handlePictureRefused(
+                new PictureRefusedException(reason), request("/pictures"));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(status);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(status);
+        assertThat(response.getBody().getError()).isEqualTo(error);
+        assertThat(response.getBody().getMessage()).isNotBlank();
+    }
+
+    @Test
+    void handleUploadTooLarge_IsTheSameAsAPictureTooLarge() {
+        ResponseEntity<ErrorResponse> response = handler.handleUploadTooLarge(
+                new MaxUploadSizeExceededException(1), request("/pictures"));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(413);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getError()).isEqualTo("Picture Too Large");
     }
 
     @Test

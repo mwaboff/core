@@ -34,8 +34,9 @@ import java.util.List;
  * <p>
  * Access control: countdowns are GM-only state. Reads and writes alike require game
  * master-level access, which {@link CampaignService#hasGameMasterAccess} grants to the
- * campaign creator, any game master, and any MODERATOR/ADMIN/OWNER. That single definition
- * is delegated to rather than reimplemented here, so "is a GM" cannot drift between services.
+ * campaign creator, any game master, and any MODERATOR/ADMIN/OWNER. That rule for managing a campaign
+ * is delegated to rather than reimplemented here, so it cannot drift between services. The journal is
+ * stricter and leaves the site's staff out, see {@link com.aboff.core.model.entity.dh.Campaign#isRunBy}.
  * </p>
  */
 @Service

@@ -35,9 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Integration tests for the GM Screen endpoints on CampaignController:
  * {@code PATCH /api/dh/campaigns/{id}/fear} and {@code PATCH /api/dh/campaigns/{id}/gm-notes}.
  * <p>
- * Also covers the visibility contract for the two new response fields: {@code fear} is
- * table-visible to every participant, while {@code gmNotes} must never reach a player
- * through any campaign read endpoint.
+ * Also covers who gets these two in an answer: {@code gmNotes} must never reach a player through any
+ * campaign read endpoint, and {@code fear} only while the game master shares it.
  * </p>
  */
 @SpringBootTest
@@ -396,7 +395,7 @@ class CampaignGmScreenIntegrationTest {
     }
 
     @Test
-    void getCampaignById_AsPlayer_OmitsGmNotesButIncludesFear() throws Exception {
+    void getCampaignById_AsPlayer_OmitsGmNotesAndFear() throws Exception {
         seedGmScreenState();
 
         mockMvc.perform(get("/api/dh/campaigns/{id}", testCampaign.getId())
@@ -404,6 +403,18 @@ class CampaignGmScreenIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.gmNotes").doesNotExist())
                 .andExpect(jsonPath("$.gmNotesVersion").doesNotExist())
+                .andExpect(jsonPath("$.fear").doesNotExist());
+    }
+
+    @Test
+    void getCampaignById_AsPlayer_IncludesSharedFear() throws Exception {
+        seedGmScreenState();
+        campaignRepository.findById(testCampaign.getId()).orElseThrow().setFearShared(true);
+
+        mockMvc.perform(get("/api/dh/campaigns/{id}", testCampaign.getId())
+                        .cookie(new Cookie("AUTH_TOKEN", player1Token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gmNotes").doesNotExist())
                 .andExpect(jsonPath("$.fear").value(6));
     }
 
@@ -422,7 +433,7 @@ class CampaignGmScreenIntegrationTest {
     }
 
     @Test
-    void getMyCampaigns_AsPlayer_OmitsGmNotesButIncludesFear() throws Exception {
+    void getMyCampaigns_AsPlayer_OmitsGmNotesAndFear() throws Exception {
         seedGmScreenState();
 
         mockMvc.perform(get("/api/dh/campaigns/mine")
@@ -430,7 +441,7 @@ class CampaignGmScreenIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].gmNotes").doesNotExist())
                 .andExpect(jsonPath("$.content[0].gmNotesVersion").doesNotExist())
-                .andExpect(jsonPath("$.content[0].fear").value(6));
+                .andExpect(jsonPath("$.content[0].fear").doesNotExist());
     }
 
     // ==================== VISIBILITY: MOD+ LIST ENDPOINT ====================

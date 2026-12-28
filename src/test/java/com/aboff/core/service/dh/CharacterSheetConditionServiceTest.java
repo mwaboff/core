@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import org.junit.jupiter.api.BeforeEach;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateCharacterSheetConditionRequest;
 import com.aboff.core.model.dto.dh.request.UpdateCharacterSheetConditionRequest;
@@ -12,6 +13,7 @@ import com.aboff.core.model.entity.dh.CharacterSheetCondition;
 import com.aboff.core.model.entity.dh.Condition;
 import com.aboff.core.model.entity.dh.Expansion;
 import com.aboff.core.model.enums.Role;
+import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.CharacterSheetConditionRepository;
 import com.aboff.core.repository.dh.CharacterSheetRepository;
 import com.aboff.core.repository.dh.ConditionRepository;
@@ -28,6 +30,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for CharacterSheetConditionService.
@@ -70,6 +74,13 @@ class CharacterSheetConditionServiceTest {
     @InjectMocks
     private CharacterSheetConditionService characterSheetConditionService;
 
+    /** Who may do what is part of these tests, so the rule isn't mocked. No sheet here is an NPC. */
+    @BeforeEach
+    void useTheRealRule() {
+        ReflectionTestUtils.setField(characterSheetConditionService, "characterSheetAccessService",
+                new CharacterSheetAccessService(mock(CampaignRepository.class), roleHierarchyService));
+    }
+
     private Expansion expansion;
     private User owner;
     private CharacterSheet sheet;
@@ -95,7 +106,7 @@ class CharacterSheetConditionServiceTest {
                 .thenReturn(new PageImpl<>(List.of(instance)));
 
         PagedResponse<CharacterSheetConditionResponse> result =
-                characterSheetConditionService.getConditionsForCharacterSheet(0, 20, 1L, null);
+                characterSheetConditionService.getConditionsForCharacterSheet(0, 20, 1L, null, authentication);
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getMagnitude()).isEqualTo(2);
@@ -107,7 +118,7 @@ class CharacterSheetConditionServiceTest {
     void getConditionsForCharacterSheet_CharacterSheetNotFound_ThrowsEntityNotFoundException() {
         when(characterSheetRepository.findActiveById(999L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> characterSheetConditionService.getConditionsForCharacterSheet(0, 20, 999L, null))
+        assertThatThrownBy(() -> characterSheetConditionService.getConditionsForCharacterSheet(0, 20, 999L, null, authentication))
                 .isInstanceOf(EntityNotFoundException.class)
                 .hasMessage("CharacterSheet not found with id: 999");
     }
@@ -120,7 +131,7 @@ class CharacterSheetConditionServiceTest {
 
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
 
-        CharacterSheetConditionResponse result = characterSheetConditionService.getConditionInstanceById(1L, null);
+        CharacterSheetConditionResponse result = characterSheetConditionService.getConditionInstanceById(1L, null, authentication);
 
         assertThat(result.getMagnitude()).isEqualTo(3);
     }
@@ -135,7 +146,7 @@ class CharacterSheetConditionServiceTest {
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
         when(conditionService.toResponse(condition, Set.of())).thenReturn(conditionResponse);
 
-        CharacterSheetConditionResponse result = characterSheetConditionService.getConditionInstanceById(1L, "condition");
+        CharacterSheetConditionResponse result = characterSheetConditionService.getConditionInstanceById(1L, "condition", authentication);
 
         assertThat(result.getCondition()).isNotNull();
         assertThat(result.getCondition().getName()).isEqualTo("Restrained");
@@ -157,7 +168,7 @@ class CharacterSheetConditionServiceTest {
         when(characterSheetConditionRepository.findById(1L)).thenReturn(Optional.of(instance));
         when(conditionService.toResponse(condition, Set.of())).thenReturn(restrictedStub);
 
-        CharacterSheetConditionResponse result = characterSheetConditionService.getConditionInstanceById(1L, "condition");
+        CharacterSheetConditionResponse result = characterSheetConditionService.getConditionInstanceById(1L, "condition", authentication);
 
         assertThat(result.getCondition()).isSameAs(restrictedStub);
         assertThat(result.getCondition().getRestricted()).isTrue();

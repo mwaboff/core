@@ -16,6 +16,11 @@ spring:
     username: ${POSTGRES_USER:postgres}
     password: ${POSTGRES_PASSWORD:password}
     driver-class-name: org.postgresql.Driver
+  servlet:
+    multipart:
+      # One picture of the journal, large and small, with its title.
+      max-file-size: 4MB
+      max-request-size: 5MB
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -30,8 +35,9 @@ spring:
 
 server:
   tomcat:
-    # Tomcat 11.0.27+ throws from request.getLocale() when Accept-Language has more than 10 entries; keep a finite bound (DoS mitigation).
-    max-locale-count: 50
+    # How much of a refused upload is still read. If the connection broke off instead, the browser would
+    # never see that the picture is too large.
+    max-swallow-size: 10MB
 
 # JWT configuration
 jwt:
@@ -59,6 +65,12 @@ application:
     # flagged would empty the catalogue for every non-privileged user. Rollout order is ship
     # inert, flag content with the bulk SRD-flagging tool, then flip this to true.
     srd-gating-enabled: ${SRD_GATING_ENABLED:false}
+  pictures:
+    # Made when the first picture is added.
+    folder: ${PICTURES_FOLDER:./data/pictures}
+    # No new pictures once more than this much of the disk is in use, in percent. The database and the
+    # backups are on the same disk.
+    max-disk-use: 80
 
 # Daggerheart game configuration
 daggerheart:

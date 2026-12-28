@@ -12,7 +12,7 @@ Companions are per-character entities in the Daggerheart TTRPG system, granted p
 
 **Authentication:** All endpoints require a valid JWT token in an `AUTH_TOKEN` HttpOnly cookie.
 
-**Access Control:** Reads (`GET /api/dh/companions`, `GET /api/dh/companions/{id}`) are open to any authenticated user -- this matches the character sheet that already embeds these same companions unconditionally via `?expand=companions`. `GET /api/dh/companions` always requires a `characterSheetId` filter; there is no unfiltered global listing. Writes (create, update, delete, both Training endpoints) remain ownership-based: the caller must be the owning character sheet's owner OR hold MODERATOR/ADMIN/OWNER role. This is enforced in the service layer, not via `@PreAuthorize`.
+**Access Control:** Reads (`GET /api/dh/companions`, `GET /api/dh/companions/{id}`) are open to everyone who may see the character sheet, which already embeds these same companions via `?expand=companions` -- see [who may see a sheet](character-sheets-api.md#who-may-see-a-sheet). `GET /api/dh/companions` always requires a `characterSheetId` filter; there is no unfiltered global listing. Writes (create, update, delete, both Training endpoints) remain ownership-based: the caller must be the owning character sheet's owner OR hold MODERATOR/ADMIN/OWNER role. This is enforced in the service layer, not via `@PreAuthorize`.
 
 ---
 
@@ -22,7 +22,7 @@ Companions are per-character entities in the Daggerheart TTRPG system, granted p
 
 Retrieves a paginated list of a character sheet's active (non-soft-deleted) companions.
 
-**Authorization:** Any authenticated user. `characterSheetId` is required and scopes the read to one sheet; there is no unfiltered listing.
+**Authorization:** Everyone who may see the character sheet. `characterSheetId` is required and scopes the read to one sheet; there is no unfiltered listing.
 
 **Query Parameters:**
 
@@ -48,7 +48,7 @@ Retrieves a paginated list of a character sheet's active (non-soft-deleted) comp
 
 Retrieves a single active (non-soft-deleted) companion by ID.
 
-**Authorization:** Any authenticated user.
+**Authorization:** Everyone who may see the character sheet.
 
 **Path Parameters:**
 

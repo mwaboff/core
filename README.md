@@ -284,6 +284,7 @@ Required environment variables for production:
 - `FRONTEND_BASE_URL` — e.g., `https://ohsheet.aboff.com`
 - `CORS_ALLOWED_ORIGINS` — e.g., `https://ohsheet.aboff.com`
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DB_HOST`, `DB_PORT`
+- `PICTURES_FOLDER` — where uploaded pictures are kept, e.g., `/app/pictures`; the application needs to write there
 
 ### Security Checklist
 

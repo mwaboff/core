@@ -11,24 +11,22 @@ An experience belongs to exactly one of: a character sheet OR a companion (enfor
 **Authentication:** All endpoints require a valid JWT token in an `AUTH_TOKEN` HttpOnly cookie.
 
 **Access Control:**
-- GET, filtered (ID lookup, and the `characterSheetId`/`companionId` filters): any authenticated
-  user. Character sheets -- and everything attached to them, including Experiences -- are
-  intentionally public, matching `GET /api/dh/character-sheets/{id}`. A `companionId` filter or
+- GET, filtered (ID lookup, and the `characterSheetId`/`companionId` filters): everyone
+  who may see the character sheet, matching `GET /api/dh/character-sheets/{id}` -- see
+  [who may see a sheet](character-sheets-api.md#who-may-see-a-sheet). A `companionId` filter or
   `?expand=companion` still excludes a soft-deleted companion, the same way
   `GET /api/dh/companions/{id}` 404s it -- a soft-deleted record should not be reachable through
-  a side door even where the owning data is otherwise public.
+  a side door even where the owning data is.
 - GET, unfiltered list: scoped to the caller's own experiences unless the caller is privileged
-  (MODERATOR/ADMIN/OWNER), matching `GET /api/dh/character-sheets` (no `ownerId` filter). This
-  doesn't hide any individual experience -- every row here is still reachable by ID or by the
-  `characterSheetId`/`companionId` filters -- it only prevents an unfiltered call from
-  enumerating every user's experiences at once.
+  (MODERATOR/ADMIN/OWNER), matching `GET /api/dh/character-sheets` (no `ownerId` filter). An
+  unfiltered list is the caller's own collection, not everything they may look up.
 - POST: Any authenticated user, but the target character sheet/companion's owner requirement is
   checked in the service. A companion experience is additionally capped: a companion already at
   `Companion.MAX_EXPERIENCES` (5, matching the printed companion sheet's 5 Experience lines)
   rejects a new one.
 - PUT/DELETE: Character sheet owner OR MODERATOR/ADMIN/OWNER role.
 
-Public **read** does not mean public **write** -- only the owner (or MODERATOR/ADMIN/OWNER) may
+Being able to **read** does not mean being able to **write** -- only the owner (or MODERATOR/ADMIN/OWNER) may
 create, update, or delete an Experience.
 
 ---
@@ -40,7 +38,7 @@ create, update, or delete an Experience.
 Retrieves a paginated list of experiences.
 
 **Authorization:** Any authenticated user. `characterSheetId`/`companionId` filters are open to
-any authenticated user; a `companionId` filter targeting a soft-deleted companion 404s. An
+everyone who may see the character sheet; a `companionId` filter targeting a soft-deleted companion 404s. An
 unfiltered request is scoped to the caller's own experiences unless the caller is privileged.
 
 **Query Parameters:**
@@ -117,7 +115,7 @@ unfiltered request is scoped to the caller's own experiences unless the caller i
 
 Retrieves a single experience by ID.
 
-**Authorization:** Any authenticated user.
+**Authorization:** Everyone who may see the character sheet.
 
 **Path Parameters:**
 

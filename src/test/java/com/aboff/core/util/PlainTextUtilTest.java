@@ -2,6 +2,7 @@ package com.aboff.core.util;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,5 +41,17 @@ class PlainTextUtilTest {
     @Test
     void tidy_HalfAnEmoji_IsRemovedAndWholeOnesStay() {
         assertThat(PlainTextUtil.tidy("\uDC09 whole \uD83D\uDC09 cut \uD83D")).isEqualTo(" whole \uD83D\uDC09 cut ");
+    }
+
+    @Test
+    void tidyLine_TextWithSpacesAround_KeepsTheTextOnly() {
+        assertThat(PlainTextUtil.tidyLine(" \tThe old\u0007 inn\r\n")).isEqualTo("The old inn");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " \t\r\n", "\u0007"})
+    void tidyLine_NothingToRead_ReturnsNull(String typed) {
+        assertThat(PlainTextUtil.tidyLine(typed)).isNull();
     }
 }

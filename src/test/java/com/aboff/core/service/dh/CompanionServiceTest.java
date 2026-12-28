@@ -1,5 +1,6 @@
 package com.aboff.core.service.dh;
 
+import org.junit.jupiter.api.BeforeEach;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.request.CreateCompanionRequest;
 import com.aboff.core.model.dto.dh.request.CreateCompanionTrainingRequest;
@@ -16,6 +17,7 @@ import com.aboff.core.model.enums.DamageType;
 import com.aboff.core.model.enums.DiceType;
 import com.aboff.core.model.enums.Range;
 import com.aboff.core.model.enums.ViciousAxis;
+import com.aboff.core.repository.dh.CampaignRepository;
 import com.aboff.core.repository.dh.CharacterSheetRepository;
 import com.aboff.core.repository.dh.CompanionRepository;
 import com.aboff.core.security.CustomUserDetails;
@@ -31,6 +33,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -41,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for CompanionService.
@@ -70,6 +74,13 @@ class CompanionServiceTest {
 
     @InjectMocks
     private CompanionService companionService;
+
+    /** Who may do what is part of these tests, so the rule isn't mocked. No sheet here is an NPC. */
+    @BeforeEach
+    void useTheRealRule() {
+        ReflectionTestUtils.setField(companionService, "characterSheetAccessService",
+                new CharacterSheetAccessService(mock(CampaignRepository.class), roleHierarchyService));
+    }
 
     private static final Long OWNER_ID = 1L;
     private static final Long OTHER_USER_ID = 2L;

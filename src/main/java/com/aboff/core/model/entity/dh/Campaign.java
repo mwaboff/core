@@ -44,6 +44,9 @@ import java.util.Set;
 @AllArgsConstructor
 public class Campaign extends BaseEntity {
 
+    /** The most Fear there can be. */
+    public static final int MAX_FEAR = 12;
+
     // ========== Basic Information ==========
 
     /**
@@ -67,12 +70,19 @@ public class Campaign extends BaseEntity {
     /**
      * The campaign's current Fear counter.
      * Fear is a shared resource the GM spends to make moves against the party.
-     * It is table-visible, so it is exposed to every campaign participant.
+     * Players see it only while {@link #fearShared} is set.
      * Valid values are 0 through 12; the range is enforced at the request layer.
      */
     @Column(nullable = false)
     @Builder.Default
     private Integer fear = 0;
+
+    /**
+     * Whether players see the Fear.
+     */
+    @Column(name = "fear_shared", nullable = false)
+    @Builder.Default
+    private boolean fearShared = false;
 
     /**
      * Free-text preparation notes kept by the game master.
@@ -270,6 +280,18 @@ public class Campaign extends BaseEntity {
     }
 
     /**
+     * Checks if the specified user runs this campaign, as its creator or as a game master. A role on the
+     * site doesn't count: this decides who reads the game masters' journal. For managing the campaign, which
+     * the site's staff may do as well, there is {@code CampaignService.hasGameMasterAccess}.
+     *
+     * @param userId the ID of the user to check
+     * @return true if the user is the creator or a game master, false otherwise
+     */
+    public boolean isRunBy(Long userId) {
+        return isCreator(userId) || isGameMaster(userId);
+    }
+
+    /**
      * Checks if the specified user is a player in this campaign.
      *
      * @param userId the ID of the user to check
@@ -287,6 +309,6 @@ public class Campaign extends BaseEntity {
      * @return true if the user is involved in the campaign, false otherwise
      */
     public boolean isInvolved(Long userId) {
-        return isCreator(userId) || isGameMaster(userId) || isPlayer(userId);
+        return isRunBy(userId) || isPlayer(userId);
     }
 }

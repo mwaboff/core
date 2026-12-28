@@ -244,8 +244,8 @@ class CharacterSheetSaveTransactionIntegrationTest {
                 () -> experienceService.updateExperience(experienceId,
                         UpdateExperienceRequest.builder().description("Renamed").build(), asPlayer()));
 
-        assertThat(experienceService.getExperienceById(experienceId, null).getModifier()).isEqualTo(3);
-        assertThat(experienceService.getExperienceById(experienceId, null).getDescription()).isEqualTo("Renamed");
+        assertThat(experienceService.getExperienceById(experienceId, null, asPlayer()).getModifier()).isEqualTo(3);
+        assertThat(experienceService.getExperienceById(experienceId, null, asPlayer()).getDescription()).isEqualTo("Renamed");
     }
 
     private void runWhileFirstIsUncommitted(Runnable first, Runnable second) throws Exception {

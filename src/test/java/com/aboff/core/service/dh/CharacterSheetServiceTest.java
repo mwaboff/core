@@ -1,5 +1,7 @@
 package com.aboff.core.service.dh;
 
+import org.junit.jupiter.api.BeforeEach;
+import com.aboff.core.event.CharacterRenamed;
 import com.aboff.core.exception.InsufficientPermissionsException;
 import com.aboff.core.model.dto.dh.PrayerDieDto;
 import com.aboff.core.model.dto.dh.request.CreateCharacterSheetRequest;
@@ -33,10 +35,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -52,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for CharacterSheetService.
@@ -162,6 +167,9 @@ class CharacterSheetServiceTest {
     @Mock
     private CharacterSheetCardStateService cardStateService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -170,6 +178,13 @@ class CharacterSheetServiceTest {
 
     @InjectMocks
     private CharacterSheetService characterSheetService;
+
+    /** Who may do what is part of these tests, so the rule isn't mocked. No sheet here is an NPC. */
+    @BeforeEach
+    void useTheRealRule() {
+        ReflectionTestUtils.setField(characterSheetService, "characterSheetAccessService",
+                new CharacterSheetAccessService(mock(CampaignRepository.class), roleHierarchyService));
+    }
 
     // ==================== GET ALL CHARACTER SHEETS TESTS ====================
 
@@ -1581,6 +1596,7 @@ class CharacterSheetServiceTest {
         assertThat(result.getName()).isEqualTo("Aragorn II");
         assertThat(result.getLevel()).isEqualTo(6);
         verify(characterSheetRepository).save(any(CharacterSheet.class));
+        verify(eventPublisher).publishEvent(new CharacterRenamed(1L, "Aragorn II"));
     }
 
     @Test
