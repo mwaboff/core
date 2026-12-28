@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toSet;
 
@@ -29,7 +30,7 @@ class PlayerJournalMapper {
      *
      * @param campaignName the name of the campaign
      * @param journal the player's journal
-     * @param news what is new in it, the latest first
+     * @param news what is new in it, in the order to show it
      * @return the answer
      */
     PlayerJournalResponse toJournal(String campaignName, VisibleJournal journal, List<JournalNews.Item> news) {
@@ -58,7 +59,8 @@ class PlayerJournalMapper {
                 hit.page().kind(),
                 hit.page().title(),
                 hit.page().picture(),
-                hit.snippet());
+                hit.snippet(),
+                hit.page().isForSome(Stream.of(hit.audience())));
     }
 
     /**
@@ -133,7 +135,7 @@ class PlayerJournalMapper {
     private PlayerJournalResponse.PageEntry toEntry(VisiblePage page, boolean isNew) {
         return new PlayerJournalResponse.PageEntry(
                 page.id(), page.kind(), page.title(), page.summary(), page.picture(), page.toSession(),
-                isNew ? true : null);
+                isNew ? true : null, page.isForSome(page.everythingOnIt()));
     }
 
     private PlayerJournalResponse.News toNews(JournalNews.Item item) {
@@ -146,7 +148,7 @@ class PlayerJournalMapper {
                 page.title(),
                 part != null ? part.heading() : null,
                 page.picture(),
-                page.audience().isForSome() || part != null && part.audience().isForSome());
+                item.isForSome());
     }
 
     private PlayerJournalResponse.LastTime toLastTime(VisiblePage session) {

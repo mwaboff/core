@@ -26,6 +26,10 @@ class JournalNews {
 
     private static final Duration STAYS_NEW = Duration.ofDays(14);
 
+    private static final Comparator<VisiblePart> FOR_SOME_THEN_LATEST = Comparator
+            .comparing((VisiblePart part) -> part.audience().isForSome())
+            .thenComparing(VisiblePart::givenAt);
+
     private final JournalSeenRepository seenRepository;
     private final Clock clock;
 
@@ -33,18 +37,22 @@ class JournalNews {
      * Something new.
      *
      * @param page the page that is new, or that the new part is on
-     * @param part the latest new part, null if the player never opened the page
+     * @param part the latest new part, one for some players before all others; null if the player never opened
+     *             the page
+     * @param isForSome whether the page or something new on it is for some players only
      * @param givenAt when the player was given it, or the latest thing on a page they never opened
      */
-    record Item(VisiblePage page, VisiblePart part, LocalDateTime givenAt) {
+    record Item(VisiblePage page, VisiblePart part, boolean isForSome, LocalDateTime givenAt) {
     }
 
     /**
-     * Finds the news for a viewer.
+     * Finds the news for a viewer. What only some players have comes first, so that it doesn't disappear
+     * behind what everyone has got since.
      *
      * @param viewer whose journal it is
      * @param journal the journal of that viewer
-     * @return the news, the latest first, each page once at most; always empty for a game master
+     * @return the news, first what is for some players, then the latest, each page once at most; always
+     *         empty for a game master
      */
     List<Item> of(JournalViewer viewer, VisibleJournal journal) {
         if (viewer.isGameMaster()) {
@@ -54,22 +62,26 @@ class JournalNews {
                 .collect(toMap(seen -> seen.getPage().getId(), JournalSeen::getSeenAt));
         LocalDateTime oldest = LocalDateTime.now(clock).minus(STAYS_NEW);
         return journal.pages().stream()
-                .flatMap(page -> newOn(page, seenAt.get(page.id())).stream())
-                .filter(item -> !item.givenAt().isBefore(oldest))
-                .sorted(Comparator.comparing(Item::givenAt).reversed())
+                .flatMap(page -> newOn(page, seenAt.get(page.id()), oldest).stream())
+                .sorted(Comparator.comparing(Item::isForSome).thenComparing(Item::givenAt).reversed())
                 .toList();
     }
 
-    private Optional<Item> newOn(VisiblePage page, LocalDateTime seenAt) {
+    private Optional<Item> newOn(VisiblePage page, LocalDateTime seenAt, LocalDateTime oldest) {
+        List<VisiblePart> newParts = partsThatCount(page)
+                .filter(part -> !part.givenAt().isBefore(oldest))
+                .filter(part -> seenAt == null || part.givenAt().isAfter(seenAt))
+                .toList();
+        boolean isForSome = page.isForSome(newParts.stream().map(VisiblePart::audience));
         if (seenAt == null) {
-            return Stream.concat(Stream.of(page.givenAt()), partsThatCount(page).map(VisiblePart::givenAt))
+            return Stream.concat(Stream.of(page.givenAt()), newParts.stream().map(VisiblePart::givenAt))
                     .max(Comparator.naturalOrder())
-                    .map(givenAt -> new Item(page, null, givenAt));
+                    .filter(givenAt -> !givenAt.isBefore(oldest))
+                    .map(givenAt -> new Item(page, null, isForSome, givenAt));
         }
-        return partsThatCount(page)
-                .filter(part -> part.givenAt().isAfter(seenAt))
-                .max(Comparator.comparing(VisiblePart::givenAt))
-                .map(part -> new Item(page, part, part.givenAt()));
+        return newParts.stream()
+                .max(FOR_SOME_THEN_LATEST)
+                .map(part -> new Item(page, part, isForSome, part.givenAt()));
     }
 
     private Stream<VisiblePart> partsThatCount(VisiblePage page) {

@@ -13,7 +13,8 @@ import java.util.List;
  * @param pages the pages the player may see: sessions first, the newest on top, then all others by
  *              title
  * @param characters every player character of the campaign, with or without a page
- * @param news the latest things that are new to the player, three at most and each page once
+ * @param news what is new to the player, three at most and each page once: first what is for some
+ *             players only, then the latest
  * @param lastTime the latest session the player may see, not counting the running one
  * @param table what is on the table, left out if there is nothing
  * @param fear the Fear, left out unless the game master shares it
@@ -39,6 +40,8 @@ public record PlayerJournalResponse(
      * @param picture its picture
      * @param session the session, only on a {@code SESSION} page
      * @param isNew true if the page or something on it is new to the player, otherwise left out
+     * @param forYou whether the page or anything on it that this player has is for some players only. Not the same
+     *               as in the {@link News}, where it is about what is new
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PageEntry(
@@ -48,7 +51,8 @@ public record PlayerJournalResponse(
             String summary,
             JournalPictureResponse picture,
             JournalSessionResponse session,
-            Boolean isNew) {
+            Boolean isNew,
+            boolean forYou) {
     }
 
     /**
@@ -60,7 +64,8 @@ public record PlayerJournalResponse(
      * @param title the title of the page
      * @param heading the heading of the new part
      * @param picture the picture of the page
-     * @param forYou whether it is for some players only, this one among them
+     * @param forYou whether the page or something new on it is for some players only, this one among them. Not the
+     *               same as for a {@link PageEntry}, where it is about everything on the page
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record News(

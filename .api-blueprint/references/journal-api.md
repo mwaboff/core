@@ -218,8 +218,8 @@ the last session.
   "campaignName": "Alpha",
   "revision": "q8Zt0cW3yB-5mXk2LrPf1A",
   "pages": [
-    { "id": "s5m2qp7d4wk3", "kind": "SESSION", "title": "The flood", "session": { "number": 6, "date": "2026-12-20", "running": false } },
-    { "id": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "isNew": true }
+    { "id": "s5m2qp7d4wk3", "kind": "SESSION", "title": "The flood", "session": { "number": 6, "date": "2026-12-20", "running": false }, "forYou": false },
+    { "id": "k3x9m2qp7d4w", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "isNew": true, "forYou": true }
   ],
   "characters": [
     { "sheetId": 12, "name": "Maren", "ancestry": "Elf", "community": "Wildborne", "className": "Ranger", "level": 3, "pageId": "c7d4wk3x9m2q" }
@@ -237,8 +237,12 @@ the last session.
 - `characters`: every player character by name, with or without a page. `pageId` is there only if the
   reader may see the character's page.
 - `isNew`: `true` if the page or something on it is new to the player, otherwise left out.
-- `news`: the three latest new things, each page once at most. New is a page the player never opened,
-  without `partId`, or a part given to them after they last opened the page, with the newest such part.
+- `forYou` in `pages`: `true` if the page, or anything on it that the player has, is for some players only, the reader
+  among them.
+- `news`: three new things at most, each page once: first what is for some players only, then the latest. New is a
+  page the player never opened, without `partId`, or a part given to them after they last opened the page. Of
+  several such parts it names the newest, one for some players before all others. `forYou` is `true` if the page or
+  something new on it is for some players only. So it can be `false` while it is `true` for the page in `pages`.
   Nothing is new for longer than 14 days after it was given. A line counts only if it is for some players.
 - `lastTime`: the session with the highest number the player may see, without the running one; left out if there
   is none. `excerpt` is the summary, or else the beginning of the text or lines as plain text.
@@ -288,7 +292,7 @@ Searches titles, summaries, headings, texts and the labels of pins.
 
 ```json
 [
-  { "pageId": "k3x9m2qp7d4w", "partId": "x4wk3x9m2qp7", "kind": "PERSON", "title": "Silas", "snippet": "A debt: He owes Pell money." }
+  { "pageId": "k3x9m2qp7d4w", "partId": "x4wk3x9m2qp7", "kind": "PERSON", "title": "Silas", "snippet": "A debt: He owes Pell money.", "forYou": false }
 ]
 ```
 
@@ -296,6 +300,7 @@ Searches titles, summaries, headings, texts and the labels of pins.
 - Words may be spread over the title and one other place, so "silas debt" finds the part "A debt" on the
   page "Silas".
 - `partId` only if the words stand in a part. For the label of a pin the hit is its map, and `snippet` the label.
+- `forYou`: `true` if the page, or the part, line or pin with the words, is for some players only, the reader among them.
 - `snippet` is plain text, about 120 characters around the first word. If the title has all the words, it is
   the summary, or left out.
 
