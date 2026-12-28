@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toSet;
 
@@ -58,7 +59,8 @@ class PlayerJournalMapper {
                 hit.page().kind(),
                 hit.page().title(),
                 hit.page().picture(),
-                hit.snippet());
+                hit.snippet(),
+                hit.page().isForSome(Stream.of(hit.audience())));
     }
 
     /**
@@ -133,7 +135,7 @@ class PlayerJournalMapper {
     private PlayerJournalResponse.PageEntry toEntry(VisiblePage page, boolean isNew) {
         return new PlayerJournalResponse.PageEntry(
                 page.id(), page.kind(), page.title(), page.summary(), page.picture(), page.toSession(),
-                isNew ? true : null);
+                isNew ? true : null, page.isForSome(page.everythingOnIt()));
     }
 
     private PlayerJournalResponse.News toNews(JournalNews.Item item) {

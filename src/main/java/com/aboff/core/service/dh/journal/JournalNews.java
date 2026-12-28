@@ -72,8 +72,7 @@ class JournalNews {
                 .filter(part -> !part.givenAt().isBefore(oldest))
                 .filter(part -> seenAt == null || part.givenAt().isAfter(seenAt))
                 .toList();
-        boolean isForSome = page.audience().isForSome()
-                || newParts.stream().anyMatch(part -> part.audience().isForSome());
+        boolean isForSome = page.isForSome(newParts.stream().map(VisiblePart::audience));
         if (seenAt == null) {
             return Stream.concat(Stream.of(page.givenAt()), newParts.stream().map(VisiblePart::givenAt))
                     .max(Comparator.naturalOrder())

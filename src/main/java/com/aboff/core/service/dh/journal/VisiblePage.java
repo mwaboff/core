@@ -71,6 +71,28 @@ record VisiblePage(
     }
 
     /**
+     * Says whether the page or one of these things on it is for some players only. Every answer that tells a
+     * player so asks here, but about different things: the news about what is new on the page, the list about
+     * {@link #everythingOnIt}. So a page whose private part was read long ago is marked in the list, and not as
+     * news when everyone gets something new on it.
+     *
+     * @param onIt who the things are for, among those who have the page
+     * @return true if not everyone has the page or all of these things
+     */
+    boolean isForSome(Stream<JournalAudience> onIt) {
+        return audience.isForSome() || onIt.anyMatch(JournalAudience::isForSome);
+    }
+
+    /**
+     * Collects who the parts, lines and pins are for.
+     *
+     * @return their audiences
+     */
+    Stream<JournalAudience> everythingOnIt() {
+        return Stream.concat(texts().stream().map(VisiblePart::audience), pins.stream().map(VisiblePin::audience));
+    }
+
+    /**
      * Leaves out what {@link VisibleJournal#withoutUnannounced} leaves out.
      *
      * @param liveLineId the ID of the line that is written live, or null

@@ -295,9 +295,42 @@ class JournalStatusIntegrationTest {
                                     { "title": "Page 1", "forYou": false } ] }
                         """))
                 .andExpect(jsonPath("$.news.length()").value(3))
-                .andExpect(jsonPath("$.news[0].heading").doesNotExist());
+                .andExpect(jsonPath("$.news[0].heading").doesNotExist())
+                .andExpect(jsonPath("$.pages[?(@.forYou == true)].title", contains("Page 4", "Silas")));
         assertThat(startFor(kim)).isEqualTo(startForKim).doesNotContain("\"forYou\":true");
         assertThat(revisionFor(kim)).isEqualTo(revisionForKim);
+    }
+
+    /** The list speaks of the whole page, the news only of what is new. */
+    @Test
+    void aPrivatePartThatWasReadIsMarkedInTheListAndNotInTheNews() throws Exception {
+        JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
+        fixture.partFor(silas, "A debt", "text", sam);
+        fixture.persist(new JournalSeen(sam, silas, LocalDateTime.now().minusDays(2)));
+        fixture.part(silas, JournalAudienceKind.ALL, "The inn", "text").setAudienceAt(LocalDateTime.now().minusDays(1));
+
+        requests.as(sam, get(JOURNAL, campaign.getId()))
+                .andExpect(jsonPath("$.pages[0].forYou").value(true))
+                .andExpect(jsonPath("$.news[0].heading").value("The inn"))
+                .andExpect(jsonPath("$.news[0].forYou").value(false));
+    }
+
+    @Test
+    void aLineOrAPinForSomeMarksItsPageInTheListOfThoseWhoHaveIt() throws Exception {
+        User kim = fixture.person("status-kim", Role.USER);
+        entityManager.find(Campaign.class, campaign.getId()).getPlayers().add(kim);
+        JournalPage session = session("Tonight", 8, JournalAudienceKind.ALL);
+        JournalPage map = fixture.openPage(campaign, JournalPageKind.MAP, "Harbor");
+        String startForKim = startFor(kim);
+
+        asLine(fixture.partFor(entityManager.find(JournalPage.class, session.getId()), null, "text",
+                entityManager.find(User.class, sam.getId())));
+        fixture.pinFor(entityManager.find(JournalPage.class, map.getId()), "The inn", null,
+                entityManager.find(User.class, sam.getId()));
+
+        requests.as(sam, get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.pages[*].forYou", contains(true, true)));
+        requests.as(kim, get(JOURNAL, campaign.getId())).andExpect(jsonPath("$.pages[*].forYou", contains(false, false)));
+        assertThat(startFor(kim)).isEqualTo(startForKim);
     }
 
     @Test
@@ -401,7 +434,7 @@ class JournalStatusIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         [ { "pageId": "%s", "partId": "%s", "kind": "PERSON", "title": "Silas",
-                            "snippet": "A debt: He owes Pell money" } ]
+                            "snippet": "A debt: He owes Pell money", "forYou": false } ]
                         """.formatted(silas.getId(), debt.getId()), JsonCompareMode.STRICT));
         requests.as(sam, get(JOURNAL + "/search", campaign.getId()).param("q", "traitor"))
                 .andExpect(content().json("[]", JsonCompareMode.STRICT));
@@ -437,6 +470,31 @@ class JournalStatusIntegrationTest {
         requests.asGameMaster(get(JOURNAL + "/gm/search", campaign.getId()).param("q", "second"))
                 .andExpect(jsonPath("$[0].partId").value(hidden))
                 .andExpect(jsonPath("$[0].audience.kind").value("GM"));
+    }
+
+    @Test
+    void aHitSaysWhetherThePageOrTheFoundThingIsForSome() throws Exception {
+        User kim = fixture.person("status-kim", Role.USER);
+        campaign.getPlayers().add(kim);
+        JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
+        fixture.part(silas, JournalAudienceKind.ALL, null, "Runs the inn");
+        fixture.partFor(silas, null, "Owes money", sam);
+        fixture.pinFor(fixture.openPage(campaign, JournalPageKind.MAP, "Harbor"), "The cellar", null, sam);
+        asLine(fixture.partFor(session("Tonight", 8, JournalAudienceKind.ALL), null, "A bell rings", sam));
+        fixture.part(fixture.pageFor(campaign, JournalPageKind.OTHER, "A letter", sam), JournalAudienceKind.ALL, null, "Signed");
+
+        for (String forEveryone : List.of("silas", "runs")) {
+            for (User player : List.of(sam, kim)) {
+                requests.as(player, get(JOURNAL + "/search", campaign.getId()).param("q", forEveryone))
+                        .andExpect(jsonPath("$[*].forYou", contains(false)));
+            }
+        }
+        for (String forSam : List.of("owes", "cellar", "bell", "signed", "letter")) {
+            requests.as(sam, get(JOURNAL + "/search", campaign.getId()).param("q", forSam))
+                    .andExpect(jsonPath("$[*].forYou", contains(true)));
+            requests.as(kim, get(JOURNAL + "/search", campaign.getId()).param("q", forSam))
+                    .andExpect(content().json("[]", JsonCompareMode.STRICT));
+        }
     }
 
     @Test

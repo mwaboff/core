@@ -106,9 +106,9 @@ class JournalReadingIntegrationTest {
                         { "campaignName": "Alpha", "revision": "%s", "news": [],
                           "pages": [
                             { "id": "%s", "kind": "SESSION", "title": "The flood",
-                              "session": { "number": 6, "date": "2026-12-20", "running": false } },
-                            { "id": "%s", "kind": "CHARACTER", "title": "Maren" },
-                            { "id": "%s", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn" } ],
+                              "session": { "number": 6, "date": "2026-12-20", "running": false }, "forYou": false },
+                            { "id": "%s", "kind": "CHARACTER", "title": "Maren", "forYou": false },
+                            { "id": "%s", "kind": "PERSON", "title": "Silas", "summary": "Runs the inn", "forYou": true } ],
                           "characters": [
                             { "sheetId": %d, "name": "bo", "level": 3 },
                             { "sheetId": %d, "name": "Maren", "level": 3, "pageId": "%s" } ],

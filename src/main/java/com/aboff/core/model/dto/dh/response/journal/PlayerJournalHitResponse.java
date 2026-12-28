@@ -13,6 +13,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param picture the picture of the page
  * @param snippet plain text around the first of the words; the summary, if there is one, when the
  *                title alone has them all
+ * @param forYou whether the page, or the part, line or pin with the words, is for some players only
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PlayerJournalHitResponse(
@@ -21,5 +22,6 @@ public record PlayerJournalHitResponse(
         JournalPageKind kind,
         String title,
         JournalPictureResponse picture,
-        String snippet) {
+        String snippet,
+        boolean forYou) {
 }
