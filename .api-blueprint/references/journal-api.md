@@ -237,8 +237,10 @@ the last session.
 - `characters`: every player character by name, with or without a page. `pageId` is there only if the
   reader may see the character's page.
 - `isNew`: `true` if the page or something on it is new to the player, otherwise left out.
-- `news`: the three latest new things, each page once at most. New is a page the player never opened,
-  without `partId`, or a part given to them after they last opened the page, with the newest such part.
+- `news`: three new things at most, each page once: first what is for some players only, then the latest. New is a
+  page the player never opened, without `partId`, or a part given to them after they last opened the page. Of
+  several such parts it names the newest, one for some players before all others. `forYou` is `true` if the page or
+  something new on it is for some players only, the reader among them.
   Nothing is new for longer than 14 days after it was given. A line counts only if it is for some players.
 - `lastTime`: the session with the highest number the player may see, without the running one; left out if there
   is none. `excerpt` is the summary, or else the beginning of the text or lines as plain text.

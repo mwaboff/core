@@ -99,6 +99,53 @@ class JournalNewsTest {
     }
 
     @Test
+    void whatOnlySomeHaveComesBeforeTheLatest() {
+        opened("part", LAST_WEEK);
+
+        assertThat(news(
+                page("latest", "A", null, NOW),
+                page("yesterday", "B", null, YESTERDAY),
+                page("part", "C", null, LONG_AGO, partForSam("sam", LAST_WEEK.plusDays(1))),
+                page("never-opened", "D", null, LAST_WEEK, partForSam("sam", LAST_WEEK))))
+                .containsExactly("part/sam", "never-opened", "latest", "yesterday");
+    }
+
+    @Test
+    void ofSeveralNewPartsTheOneForSomeIsNamed() {
+        opened("p", LAST_WEEK);
+
+        assertThat(news(page("p", "P", null, LONG_AGO,
+                partForSam("older", LAST_WEEK.plusDays(1)),
+                partForSam("newer", LAST_WEEK.plusDays(2)),
+                part("everyone", null, "", YESTERDAY)))).containsExactly("p/newer");
+    }
+
+    @Test
+    void aPartForSomeThatIsNoLongerNewDoesNotHideTheOthers() {
+        opened("p", LONG_AGO.minusDays(1));
+
+        assertThat(items(page("p", "P", null, LONG_AGO.minusDays(2),
+                partForSam("too-old", LONG_AGO), part("everyone", null, "", YESTERDAY))))
+                .singleElement().satisfies(item -> {
+                    assertThat(item.part().id()).isEqualTo("everyone");
+                    assertThat(item.isForSome()).isFalse();
+                });
+    }
+
+    @Test
+    void aPageForEveryoneIsForSomeOnceSomethingNewOnItIs() {
+        assertThat(items(page("p", "P", null, YESTERDAY, part("a", null, "", YESTERDAY))))
+                .singleElement().extracting(JournalNews.Item::isForSome).isEqualTo(false);
+        assertThat(items(page("p", "P", null, YESTERDAY, partForSam("a", YESTERDAY))))
+                .singleElement().extracting(JournalNews.Item::isForSome).isEqualTo(true);
+
+        opened("p", LAST_WEEK);
+        assertThat(items(page("p", "P", null, LONG_AGO,
+                partForSam("read", LAST_WEEK.minusDays(1)), part("everyone", null, "", YESTERDAY))))
+                .singleElement().extracting(JournalNews.Item::isForSome).isEqualTo(false);
+    }
+
+    @Test
     void aGameMasterHasNoNews() {
         assertThat(journalNews.of(new JournalViewer(1L, 5L, true), journal(page("p", "P", null, NOW)))).isEmpty();
         verifyNoInteractions(seenRepository);
@@ -109,9 +156,17 @@ class JournalNewsTest {
                 .thenReturn(List.of(new JournalSeen(null, JournalPage.builder().id(pageId).build(), seenAt)));
     }
 
+    private static VisiblePart partForSam(String id, LocalDateTime givenAt) {
+        return new VisiblePart(id, null, "", FOR_SAM, givenAt);
+    }
+
+    private List<JournalNews.Item> items(VisiblePage... pages) {
+        return journalNews.of(SAM, journal(pages));
+    }
+
     /** The news as "page" or "page/part". */
     private Stream<String> news(VisiblePage... pages) {
-        return journalNews.of(SAM, journal(pages)).stream()
+        return items(pages).stream()
                 .map(item -> item.page().id() + (item.part() == null ? "" : "/" + item.part().id()));
     }
 }

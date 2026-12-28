@@ -29,7 +29,7 @@ class PlayerJournalMapper {
      *
      * @param campaignName the name of the campaign
      * @param journal the player's journal
-     * @param news what is new in it, the latest first
+     * @param news what is new in it, in the order to show it
      * @return the answer
      */
     PlayerJournalResponse toJournal(String campaignName, VisibleJournal journal, List<JournalNews.Item> news) {
@@ -146,7 +146,7 @@ class PlayerJournalMapper {
                 page.title(),
                 part != null ? part.heading() : null,
                 page.picture(),
-                page.audience().isForSome() || part != null && part.audience().isForSome());
+                item.isForSome());
     }
 
     private PlayerJournalResponse.LastTime toLastTime(VisiblePage session) {

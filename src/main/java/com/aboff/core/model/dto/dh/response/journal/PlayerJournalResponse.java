@@ -13,7 +13,8 @@ import java.util.List;
  * @param pages the pages the player may see: sessions first, the newest on top, then all others by
  *              title
  * @param characters every player character of the campaign, with or without a page
- * @param news the latest things that are new to the player, three at most and each page once
+ * @param news what is new to the player, three at most and each page once: first what is for some
+ *             players only, then the latest
  * @param lastTime the latest session the player may see, not counting the running one
  * @param table what is on the table, left out if there is nothing
  * @param fear the Fear, left out unless the game master shares it
@@ -60,7 +61,7 @@ public record PlayerJournalResponse(
      * @param title the title of the page
      * @param heading the heading of the new part
      * @param picture the picture of the page
-     * @param forYou whether it is for some players only, this one among them
+     * @param forYou whether the page or something new on it is for some players only, this one among them
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record News(

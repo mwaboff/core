@@ -272,6 +272,34 @@ class JournalStatusIntegrationTest {
                 .andExpect(jsonPath("$.pages[3].isNew").value(true));
     }
 
+    /** The others have the page as well, but nothing tells them that Sam has more of it. */
+    @Test
+    void whatOnlySamHasComesFirstForSamAndLeavesTheOthersNewsAsItWas() throws Exception {
+        User kim = fixture.person("status-kim", Role.USER);
+        entityManager.find(Campaign.class, campaign.getId()).getPlayers().add(kim);
+        for (int i = 1; i <= 4; i++) {
+            fixture.openPage(campaign, JournalPageKind.OTHER, "Page " + i)
+                    .setAudienceAt(LocalDateTime.now().minusDays(i));
+        }
+        String startForKim = startFor(kim);
+        String revisionForKim = revisionFor(kim);
+        assertThat(startFor(sam)).isEqualTo(startForKim);
+
+        fixture.partFor(pageNamed("Page 4"), "A debt", "text", entityManager.find(User.class, sam.getId()));
+        fixture.pageFor(campaign, JournalPageKind.PERSON, "Silas", entityManager.find(User.class, sam.getId()));
+        giveAt(LocalDateTime.now().minusDays(5));
+
+        requests.as(sam, get(JOURNAL, campaign.getId()))
+                .andExpect(content().json("""
+                        { "news": [ { "title": "Page 4", "forYou": true }, { "title": "Silas", "forYou": true },
+                                    { "title": "Page 1", "forYou": false } ] }
+                        """))
+                .andExpect(jsonPath("$.news.length()").value(3))
+                .andExpect(jsonPath("$.news[0].heading").doesNotExist());
+        assertThat(startFor(kim)).isEqualTo(startForKim).doesNotContain("\"forYou\":true");
+        assertThat(revisionFor(kim)).isEqualTo(revisionForKim);
+    }
+
     @Test
     void aGameMasterWhoOpensAPageLeavesNoMark() throws Exception {
         JournalPage silas = fixture.openPage(campaign, JournalPageKind.PERSON, "Silas");
@@ -447,6 +475,11 @@ class JournalStatusIntegrationTest {
         page.setSessionNumber(number);
         page.setAudience(audience);
         return page;
+    }
+
+    private JournalPage pageNamed(String title) {
+        return entityManager.createQuery("SELECT p FROM JournalPage p WHERE p.title = :title", JournalPage.class)
+                .setParameter("title", title).getSingleResult();
     }
 
     /** Moves the time of every grant. */
