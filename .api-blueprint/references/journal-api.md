@@ -271,7 +271,8 @@ the last session.
   page the player never opened, without `partId`, or a part given to them after they last opened the page. Of
   several such parts it names the newest, one for some players before all others. `forYou` is `true` if the page or
   something new on it is for some players only. So it can be `false` while it is `true` for the page in `pages`.
-  Nothing is new for longer than 14 days after it was given. A line counts only if it is for some players.
+  Nothing is new for longer than 14 days after it was given. A line counts only if it is for some players, and while
+  a session runs its page is not new if it has nothing but lines for everyone.
 - `lastTime`: the session with the highest number the player may see, without the running one; left out if there
   is none. `excerpt` is the summary, or else the beginning of the text or lines as plain text.
 - `table`: a TableNote. `fear`: left out unless the game master shares it.

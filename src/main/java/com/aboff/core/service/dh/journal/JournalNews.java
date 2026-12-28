@@ -18,7 +18,8 @@ import static java.util.stream.Collectors.toMap;
 /**
  * Finds what is new to a player: pages they never opened, and parts they were given after they last
  * opened the page. Nothing is new for longer than two weeks after it was given. A line of a session that
- * is for everyone is no news: they read it while it is written.
+ * is for everyone is no news: they read it while it is written. So while the session runs, its page is no
+ * news either if it has nothing but such lines.
  */
 @Component
 @RequiredArgsConstructor
@@ -68,6 +69,9 @@ class JournalNews {
     }
 
     private Optional<Item> newOn(VisiblePage page, LocalDateTime seenAt, LocalDateTime oldest) {
+        if (page.isRunning() && partsThatCount(page).findAny().isEmpty()) {
+            return Optional.empty();
+        }
         List<VisiblePart> newParts = partsThatCount(page)
                 .filter(part -> !part.givenAt().isBefore(oldest))
                 .filter(part -> seenAt == null || part.givenAt().isAfter(seenAt))
