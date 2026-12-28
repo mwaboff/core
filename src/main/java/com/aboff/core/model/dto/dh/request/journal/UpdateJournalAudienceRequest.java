@@ -21,7 +21,8 @@ import java.util.Map;
  *                needed with {@code seen}
  * @param seen the stamps of the page and the things on it as the author saw them, by their IDs. If
  *             somebody would get something that has another one by now, or none here, the change is
- *             refused. Only that of the page may be missing. Left out: not checked
+ *             refused. Only that of the page may be missing: if nobody newly gets the page, and for a
+ *             line. Left out: not checked, and the answer has no stamps
  */
 public record UpdateJournalAudienceRequest(
         @NotNull(message = "Type is required") JournalItemType type,

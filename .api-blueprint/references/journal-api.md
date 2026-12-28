@@ -179,12 +179,13 @@ stamps that belong to what the author sees as `seen`, by the IDs of the things:
 ```
 
 - Checked are the page and whatever a player would newly see by the change. If one of them has another stamp by now, or
-  none in `seen`, the change is refused with `Edit Conflict` and nothing is given. Only the page may be missing, unless
-  it is what is given.
+  none in `seen`, the change is refused with `Edit Conflict` and nothing is given. Only the page may be missing: if no
+  player newly gets it, and for a line.
 - A change that gives nobody anything new isn't checked. Nothing else on the page matters, so `seen` can name everything
   the author sees.
-- The stamp of a page is about its title, summary, picture and audience, and about who of those are players now. That
-  of a part or line is about its texts and audience, that of a pin about its name, link and audience.
+- The stamp of a page is about its title, summary and picture, that of a part or line about its texts, that of a pin about
+  all of it. Each is also about the audience, and about who of those are players now.
+- A new line needs no `seen`: its text is in the same request.
 - `readers` is for saving a text: who would read it. `seen` is for giving one: what would be read. With `seen`, `readers`
   isn't needed.
 - It is opaque.
@@ -695,7 +696,7 @@ Changes who a page, a part or a pin is for.
 | `id` | String | Yes | The ID of the page, part or pin |
 | `audience` | Audience | Yes | Who it is for from now on. `400` on `audience.userIds` for somebody who isn't in the list of players |
 | `openPage` | Boolean | No | For a part or pin: whoever it is for gets the page too, if they don't have it. Default `false` |
-| `seen` | Object | No | The [stamps](#stamp) of the page and the things on it as the author sees them, by their IDs. Left out: not checked |
+| `seen` | Object | No | The [stamps](#stamp) of the page and the things on it as the author sees them, by their IDs. Left out: not checked, and the answer has no stamps |
 | `readers` | String | No | The `readers` of the page as the author sees them. Left out: not checked. Not needed with `seen` |
 
 - Without `openPage` the page stays as it is, so a part can be for somebody who doesn't see it yet.

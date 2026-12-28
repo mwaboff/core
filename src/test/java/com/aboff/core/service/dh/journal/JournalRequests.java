@@ -74,6 +74,13 @@ class JournalRequests {
                 get("/api/dh/campaigns/{campaignId}/journal/gm/pages/{pageId}", campaign.getId(), pageId))));
     }
 
+    /** The stamps of only some things on a page. */
+    Map<String, String> stampsOf(String pageId, String... ids) throws Exception {
+        Map<String, String> stamps = stampsOf(pageId);
+        stamps.keySet().retainAll(List.of(ids));
+        return stamps;
+    }
+
     private ResultActions changeAudience(String json) throws Exception {
         return asGameMaster(put("/api/dh/campaigns/{campaignId}/journal/gm/audience", campaign.getId()), json);
     }

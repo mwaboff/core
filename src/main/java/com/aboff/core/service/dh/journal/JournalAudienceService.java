@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toSet;
 
 /**
@@ -69,7 +68,8 @@ public class JournalAudienceService {
      * <p>
      * Whatever gives players something that is stored already has to go through here, with the stamps from
      * its request: only here is it made sure that nobody gets anything but what its author saw.
-     * {@link #undo} does that with the state of the whole page.
+     * {@link #undo} does that with the state of the whole page, and saving a page has the texts and who they are
+     * for in one request.
      * </p>
      *
      * @param item a page, or something on a page
@@ -78,8 +78,8 @@ public class JournalAudienceService {
      * @param readers the readers of the page as the author saw them, or null to leave that unchecked. Not needed
      *                with {@code seen}, which covers them
      * @param seen the stamps of the page and the things on it as the author saw them, by their IDs. The page may be
-     *             missing, unless it is what is given. Null to leave all that unchecked, for something the same
-     *             request has just written
+     *             missing if nobody newly gets it, and for a line. Null to leave all that unchecked; then the
+     *             answer has no stamps
      * @param gameMaster the viewer that {@link JournalAccess#gameMasterForChange} made
      * @param auth the current user
      * @return everything whose audience changed
@@ -97,26 +97,24 @@ public class JournalAudienceService {
             checkReaders(JournalRevision.ofReaders(page), readers);
         }
         if (seen == null) {
-            return store(before, after, Set.copyOf(List.of(item.id(), page.id())), gameMaster, auth);
+            return store(before, after, Set.of(), gameMaster, auth);
         }
         Set<String> asSeen = asIn(seen, page);
-        boolean isPageLeftOut = !item.equals(before.page()) && !seen.containsKey(page.id());
-        if (!asSeen.containsAll(toCompare(before, after, isPageLeftOut))) {
+        Set<String> newlyShown = after.shownMoreThanIn(before).stream().map(JournalItem::id).collect(toSet());
+        if (!newlyShown.isEmpty() && !asSeen.containsAll(toCompare(newlyShown, item, page, seen))) {
             throw changedSince();
         }
         return store(before, after, asSeen, gameMaster, auth);
     }
 
-    /**
-     * The IDs of whatever somebody newly gets, and that of the page: who has it decides who gets the things on it.
-     * None if nobody gets anything.
-     */
-    private static Set<String> toCompare(PageAudiences before, PageAudiences after, boolean isPageLeftOut) {
-        Set<String> ids = after.shownMoreThanIn(before).stream().map(JournalItem::id).collect(toCollection(HashSet::new));
-        if (isPageLeftOut) {
-            ids.remove(before.page().id());
-        } else if (!ids.isEmpty()) {
-            ids.add(before.page().id());
+    /** Whatever somebody newly gets, and the page: who has it decides who gets the things on it. */
+    private static Set<String> toCompare(Set<String> newlyShown, JournalItem item, VisiblePage page, Map<String, String> seen) {
+        Set<String> ids = new HashSet<>(newlyShown);
+        ids.add(page.id());
+        boolean isLine = page.lines().stream().anyMatch(line -> line.part().id().equals(item.id()));
+        boolean mayLackPage = isLine || !newlyShown.contains(page.id());
+        if (mayLackPage && !seen.containsKey(page.id())) {
+            ids.remove(page.id());
         }
         return ids;
     }

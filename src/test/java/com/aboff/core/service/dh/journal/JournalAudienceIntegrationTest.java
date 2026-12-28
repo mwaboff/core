@@ -322,6 +322,19 @@ class JournalAudienceIntegrationTest {
         assertThat(partsSeenBy(sam)).containsExactly(debt.getId());
     }
 
+    /** The same with a part for Sam on a page that is given. */
+    @Test
+    void whoIsAPlayerHasToBeAsSeenForWhatIsOnThePage() throws Exception {
+        succeed(requests.giveTo(JournalItemType.PAGE, harbor.getId(), GM));
+        succeed(requests.giveTo(JournalItemType.PART, plan.getId(), only(sam)));
+        succeed(requests.asGameMaster(post(CAMPAIGN + "/game-masters/{userId}", campaign.getId(), sam.getId())));
+        Map<String, String> seen = requests.stampsOf(harbor.getId());
+        succeed(requests.asGameMaster(delete(CAMPAIGN + "/game-masters/{userId}", campaign.getId(), sam.getId())));
+
+        assertChangedSince(requests.giveAsSeen(seen, JournalItemType.PAGE, harbor.getId(), ALL));
+        assertThat(partsSeenBy(sam)).isNull();
+    }
+
     @Test
     void whatIsNotGivenMayHaveChanged() throws Exception {
         Map<String, String> seen = requests.stampsOf(harbor.getId());
@@ -408,20 +421,25 @@ class JournalAudienceIntegrationTest {
         assertChangedSince(requests.giveAsSeen(Map.of(harbor.getId(), seen.get(harbor.getId())),
                 JournalItemType.PART, plan.getId(), only(kim)));
         seen.remove(harbor.getId());
-        succeed(requests.giveAsSeen(seen, JournalItemType.PART, plan.getId(), only(kim)));
-        assertThat(partsSeenBy(kim)).containsExactly(plan.getId());
+        succeed(requests.giveAsSeen(seen, JournalItemType.PART, plan.getId(), only(sam)));
+        assertThat(partsSeenBy(sam)).contains(plan.getId());
 
+        assertChangedSince(requests.giveAsSeen(requests.stampsOf(harbor.getId(), debt.getId()), JournalItemType.PART, debt.getId(), only(kim)));
         assertChangedSince(requests.giveAsSeen(seen, JournalItemType.PAGE, harbor.getId(), ALL));
+        assertThat(partsSeenBy(kim)).isNull();
     }
 
     /** What was there before has none, because it is only for undoing. */
     @Test
-    void aChangeHasStampsForWhatIsNow() throws Exception {
-        String change = succeed(requests.openWith(JournalItemType.PART, plan.getId(), only(kim)));
+    void aChangeHasStampsOfWhatItsAuthorSawAndOfNothingElse() throws Exception {
+        Map<String, String> seen = requests.stampsOf(harbor.getId(), harbor.getId(), plan.getId());
 
-        assertThat(JsonPath.<List<?>>read(change, "$.now")).as("the debt was narrowed, and nobody said they saw it").hasSize(3);
+        String change = succeed(requests.giveAsSeen(seen, JournalItemType.PART, plan.getId(), only(kim)));
+        assertThat(JsonPath.<List<?>>read(change, "$.now")).as("with the debt, which was narrowed").hasSize(3);
         assertThat(stampsIn(change)).containsOnlyKeys(harbor.getId(), plan.getId());
         assertThat(JsonPath.<List<?>>read(change, "$.before[?(@.stamp)]")).isEmpty();
+
+        assertThat(stampsIn(succeed(requests.giveTo(JournalItemType.PART, plan.getId(), GM)))).as("nothing was said").isEmpty();
     }
 
     private static void assertChangedSince(ResultActions answer) throws Exception {

@@ -96,7 +96,7 @@ public record GmJournalPageResponse(
      * @param link the page it leads to
      * @param audience who the pin is for among those who have the map
      * @param readers stands for who reads the pin, to be sent back with a change of the pin. Opaque
-     * @param stamp stands for the name, the link and the audience, as that of the page
+     * @param stamp stands for the whole pin and its audience, as that of the page
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Pin(String id, double x, double y, String label, JournalPinSign sign, JournalPageRefResponse link,

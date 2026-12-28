@@ -33,6 +33,7 @@ import java.util.Map;
 
 import static com.aboff.core.service.dh.journal.JournalRequests.stampsIn;
 import static com.aboff.core.service.dh.journal.JournalRequests.succeed;
+import static com.aboff.core.service.dh.journal.JournalRequests.withStampsIn;
 import static com.aboff.core.service.dh.journal.JournalRequests.withoutStamps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -439,15 +440,17 @@ class JournalPinIntegrationTest {
         assertThat(pinsSeenBy(sam)).hasSize(1);
     }
 
-    /** What it shows of a pin stays the same wherever the pin is. */
+    /** Where it is can be what it says. */
     @Test
-    void aPinThatWasMovedSinceIsGiven() throws Exception {
+    void aPinThatWasMovedSinceIsNotGiven() throws Exception {
         JournalPin pin = fixture.pin(map, JournalAudienceKind.GM, "The inn", null);
         Map<String, String> seen = requests.stampsOf(map.getId());
-        succeed(requests.asGameMaster(put(PIN, campaign.getId(), pin.getId()),
-                "{ \"x\": 0.1, \"y\": 0.2, \"label\": \"The inn\", \"sign\": \"FORT\" }"));
+        String moved = succeed(requests.asGameMaster(put(PIN, campaign.getId(), pin.getId()),
+                "{ \"x\": 0.1, \"y\": 0.2, \"label\": \"The inn\" }"));
 
-        succeed(requests.giveAsSeen(seen, JournalItemType.PIN, pin.getId(), "{ \"kind\": \"ALL\" }"));
+        requests.giveAsSeen(seen, JournalItemType.PIN, pin.getId(), "{ \"kind\": \"ALL\" }")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Edit Conflict"));
+        succeed(requests.giveAsSeen(withStampsIn(moved, seen), JournalItemType.PIN, pin.getId(), "{ \"kind\": \"ALL\" }"));
     }
 
     // ==================== helpers ====================

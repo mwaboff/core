@@ -147,13 +147,13 @@ final class JournalRevision {
     static Map<String, String> stampsOn(VisiblePage page) {
         Map<String, String> stamps = new HashMap<>();
         stamps.put(page.id(), stampOf(page));
-        page.texts().forEach(text -> stamps.put(text.id(), stampOf(text)));
-        page.pins().forEach(pin -> stamps.put(pin.id(), stampOf(pin)));
+        page.texts().forEach(text -> stamps.put(text.id(), stampOf(text, page)));
+        page.pins().forEach(pin -> stamps.put(pin.id(), stampOf(pin, page)));
         return stamps;
     }
 
     /**
-     * Stamps what players see of a page before anything on it, who it is for and who reads it now. What is on
+     * Stamps the title, the summary and the picture of a page, who it is for and who reads it now. What is on
      * the page has stamps of its own.
      *
      * @param page the page as a game master sees it
@@ -173,31 +173,31 @@ final class JournalRevision {
     }
 
     /**
-     * Stamps a part, or the text of a line, and who it is for.
+     * Stamps a part, or the text of a line, who it is for and who of them is a player now. Who has its page
+     * doesn't count: giving the page leaves the stamps of what is on it.
      *
      * @param text the part as a game master sees it
+     * @param page the page it is on
      * @return 22 letters, digits, "-" and "_"
      */
-    static String stampOf(VisiblePart text) {
+    static String stampOf(VisiblePart text, VisiblePage page) {
         JournalRevision revision = new JournalRevision();
         revision.add(text);
+        revision.add(text.audience().amongPlayers(page.playerIds()));
         return revision.finish();
     }
 
     /**
-     * Stamps what a pin says and who it is for, not where it is or what it looks like.
+     * Stamps a pin with its place, who it is for and who of them is a player now.
      *
      * @param pin the pin as a game master sees it
+     * @param map the map it is on
      * @return 22 letters, digits, "-" and "_"
      */
-    static String stampOf(VisiblePin pin) {
+    static String stampOf(VisiblePin pin, VisiblePage map) {
         JournalRevision revision = new JournalRevision();
-        switch (pin) {
-            case VisiblePin(var id, var _, var _, var label, var _, var linkPageId, var audience) -> {
-                revision.add(id, label, linkPageId);
-                revision.add(audience);
-            }
-        }
+        revision.add(pin);
+        revision.add(pin.audience().amongPlayers(map.playerIds()));
         return revision.finish();
     }
 

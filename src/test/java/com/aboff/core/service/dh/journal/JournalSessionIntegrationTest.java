@@ -598,13 +598,12 @@ class JournalSessionIntegrationTest {
         succeed(requests.giveAsSeen(withStampsIn(hidden, seen), JournalItemType.PART, id, "{ \"kind\": \"ALL\" }"));
     }
 
-    /** A line that waited is given on its own answer, whatever else was written in the meantime. */
+    /** A line that waited is given on its own answer, and opens the page as a new one does. */
     @Test
     void aLineIsGivenAsItsAuthorSawIt() throws Exception {
         start(6);
         String written = write("They arrive", "GM");
         String id = JsonPath.read(written, "$.line.id");
-        write("They leave", "ALL");
 
         Map<String, String> seen = Map.of(id, stampsIn(written).get(id));
         succeed(requests.giveAsSeen(seen, JournalItemType.PART, id, "{ \"kind\": \"ALL\" }"));
