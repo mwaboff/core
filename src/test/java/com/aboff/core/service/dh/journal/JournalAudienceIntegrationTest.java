@@ -366,6 +366,30 @@ class JournalAudienceIntegrationTest {
         assertThat(partsSeenBy(kim)).containsExactly(plan.getId());
     }
 
+    /** Hiding is never refused. Its answer must not pass for having seen the new text. */
+    @Test
+    void hidingDoesNotTellTheStampOfATextItsAuthorHasNotSeen() throws Exception {
+        succeed(requests.giveTo(JournalItemType.PART, plan.getId(), only(sam)));
+        Map<String, String> seen = requests.stampsOf(harbor.getId());
+        entityManager.find(JournalPart.class, plan.getId()).setBody("Silas is a spy");
+
+        String hidden = succeed(requests.giveAsSeen(seen, JournalItemType.PART, plan.getId(), GM));
+
+        assertChangedSince(requests.giveAsSeen(withStampsIn(hidden, seen), JournalItemType.PART, plan.getId(), ALL));
+    }
+
+    @Test
+    void undoingDoesNotTellItEither() throws Exception {
+        Map<String, String> seen = requests.stampsOf(harbor.getId());
+        String given = succeed(requests.giveAsSeen(seen, JournalItemType.PART, debt.getId(), only(sam, kim)));
+        entityManager.find(JournalPart.class, debt.getId()).setBody("Silas owes a life");
+
+        String undone = succeed(requests.asGameMaster(put(AUDIENCE + "/undo", campaign.getId()), given));
+
+        assertThat(partsSeenBy(kim)).isNull();
+        assertThat(stampsIn(undone)).containsOnlyKeys(harbor.getId());
+    }
+
     /** Repeated because its answer was lost. */
     @Test
     void theRepeatOfAChangeIsAcceptedWhateverItsAuthorSaw() throws Exception {
@@ -386,6 +410,8 @@ class JournalAudienceIntegrationTest {
         seen.remove(harbor.getId());
         succeed(requests.giveAsSeen(seen, JournalItemType.PART, plan.getId(), only(kim)));
         assertThat(partsSeenBy(kim)).containsExactly(plan.getId());
+
+        assertChangedSince(requests.giveAsSeen(seen, JournalItemType.PAGE, harbor.getId(), ALL));
     }
 
     /** What was there before has none, because it is only for undoing. */
@@ -393,7 +419,8 @@ class JournalAudienceIntegrationTest {
     void aChangeHasStampsForWhatIsNow() throws Exception {
         String change = succeed(requests.openWith(JournalItemType.PART, plan.getId(), only(kim)));
 
-        assertThat(stampsIn(change)).containsOnlyKeys(harbor.getId(), debt.getId(), plan.getId());
+        assertThat(JsonPath.<List<?>>read(change, "$.now")).as("the debt was narrowed, and nobody said they saw it").hasSize(3);
+        assertThat(stampsIn(change)).containsOnlyKeys(harbor.getId(), plan.getId());
         assertThat(JsonPath.<List<?>>read(change, "$.before[?(@.stamp)]")).isEmpty();
     }
 

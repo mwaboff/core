@@ -17,11 +17,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
+
+import static java.util.stream.Collectors.toCollection;
+import static java.util.stream.Collectors.toSet;
 
 /**
  * Changes who the pages of a campaign's journal, and the things on them, are for, and undoes such a
@@ -74,8 +77,9 @@ public class JournalAudienceService {
      * @param opensPage whether its page opens with it
      * @param readers the readers of the page as the author saw them, or null to leave that unchecked. Not needed
      *                with {@code seen}, which covers them
-     * @param seen the stamps of the page and the things on it as the author saw them, by their IDs. Null to leave
-     *             that unchecked, for something the same request has just written
+     * @param seen the stamps of the page and the things on it as the author saw them, by their IDs. The page may be
+     *             missing, unless it is what is given. Null to leave all that unchecked, for something the same
+     *             request has just written
      * @param gameMaster the viewer that {@link JournalAccess#gameMasterForChange} made
      * @param auth the current user
      * @return everything whose audience changed
@@ -92,21 +96,37 @@ public class JournalAudienceService {
         if (!after.equals(before)) {
             checkReaders(JournalRevision.ofReaders(page), readers);
         }
-        List<JournalItem> newlyShown = after.shownMoreThanIn(before);
-        if (seen != null && !newlyShown.isEmpty() && !isAsSeen(page, newlyShown, seen)) {
+        if (seen == null) {
+            return store(before, after, Set.copyOf(List.of(item.id(), page.id())), gameMaster, auth);
+        }
+        Set<String> asSeen = asIn(seen, page);
+        boolean isPageLeftOut = !item.equals(before.page()) && !seen.containsKey(page.id());
+        if (!asSeen.containsAll(toCompare(before, after, isPageLeftOut))) {
             throw changedSince();
         }
-        return store(before, after, gameMaster, auth);
+        return store(before, after, asSeen, gameMaster, auth);
     }
 
     /**
-     * Compares what somebody is about to get with what the author saw, and always the page: who has it decides
-     * who gets the things on it. Only the page may be missing in {@code seen}.
+     * The IDs of whatever somebody newly gets, and that of the page: who has it decides who gets the things on it.
+     * None if nobody gets anything.
      */
-    private boolean isAsSeen(VisiblePage page, List<JournalItem> newlyShown, Map<String, String> seen) {
-        Map<String, String> now = JournalRevision.stampsOn(page);
-        return Stream.concat(Stream.of(page.id()), newlyShown.stream().map(JournalItem::id))
-                .allMatch(id -> now.get(id).equals(seen.get(id)) || id.equals(page.id()) && !seen.containsKey(id));
+    private static Set<String> toCompare(PageAudiences before, PageAudiences after, boolean isPageLeftOut) {
+        Set<String> ids = after.shownMoreThanIn(before).stream().map(JournalItem::id).collect(toCollection(HashSet::new));
+        if (isPageLeftOut) {
+            ids.remove(before.page().id());
+        } else if (!ids.isEmpty()) {
+            ids.add(before.page().id());
+        }
+        return ids;
+    }
+
+    /** The IDs of the page and the things on it that have the same stamps as in a request. */
+    private static Set<String> asIn(Map<String, String> stamps, VisiblePage page) {
+        return JournalRevision.stampsOn(page).entrySet().stream()
+                .filter(stamp -> stamp.getValue().equals(stamps.get(stamp.getKey())))
+                .map(Map.Entry::getKey)
+                .collect(toSet());
     }
 
     /**
@@ -156,18 +176,20 @@ public class JournalAudienceService {
         if (!isAsExpected) {
             throw changedSince();
         }
-        return store(now, restored, gameMaster, auth);
+        Map<String, String> stamps = new HashMap<>();
+        change.now().forEach(item -> stamps.put(item.id(), item.stamp()));
+        return store(now, restored, asIn(stamps, page), gameMaster, auth);
     }
 
-    private JournalAudienceChangeDto store(PageAudiences before, PageAudiences after, JournalViewer gameMaster,
-                                           Authentication auth) {
+    private JournalAudienceChangeDto store(PageAudiences before, PageAudiences after, Set<String> asSeen,
+                                           JournalViewer gameMaster, Authentication auth) {
         after.audiences().forEach((item, audience) -> {
             if (!audience.equals(before.audienceOf(item))) {
                 store(item, audience);
             }
         });
         JournalAudienceChangeDto change = before.changeTo(
-                pageWith(Set.of(before.page()), gameMaster).orElseThrow());
+                pageWith(Set.of(before.page()), gameMaster).orElseThrow(), asSeen);
         if (!change.now().isEmpty()) {
             journalAudit.log(AuditAction.CAMPAIGN_JOURNAL_AUDIENCE_UPDATED, gameMaster.campaignId(),
                     "%d on journal_page_id: %s".formatted(change.now().size(), before.page().id()), auth);

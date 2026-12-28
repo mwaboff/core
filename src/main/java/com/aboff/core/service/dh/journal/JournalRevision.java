@@ -138,7 +138,8 @@ final class JournalRevision {
     /**
      * Stamps a page and everything on it. The stamps come back when something is given to players, and
      * {@link JournalAudienceService#give} compares them. Only answers for game masters have them, because
-     * a stamp says something about its text.
+     * a stamp says something about its text. It says what a thing is like, not how often it has changed: once it
+     * is as before, it has the stamp of before.
      *
      * @param page the page as a game master sees it
      * @return the stamps by the IDs of the page, its parts, lines and pins

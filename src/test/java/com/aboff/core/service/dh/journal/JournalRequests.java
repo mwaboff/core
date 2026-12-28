@@ -81,7 +81,7 @@ class JournalRequests {
     /** All stamps in an answer, by the IDs of what they belong to. */
     static Map<String, String> stampsIn(String answer) {
         List<Map<String, String>> stamped = JsonPath.read("[%s]".formatted(answer), "$..[?(@.stamp)]");
-        return stamped.stream().collect(toMap(thing -> thing.get("id"), thing -> thing.get("stamp")));
+        return stamped.stream().collect(toMap(thing -> thing.get("id"), thing -> thing.get("stamp"), (one, same) -> same));
     }
 
     /** Some stamps, with those in another answer in their place. */

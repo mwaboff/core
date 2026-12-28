@@ -30,7 +30,8 @@ public record JournalAudienceChangeDto(
      * @param type what it is
      * @param id its ID
      * @param audience who it is for
-     * @param stamp in {@code now}: the new one of the thing, as a page has it. Not needed for undoing
+     * @param stamp in {@code now}: the new one of the thing, as a page has it. Left out if the thing had
+     *              changed since the author saw it
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Item(

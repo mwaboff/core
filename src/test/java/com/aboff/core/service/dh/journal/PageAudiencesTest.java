@@ -154,6 +154,16 @@ class PageAudiencesTest {
     }
 
     @Test
+    void onlyWhatItsAuthorSawHasAStamp() {
+        VisiblePage stored = page("SK", "K", "S");
+
+        JournalAudienceChangeDto change = audiences("S", "K", "ALL").changeTo(stored, Set.of(PAGE.id(), OPENER.id()));
+
+        assertThat(change.now()).containsExactly(
+                dto(PAGE, "SK", JournalRevision.stampOf(stored)), dto(OTHER, "S"));
+    }
+
+    @Test
     void somethingNewWasHiddenBefore() {
         PageAudiences before = new PageAudiences(PAGE, Map.of(PAGE, audience("ALL"), OPENER, audience("ALL")));
 

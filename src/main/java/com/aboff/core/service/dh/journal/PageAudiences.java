@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -104,8 +105,21 @@ record PageAudiences(JournalItem page, Map<JournalItem, JournalAudience> audienc
      * @return the answer that also undoes the change
      */
     JournalAudienceChangeDto changeTo(VisiblePage stored) {
+        return changeTo(stored, JournalRevision.stampsOn(stored).keySet());
+    }
+
+    /**
+     * Says what a change did, for a request whose author gets no texts with the answer.
+     *
+     * @param stored the page after the change
+     * @param asSeen the IDs of what was as the author saw it right before the change. Only this gets a stamp, or
+     *               the next request would seem to have seen the rest too
+     * @return the change
+     */
+    JournalAudienceChangeDto changeTo(VisiblePage stored, Set<String> asSeen) {
         PageAudiences after = of(stored);
         Map<String, String> stamps = JournalRevision.stampsOn(stored);
+        stamps.keySet().retainAll(asSeen);
         List<JournalItem> changed = after.audiences.keySet().stream()
                 .filter(item -> !after.audienceOf(item).equals(audienceBefore(item)))
                 .toList();

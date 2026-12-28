@@ -179,7 +179,8 @@ stamps that belong to what the author sees as `seen`, by the IDs of the things:
 ```
 
 - Checked are the page and whatever a player would newly see by the change. If one of them has another stamp by now, or
-  none in `seen`, the change is refused with `Edit Conflict` and nothing is given. Only the page may be missing.
+  none in `seen`, the change is refused with `Edit Conflict` and nothing is given. Only the page may be missing, unless
+  it is what is given.
 - A change that gives nobody anything new isn't checked. Nothing else on the page matters, so `seen` can name everything
   the author sees.
 - The stamp of a page is about its title, summary, picture and audience, and about who of those are players now. That
@@ -672,7 +673,8 @@ What a change did, and all that is needed to undo it.
   if everything was as asked for already.
 - `state` stands for the whole page right after the change. It is only for sending back.
 - `readers`: the [Readers](#readers) of the page right after the change. Not needed for undoing.
-- `stamp`: the new [Stamp](#stamp) of each thing in `now`, for what is given next. Not needed for undoing.
+- `stamp`: the new [Stamp](#stamp) of each thing in `now`, for what is given next. Left out for what wasn't as in the
+  request's `seen` before the change: load the page to see it.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/gm/audience
 
