@@ -33,8 +33,12 @@ final class JournalExamples {
     }
 
     static VisiblePage session(String id, boolean isRunning, VisibleLine... lines) {
+        return session(id, isRunning, List.of(), lines);
+    }
+
+    static VisiblePage session(String id, boolean isRunning, List<VisiblePart> parts, VisibleLine... lines) {
         return new VisiblePage(id, JournalPageKind.SESSION, "Session", null, null, 6, null, isRunning, null, null, FOR_ALL,
-                NOW, null, List.of(), List.of(lines), List.of(), List.of(), Set.of(7L, 8L));
+                NOW, null, parts, List.of(lines), List.of(), List.of(), Set.of(7L, 8L));
     }
 
     static VisiblePage pageWith(JournalPictureResponse picture) {

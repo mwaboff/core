@@ -227,6 +227,40 @@ class JournalSessionIntegrationTest {
     }
 
     @Test
+    void aSessionWithLinesForEveryoneIsNewOnlyOnceItHasEnded() throws Exception {
+        String session = start(6);
+        write("The bell rings", "ALL");
+        assertThat(isNewTo(sam)).isFalse();
+        assertThat(isNewTo(kim)).isFalse();
+
+        open(kim, session);
+        write("It stops", "ALL");
+        assertThat(isNewTo(sam)).isFalse();
+        assertThat(isNewTo(kim)).isFalse();
+
+        requests.asGameMaster(delete(SESSIONS + "/running", campaign.getId())).andExpect(status().isNoContent());
+        assertThat(isNewTo(sam)).isTrue();
+        assertThat(isNewTo(kim)).isFalse();
+    }
+
+    @Test
+    void aLineForOnePlayerIsNewToThatPlayerWhileTheSessionRuns() throws Exception {
+        String session = start(6);
+        write("For everyone", "ALL");
+        String id = JsonPath.read(write("For Sam", "GM"), "$.line.id");
+        assertThat(isNewTo(sam)).isFalse();
+
+        succeed(requests.openWith(JournalItemType.PART, id,
+                "{ \"kind\": \"SOME\", \"userIds\": [%d] }".formatted(sam.getId())));
+        assertThat(isNewTo(sam)).isTrue();
+        assertThat(isNewTo(kim)).isFalse();
+
+        open(sam, session);
+        write("For everyone again", "ALL");
+        assertThat(isNewTo(sam)).isFalse();
+    }
+
+    @Test
     void theRepeatOfALineIsNotWrittenAgain() throws Exception {
         String session = start(6);
         String body = "{ \"text\": \"Boom\", \"audience\": { \"kind\": \"ALL\" }, \"key\": \"abc\" }";
@@ -685,6 +719,21 @@ class JournalSessionIntegrationTest {
         return JsonPath.<List<Map<String, Object>>>read(body, "$.lines").stream()
                 .map(line -> line.get("text") + (line.containsKey("live") ? " (live)" : ""))
                 .toList();
+    }
+
+    private void open(User player, String pageId) throws Exception {
+        requests.as(player, put(JOURNAL + "/pages/{pageId}/seen", campaign.getId(), pageId))
+                .andExpect(status().isNoContent());
+    }
+
+    /** Whether anything is new to the player, which the status, the news and the list have to say alike. */
+    private boolean isNewTo(User player) throws Exception {
+        boolean hasNews = JsonPath.read(
+                body(requests.as(player, get(JOURNAL + "/status", campaign.getId()))), "$.hasNews");
+        String start = body(requests.as(player, get(JOURNAL, campaign.getId())));
+        assertThat(JsonPath.<List<Object>>read(start, "$.news")).hasSize(hasNews ? 1 : 0);
+        assertThat(JsonPath.<List<Object>>read(start, "$.pages[?(@.isNew == true)]")).hasSize(hasNews ? 1 : 0);
+        return hasNews;
     }
 
     private List<String> linesOf(String pageId) throws Exception {

@@ -23,6 +23,7 @@ import static com.aboff.core.service.dh.journal.JournalExamples.page;
 import static com.aboff.core.service.dh.journal.JournalExamples.part;
 import static com.aboff.core.service.dh.journal.JournalExamples.session;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -75,6 +76,40 @@ class JournalNewsTest {
         assertThat(news(session("s", true, line("everyone", "text", FOR_ALL, YESTERDAY)))).isEmpty();
         assertThat(news(session("s", true,
                 line("sam", "text", FOR_SAM, YESTERDAY), line("everyone", "text", FOR_ALL, NOW)))).containsExactly("s/sam");
+    }
+
+    @Test
+    void theRunningSessionIsNotNewBecauseOfLinesForEveryone() {
+        VisiblePage tonight = session("s", true, line("a", "text", FOR_ALL, YESTERDAY), line("b", "text", FOR_ALL, NOW));
+
+        assertThat(news(tonight)).isEmpty();
+        opened("s", LAST_WEEK);
+        assertThat(news(tonight)).isEmpty();
+    }
+
+    @Test
+    void whatElseIsOnTheRunningSessionIsNew() {
+        VisibleLine forEveryone = line("everyone", "text", FOR_ALL, YESTERDAY);
+        VisiblePage withLine = session("line", true, forEveryone, line("sam", "text", FOR_SAM, NOW));
+        VisiblePage withPart = session("part", true, List.of(partForSam("sam", NOW)), forEveryone);
+        VisiblePage withPartForEveryone = session("recap", true, List.of(part("a", null, "", NOW)), forEveryone);
+
+        assertThat(items(withLine, withPart, withPartForEveryone))
+                .extracting(item -> item.page().id(), JournalNews.Item::part, JournalNews.Item::isForSome)
+                .containsExactlyInAnyOrder(tuple("line", null, true), tuple("part", null, true), tuple("recap", null, false));
+        opened("line", YESTERDAY);
+        assertThat(news(withLine)).containsExactly("line/sam");
+        opened("part", YESTERDAY);
+        assertThat(news(withPart)).containsExactly("part/sam");
+    }
+
+    @Test
+    void aSessionThatHasEndedIsNewUntilItIsOpened() {
+        VisiblePage lastNight = session("s", false, line("everyone", "text", FOR_ALL, NOW));
+
+        assertThat(news(lastNight)).containsExactly("s");
+        opened("s", YESTERDAY);
+        assertThat(news(lastNight)).isEmpty();
     }
 
     @Test
