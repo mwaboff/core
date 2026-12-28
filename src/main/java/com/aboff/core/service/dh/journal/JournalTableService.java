@@ -70,7 +70,8 @@ public class JournalTableService {
      * @param auth the current user
      * @return what is on the table, and who sees the page now that didn't see it before
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such page
-     * @throws EditConflictException if the page isn't for everyone and the request doesn't share it
+     * @throws EditConflictException if the page isn't for everyone and the request doesn't share it, or if what it
+     *                               gives to somebody isn't as the request says any more
      * @throws ReadersChangedException if this would share the page, and it has other readers than the request says
      * @throws IllegalStateException if the campaign has ended
      */
@@ -81,7 +82,7 @@ public class JournalTableService {
             throw new EditConflictException("Not everyone has this page");
         }
         JournalAudienceChangeDto change = audienceService.give(new JournalItem(JournalItemType.PAGE, page.id()),
-                JournalAudience.EVERYONE, false, request.readers(), viewer, auth);
+                JournalAudience.EVERYONE, false, request.readers(), request.seen(), viewer, auth);
 
         JournalState state = stateWriter.of(campaignId);
         if (state.getShownPage() == null || !state.getShownPage().getId().equals(page.id())) {

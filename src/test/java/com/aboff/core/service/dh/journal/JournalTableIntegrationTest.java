@@ -27,8 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
+import static com.aboff.core.service.dh.journal.JournalRequests.asJson;
 import static com.aboff.core.service.dh.journal.JournalRequests.succeed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -149,6 +151,23 @@ class JournalTableIntegrationTest {
         succeed(showFor(readers, silas));
         requests.as(kim, get(TABLE, campaign.getId())).andExpect(jsonPath("$.page.title").value("Silas"));
         showFor(readers, silas).andExpect(status().isOk());
+    }
+
+    @Test
+    void aPageThatIsNotAsSeenIsNeitherSharedNorShown() throws Exception {
+        JournalPage silas = fixture.page(campaign, JournalPageKind.PERSON, "Silas");
+        JournalPart plan = fixture.part(silas, JournalAudienceKind.GM, null, "Silas is a spy");
+        Map<String, String> seen = requests.stampsOf(silas.getId());
+        succeed(requests.giveTo(JournalItemType.PART, plan.getId(), "{ \"kind\": \"ALL\" }"));
+
+        showAsSeen(seen, silas).andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Edit Conflict"));
+        requests.as(kim, get(TABLE, campaign.getId())).andExpect(jsonPath("$.page").doesNotExist());
+        requests.as(kim, get(JOURNAL + "/pages/{pageId}", campaign.getId(), silas.getId()))
+                .andExpect(status().isNotFound());
+
+        succeed(showAsSeen(requests.stampsOf(silas.getId()), silas));
+        requests.as(kim, get(TABLE, campaign.getId())).andExpect(jsonPath("$.page.title").value("Silas"));
+        showAsSeen(seen, silas).andExpect(status().isOk());
     }
 
     @Test
@@ -397,6 +416,12 @@ class JournalTableIntegrationTest {
     private ResultActions showFor(String readers, JournalPage page) throws Exception {
         return requests.asGameMaster(put(GM_TABLE, campaign.getId()),
                 "{ \"pageId\": \"%s\", \"share\": true, \"readers\": \"%s\" }".formatted(page.getId(), readers));
+    }
+
+    /** Shares and shows a page as an author who saw these stamps. */
+    private ResultActions showAsSeen(Map<String, String> seen, JournalPage page) throws Exception {
+        return requests.asGameMaster(put(GM_TABLE, campaign.getId()),
+                "{ \"pageId\": \"%s\", \"share\": true, \"seen\": %s }".formatted(page.getId(), asJson(seen)));
     }
 
     private String startSession() throws Exception {

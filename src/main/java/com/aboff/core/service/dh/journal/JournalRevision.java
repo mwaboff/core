@@ -14,7 +14,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Makes one short value of everything a viewer may see. It changes when something of that changes, and
@@ -130,6 +132,72 @@ final class JournalRevision {
         }
         JournalRevision revision = new JournalRevision();
         revision.add(readers);
+        return revision.finish();
+    }
+
+    /**
+     * Stamps a page and everything on it. The stamps come back when something is given to players, and
+     * {@link JournalAudienceService#give} compares them. Only answers for game masters have them, because
+     * a stamp says something about its text. It says what a thing is like, not how often it has changed: once it
+     * is as before, it has the stamp of before.
+     *
+     * @param page the page as a game master sees it
+     * @return the stamps by the IDs of the page, its parts, lines and pins
+     */
+    static Map<String, String> stampsOn(VisiblePage page) {
+        Map<String, String> stamps = new HashMap<>();
+        stamps.put(page.id(), stampOf(page));
+        page.texts().forEach(text -> stamps.put(text.id(), stampOf(text, page)));
+        page.pins().forEach(pin -> stamps.put(pin.id(), stampOf(pin, page)));
+        return stamps;
+    }
+
+    /**
+     * Stamps the title, the summary and the picture of a page, who it is for and who reads it now. What is on
+     * the page has stamps of its own.
+     *
+     * @param page the page as a game master sees it
+     * @return 22 letters, digits, "-" and "_"
+     */
+    static String stampOf(VisiblePage page) {
+        JournalRevision revision = new JournalRevision();
+        switch (page) {
+            case VisiblePage(var id, var _, var title, var summary, var picture, var _, var _, var _, var _, var _,
+                             var audience, var _, var _, var _, var _, var _, var _, var _) -> {
+                revision.add(id, title, summary, picture == null ? null : picture.id());
+                revision.add(audience);
+                revision.add(page.readersOf(audience));
+            }
+        }
+        return revision.finish();
+    }
+
+    /**
+     * Stamps a part, or the text of a line, who it is for and who of them is a player now. Who has its page
+     * doesn't count: giving the page leaves the stamps of what is on it.
+     *
+     * @param text the part as a game master sees it
+     * @param page the page it is on
+     * @return 22 letters, digits, "-" and "_"
+     */
+    static String stampOf(VisiblePart text, VisiblePage page) {
+        JournalRevision revision = new JournalRevision();
+        revision.add(text);
+        revision.add(text.audience().amongPlayers(page.playerIds()));
+        return revision.finish();
+    }
+
+    /**
+     * Stamps a pin with its place, who it is for and who of them is a player now.
+     *
+     * @param pin the pin as a game master sees it
+     * @param map the map it is on
+     * @return 22 letters, digits, "-" and "_"
+     */
+    static String stampOf(VisiblePin pin, VisiblePage map) {
+        JournalRevision revision = new JournalRevision();
+        revision.add(pin);
+        revision.add(pin.audience().amongPlayers(map.playerIds()));
         return revision.finish();
     }
 

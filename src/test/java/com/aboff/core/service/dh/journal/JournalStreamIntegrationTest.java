@@ -258,7 +258,7 @@ class JournalStreamIntegrationTest {
         String pageId = shareNewPage();
         sessionService.startSession(campaignId, new JournalSessionRequest(1, null), asGameMaster);
         LiveListener player = listenFromNowOn(sam);
-        tableService.show(campaignId, new ShowJournalPageRequest(pageId, false, null), asGameMaster);
+        tableService.show(campaignId, new ShowJournalPageRequest(pageId, false, null, null), asGameMaster);
         assertThat(player.next().name()).isEqualTo("changed");
 
         sessionService.endSession(campaignId, asGameMaster);
@@ -283,6 +283,7 @@ class JournalStreamIntegrationTest {
         assertThat((String) JsonPath.read(typed.data(), "$.lineId")).isEqualTo(lineId);
         assertThat((String) JsonPath.read(typed.data(), "$.text")).isEqualTo("The river");
         assertThat((Boolean) JsonPath.read(typed.data(), "$.live")).isTrue();
+        assertThat(typed.data()).as("stamps are for game masters").doesNotContain("stamp");
 
         type(lineId, "The river runs", false);
         Event last = forSam.next();
@@ -337,7 +338,7 @@ class JournalStreamIntegrationTest {
 
         for (LiveListener listener : List.of(forKim, forSam)) {
             assertThat(listener.raw()).contains("words at last")
-                    .doesNotContain(MARKER, hiddenPage, hiddenPart, hiddenLine);
+                    .doesNotContain(MARKER, hiddenPage, hiddenPart, hiddenLine, "stamp");
         }
     }
 
@@ -698,7 +699,7 @@ class JournalStreamIntegrationTest {
     }
 
     private void give(JournalItemType type, String id, JournalAudienceDto audience) {
-        audienceService.change(campaignId, new UpdateJournalAudienceRequest(type, id, audience, false, null), asGameMaster);
+        audienceService.change(campaignId, new UpdateJournalAudienceRequest(type, id, audience, false, null, null), asGameMaster);
     }
 
     private String revisionOf(User user) throws Exception {

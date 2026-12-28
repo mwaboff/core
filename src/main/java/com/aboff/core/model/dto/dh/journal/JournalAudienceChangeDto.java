@@ -1,6 +1,7 @@
 package com.aboff.core.model.dto.dh.journal;
 
 import com.aboff.core.model.enums.JournalItemType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
@@ -29,10 +30,14 @@ public record JournalAudienceChangeDto(
      * @param type what it is
      * @param id its ID
      * @param audience who it is for
+     * @param stamp in {@code now}: the new one of the thing, as a page has it. Left out if the thing had
+     *              changed since the author saw it
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Item(
             @NotNull(message = "Type is required") JournalItemType type,
             @NotNull(message = "ID is required") String id,
-            @NotNull(message = "Audience is required") @Valid JournalAudienceDto audience) {
+            @NotNull(message = "Audience is required") @Valid JournalAudienceDto audience,
+            String stamp) {
     }
 }

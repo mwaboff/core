@@ -32,7 +32,9 @@ import java.util.Map;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
 import static com.aboff.core.service.dh.journal.JournalRequests.body;
+import static com.aboff.core.service.dh.journal.JournalRequests.stampsIn;
 import static com.aboff.core.service.dh.journal.JournalRequests.succeed;
+import static com.aboff.core.service.dh.journal.JournalRequests.withStampsIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -581,6 +583,35 @@ class JournalSessionIntegrationTest {
         typeFor(seen, id, "They lie", 4).andExpect(status().isConflict());
         assertThat(linesOf(session)).containsExactly("They");
         typeFor("GM", id, "They lie", 4).andExpect(status().isOk()).andExpect(jsonPath("$.step").value(4));
+    }
+
+    /** The first line opens the page, and with the answer the next one can be given on it. */
+    @Test
+    void aLineAnswersWithTheStampOfThePageItHasOpened() throws Exception {
+        String session = start(6);
+        String hidden = write("They lie", "GM");
+        String id = JsonPath.read(hidden, "$.line.id");
+
+        Map<String, String> seen = stampsIn(write("They arrive", "ALL"));
+
+        assertThat(seen).containsEntry(session, requests.stampsOf(session).get(session));
+        succeed(requests.giveAsSeen(withStampsIn(hidden, seen), JournalItemType.PART, id, "{ \"kind\": \"ALL\" }"));
+    }
+
+    /** A line that waited is given on its own answer, and opens the page as a new one does. */
+    @Test
+    void aLineIsGivenAsItsAuthorSawIt() throws Exception {
+        start(6);
+        String written = write("They arrive", "GM");
+        String id = JsonPath.read(written, "$.line.id");
+
+        Map<String, String> seen = Map.of(id, stampsIn(written).get(id));
+        succeed(requests.giveAsSeen(seen, JournalItemType.PART, id, "{ \"kind\": \"ALL\" }"));
+
+        succeed(requests.giveTo(JournalItemType.PART, id, "{ \"kind\": \"GM\" }"));
+        succeed(requests.asGameMaster(put(LINE, campaign.getId(), id), "{ \"text\": \"They lie\" }"));
+        requests.giveAsSeen(seen, JournalItemType.PART, id, "{ \"kind\": \"ALL\" }")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Edit Conflict"));
     }
 
     // ==================== helpers ====================

@@ -146,18 +146,31 @@ class PageAudiencesTest {
 
         JournalAudienceChangeDto change = audiences("S", "K", "ALL").changeTo(stored);
 
-        assertThat(change.now()).containsExactly(dto(PAGE, "SK"), dto(OTHER, "S"));
+        Map<String, String> stamps = JournalRevision.stampsOn(stored);
+        assertThat(change.now()).containsExactly(
+                dto(PAGE, "SK", stamps.get(PAGE.id())), dto(OTHER, "S", stamps.get(OTHER.id())));
         assertThat(change.before()).containsExactly(dto(PAGE, "S"), dto(OTHER, "ALL"));
         assertThat(change.state()).isEqualTo(JournalRevision.of(stored));
+    }
+
+    @Test
+    void onlyWhatItsAuthorSawHasAStamp() {
+        VisiblePage stored = page("SK", "K", "S");
+
+        JournalAudienceChangeDto change = audiences("S", "K", "ALL").changeTo(stored, Set.of(PAGE.id(), OPENER.id()));
+
+        assertThat(change.now()).containsExactly(
+                dto(PAGE, "SK", JournalRevision.stampOf(stored)), dto(OTHER, "S"));
     }
 
     @Test
     void somethingNewWasHiddenBefore() {
         PageAudiences before = new PageAudiences(PAGE, Map.of(PAGE, audience("ALL"), OPENER, audience("ALL")));
 
-        JournalAudienceChangeDto change = before.changeTo(page("ALL", "ALL", "ALL"));
+        VisiblePage stored = page("ALL", "ALL", "ALL");
+        JournalAudienceChangeDto change = before.changeTo(stored);
 
-        assertThat(change.now()).containsExactly(dto(OTHER, "ALL"));
+        assertThat(change.now()).containsExactly(dto(OTHER, "ALL", JournalRevision.stampsOn(stored).get(OTHER.id())));
         assertThat(change.before()).containsExactly(dto(OTHER, "GM"));
     }
 
@@ -187,7 +200,11 @@ class PageAudiencesTest {
     }
 
     private static JournalAudienceChangeDto.Item dto(JournalItem item, String audience) {
-        return new JournalAudienceChangeDto.Item(item.type(), item.id(), audience(audience).toDto());
+        return dto(item, audience, null);
+    }
+
+    private static JournalAudienceChangeDto.Item dto(JournalItem item, String audience, String stamp) {
+        return new JournalAudienceChangeDto.Item(item.type(), item.id(), audience(audience).toDto(), stamp);
     }
 
     private static JournalAudience audience(String written) {

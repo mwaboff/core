@@ -59,7 +59,8 @@ class JournalAudienceWriter {
     }
 
     /**
-     * Changes who a page is for. If that is what it is already, nothing happens. A page that isn't for
+     * Changes who a page is for, without a check: to give players something, call
+     * {@link JournalAudienceService#give}. If that is what it is already, nothing happens. A page that isn't for
      * everyone any more is taken off the table.
      *
      * @param page a stored page

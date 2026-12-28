@@ -159,7 +159,12 @@ public class JournalSessionService {
                 .build());
         JournalLimits.checkText(partRepository.countCharacters(campaignId), "text");
         JournalAudience audience = isForEveryone ? JournalAudience.EVERYONE : JournalAudience.GAME_MASTERS;
-        JournalAudienceChangeDto change = audienceService.give(itemOf(line), audience, true, null, viewer, auth);
+        // The author has just written the line, and it goes on the page of tonight, whichever state that is in.
+        VisiblePage tonight = pageOf(line, journalVisibility.of(viewer));
+        Map<String, String> seen = Map.of(
+                tonight.id(), JournalRevision.stampOf(tonight),
+                line.getId(), JournalRevision.stampOf(find(line, tonight).part(), tonight));
+        JournalAudienceChangeDto change = audienceService.give(itemOf(line), audience, true, null, seen, viewer, auth);
         if (request.isLive()) {
             state.setLiveLine(line);
             state.setLiveAt(LocalDateTime.now(clock));

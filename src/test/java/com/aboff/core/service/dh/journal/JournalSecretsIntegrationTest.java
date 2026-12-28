@@ -41,11 +41,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
 import static com.aboff.core.service.dh.journal.JournalFixture.signedInAs;
+import static com.aboff.core.service.dh.journal.JournalRequests.stampsIn;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -570,6 +572,32 @@ class JournalSecretsIntegrationTest {
                         .doesNotContain(secretsFor(visitor));
                 softly.assertThat(answer.status()).as(call.endpoint()).isLessThan(500);
             }
+        }
+        softly.assertAll();
+    }
+
+    /** A stamp says something about its text, so it is only for those who may read everything. */
+    @Test
+    void onlyGameMastersGetStamps() throws Exception {
+        List<String> stamps = new ArrayList<>(List.of("stamp"));
+        for (JournalPage page : List.of(harbor, silas, pageForSam, session, map)) {
+            Map<String, String> onPage = stampsIn(ask(
+                    new Call(HttpMethod.GET, JOURNAL + "/gm/pages/{pageId}", campaign.getId(), page.getId()),
+                    gameMaster, null).body());
+            assertThat(onPage).containsKey(page.getId());
+            stamps.addAll(onPage.values());
+        }
+
+        SoftAssertions softly = new SoftAssertions();
+        for (User visitor : visitors()) {
+            for (Call call : calls()) {
+                softly.assertThat(ask(call, visitor, null).toString())
+                        .as("%s for %s", call.endpoint(), visitor.getUsername()).doesNotContain(stamps);
+            }
+        }
+        for (Call call : readerCalls()) {
+            softly.assertThat(ask(call, gameMaster, sam).toString())
+                    .as("%s for a game master as Sam", call.endpoint()).doesNotContain(stamps);
         }
         softly.assertAll();
     }
