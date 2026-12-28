@@ -186,6 +186,84 @@ class JournalRevisionTest {
                 .isEqualTo(JournalRevision.ofReaders(map("m", "M")));
     }
 
+    // ==================== stamps ====================
+
+    @Test
+    void theStampOfAPageIsAboutWhatIsSeenOfItAndByWhom() {
+        assertThat(Stream.of(
+                page("p", "P", null, NOW),
+                page("q", "P", null, NOW),
+                page("p", "Q", null, NOW),
+                page("p", "P", "S", NOW),
+                JournalExamples.pageWith(new JournalPictureResponse("a", "Map", 800, 600)),
+                JournalExamples.pageWith(new JournalPictureResponse("b", "Map", 800, 600)),
+                pageFor(Set.of(7L, 8L), FOR_GM),
+                pageFor(Set.of(7L, 8L), FOR_SAM),
+                pageFor(Set.of(8L), FOR_SAM))
+                .map(JournalRevision::stampOf)).doesNotHaveDuplicates().allMatch(stamp -> stamp.matches("[\\w-]{22}"));
+    }
+
+    /** What is on it has stamps of its own, and nobody but game masters reads the title of a picture. */
+    @Test
+    void whatIsOnAPageDoesNotCountForItsStamp() {
+        assertThat(JournalRevision.stampOf(page("p", "P", null, NOW.plusDays(1), PART)))
+                .isEqualTo(JournalRevision.stampOf(page("p", "P", null, NOW)));
+        assertThat(JournalRevision.stampOf(session("s", true, line("a", "text", FOR_ALL, NOW))))
+                .isEqualTo(JournalRevision.stampOf(session("s", false)));
+        assertThat(JournalRevision.stampOf(map("m", "M", JournalExamples.pin("a", "Inn", FOR_ALL))))
+                .isEqualTo(JournalRevision.stampOf(map("m", "M")));
+        assertThat(JournalRevision.stampOf(JournalExamples.pageWith(new JournalPictureResponse("a", "Map", 800, 600))))
+                .isEqualTo(JournalRevision.stampOf(JournalExamples.pageWith(new JournalPictureResponse("a", "Lair", 800, 600))));
+    }
+
+    @Test
+    void theStampOfAPartIsAboutItsTextsAndWhoItIsFor() {
+        assertThat(Stream.of(
+                PART,
+                part("b", "Debt", "text", NOW),
+                part("a", "Deb", "ttext", NOW),
+                part("a", "Debt", "text!", NOW),
+                part("a", null, "text", NOW),
+                new VisiblePart("a", "Debt", "text", FOR_SAM, NOW),
+                new VisiblePart("a", "Debt", "text", FOR_GM, NOW))
+                .map(JournalRevision::stampOf)).doesNotHaveDuplicates();
+        assertThat(JournalRevision.stampOf(part("a", "Debt", "text", NOW.plusDays(1))))
+                .isEqualTo(JournalRevision.stampOf(PART));
+    }
+
+    @Test
+    void theStampOfAPinIsAboutItsNameItsLinkAndWhoItIsFor() {
+        VisiblePin pin = new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, "p", FOR_ALL);
+
+        assertThat(Stream.of(
+                pin,
+                new VisiblePin("b", 0.1, 0.2, "Inn", JournalPinSign.INN, "p", FOR_ALL),
+                new VisiblePin("a", 0.1, 0.2, "Lair", JournalPinSign.INN, "p", FOR_ALL),
+                new VisiblePin("a", 0.1, 0.2, null, JournalPinSign.INN, "p", FOR_ALL),
+                new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, "q", FOR_ALL),
+                new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, null, FOR_ALL),
+                new VisiblePin("a", 0.1, 0.2, "Inn", JournalPinSign.INN, "p", FOR_SAM))
+                .map(JournalRevision::stampOf)).doesNotHaveDuplicates();
+        assertThat(JournalRevision.stampOf(new VisiblePin("a", 0.8, 0.9, "Inn", JournalPinSign.BELL, "p", FOR_ALL)))
+                .isEqualTo(JournalRevision.stampOf(pin));
+    }
+
+    @Test
+    void everythingOnAPageHasAStamp() {
+        VisiblePin pin = JournalExamples.pin("a", "Inn", FOR_ALL);
+        VisiblePage harbor = map("m", "M", pin);
+        VisiblePage evening = session("s", true, line("l", "text", FOR_ALL, NOW));
+        VisiblePage inn = page("p", "P", null, NOW, PART);
+
+        assertThat(JournalRevision.stampsOn(harbor))
+                .isEqualTo(Map.of("m", JournalRevision.stampOf(harbor), "a", JournalRevision.stampOf(pin)));
+        assertThat(JournalRevision.stampsOn(evening)).containsOnlyKeys("s", "l");
+        assertThat(JournalRevision.stampsOn(inn))
+                .isEqualTo(Map.of("p", JournalRevision.stampOf(inn), "a", JournalRevision.stampOf(PART)));
+    }
+
+    // ==================== helpers ====================
+
     private static String readers(JournalAudience ofPage, VisiblePart... parts) {
         return readers(Set.of(7L, 8L), ofPage, parts);
     }

@@ -19,16 +19,21 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.json.JsonAssert;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
+import static com.aboff.core.service.dh.journal.JournalRequests.stampsIn;
 import static com.aboff.core.service.dh.journal.JournalRequests.succeed;
+import static com.aboff.core.service.dh.journal.JournalRequests.withoutStamps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -100,7 +105,7 @@ class JournalPinIntegrationTest {
         requests.asGameMaster(put(PIN, campaign.getId(), pinId),
                 "{ \"x\": 0.41, \"y\": 0.63, \"label\": \"The inn\", \"sign\": \"INN\", \"linkPageId\": \"%s\" }"
                         .formatted(inn.getId()))
-                .andExpect(content().json(expected, JsonCompareMode.STRICT));
+                .andExpect(answer -> assertThatPin(answer, expected));
         requests.asGameMaster(get(GM_PAGE, campaign.getId(), map.getId()))
                 .andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.pins", hasSize(1)))
@@ -124,12 +129,13 @@ class JournalPinIntegrationTest {
     @Test
     void aPutReplacesEverythingButWhoThePinIsFor() throws Exception {
         JournalPin pin = fixture.pinFor(map, "The inn", inn, sam);
+        String readers = readersOf(pin);
 
         requests.asGameMaster(put(PIN, campaign.getId(), pin.getId()), "{ \"x\": 0.1, \"y\": 0.2 }")
-                .andExpect(content().json("""
+                .andExpect(answer -> assertThatPin(answer, """
                 { "id": "%s", "x": 0.1, "y": 0.2, "sign": "STAR", "audience": { "kind": "SOME", "userIds": [%d] },
                   "readers": "%s" }
-                """.formatted(pin.getId(), sam.getId(), readersOf(pin)), JsonCompareMode.STRICT));
+                """.formatted(pin.getId(), sam.getId(), readers)));
 
         requests.as(sam, get(PAGE, campaign.getId(), map.getId())).andExpect(jsonPath("$.pins[0].x").value(0.1));
     }
@@ -414,7 +420,43 @@ class JournalPinIntegrationTest {
         }
     }
 
+    // ==================== the pin the author saw ====================
+
+    /** A new pin was given a secret name on another screen before it is shared from this one. */
+    @Test
+    void aPinWithAnotherNameThanItsAuthorSawIsNotGiven() throws Exception {
+        String pin = succeed(requests.asGameMaster(post(GM_PAGE + "/pins", campaign.getId(), map.getId()),
+                "{ \"x\": 0.5, \"y\": 0.5, \"label\": \"The inn\" }").andExpect(status().isCreated()));
+        String pinId = JsonPath.read(pin, "$.id");
+        String renamed = succeed(requests.asGameMaster(put(PIN, campaign.getId(), pinId),
+                "{ \"x\": 0.5, \"y\": 0.5, \"label\": \"The lair\" }"));
+
+        requests.giveAsSeen(stampsIn(pin), JournalItemType.PIN, pinId, "{ \"kind\": \"ALL\" }")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Edit Conflict"));
+        assertThat(pinsSeenBy(sam)).isEmpty();
+
+        succeed(requests.giveAsSeen(stampsIn(renamed), JournalItemType.PIN, pinId, "{ \"kind\": \"ALL\" }"));
+        assertThat(pinsSeenBy(sam)).hasSize(1);
+    }
+
+    /** What it shows of a pin stays the same wherever the pin is. */
+    @Test
+    void aPinThatWasMovedSinceIsGiven() throws Exception {
+        JournalPin pin = fixture.pin(map, JournalAudienceKind.GM, "The inn", null);
+        Map<String, String> seen = requests.stampsOf(map.getId());
+        succeed(requests.asGameMaster(put(PIN, campaign.getId(), pin.getId()),
+                "{ \"x\": 0.1, \"y\": 0.2, \"label\": \"The inn\", \"sign\": \"FORT\" }"));
+
+        succeed(requests.giveAsSeen(seen, JournalItemType.PIN, pin.getId(), "{ \"kind\": \"ALL\" }"));
+    }
+
     // ==================== helpers ====================
+
+    /** Compares everything but the stamp, which says nothing by itself. */
+    private static void assertThatPin(MvcResult answer, String expected) throws Exception {
+        JsonAssert.comparator(JsonCompareMode.STRICT)
+                .assertIsMatch(expected, withoutStamps(answer.getResponse().getContentAsString()));
+    }
 
     private ResultActions ping(JournalPage page, User person) throws Exception {
         return requests.as(person, post(PAGE + "/pings", campaign.getId(), page.getId())

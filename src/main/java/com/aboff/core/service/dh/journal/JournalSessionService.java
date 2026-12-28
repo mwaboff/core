@@ -159,7 +159,7 @@ public class JournalSessionService {
                 .build());
         JournalLimits.checkText(partRepository.countCharacters(campaignId), "text");
         JournalAudience audience = isForEveryone ? JournalAudience.EVERYONE : JournalAudience.GAME_MASTERS;
-        JournalAudienceChangeDto change = audienceService.give(itemOf(line), audience, true, null, viewer, auth);
+        JournalAudienceChangeDto change = audienceService.give(itemOf(line), audience, true, null, null, viewer, auth);
         if (request.isLive()) {
             state.setLiveLine(line);
             state.setLiveAt(LocalDateTime.now(clock));

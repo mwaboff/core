@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Changes who the pages of a campaign's journal, and the things on them, are for, and undoes such a
@@ -49,6 +50,7 @@ public class JournalAudienceService {
      * @return everything whose audience changed, for showing it and for undoing it
      * @throws EntityNotFoundException if the user doesn't run the campaign, or it has no such thing
      * @throws InvalidFieldException if the audience names somebody who isn't a player
+     * @throws EditConflictException if what it gives to somebody isn't as the request says any more
      * @throws ReadersChangedException if the page has other readers than the request says
      * @throws IllegalStateException if the campaign has ended
      */
@@ -56,24 +58,33 @@ public class JournalAudienceService {
         JournalViewer gameMaster = journalAccess.gameMasterForChange(campaignId, auth);
         JournalItem item = new JournalItem(request.type(), request.id());
         return give(item, audienceWriter.read(campaignId, request.audience(), "audience"), request.opensPage(),
-                request.readers(), gameMaster, auth);
+                request.readers(), request.seen(), gameMaster, auth);
     }
 
     /**
      * Changes who something is for, as a step of a larger change.
+     * <p>
+     * Whatever gives players something that is stored already has to go through here, with the stamps from
+     * its request: only here is it made sure that nobody gets anything but what its author saw.
+     * {@link #undo} does that with the state of the whole page.
+     * </p>
      *
      * @param item a page, or something on a page
      * @param audience who it is for from now on
      * @param opensPage whether its page opens with it
-     * @param readers the readers of the page as the author saw them, or null to leave that unchecked
+     * @param readers the readers of the page as the author saw them, or null to leave that unchecked. Not needed
+     *                with {@code seen}, which covers them
+     * @param seen the stamps of the page and the things on it as the author saw them, by their IDs. Null to leave
+     *             that unchecked, for something the same request has just written
      * @param gameMaster the viewer that {@link JournalAccess#gameMasterForChange} made
      * @param auth the current user
      * @return everything whose audience changed
      * @throws EntityNotFoundException if the campaign has no such thing
+     * @throws EditConflictException if somebody would get something that isn't as the author saw it
      * @throws ReadersChangedException if this would change something, and the page has other readers
      */
     JournalAudienceChangeDto give(JournalItem item, JournalAudience audience, boolean opensPage, String readers,
-                                  JournalViewer gameMaster, Authentication auth) {
+                                  Map<String, String> seen, JournalViewer gameMaster, Authentication auth) {
         VisiblePage page = pageWith(Set.of(item), gameMaster).orElseThrow(JournalAccess::notFound);
         PageAudiences before = PageAudiences.of(page);
         PageAudiences given = before.with(Map.of(item, audience));
@@ -81,11 +92,26 @@ public class JournalAudienceService {
         if (!after.equals(before)) {
             checkReaders(JournalRevision.ofReaders(page), readers);
         }
+        List<JournalItem> newlyShown = after.shownMoreThanIn(before);
+        if (seen != null && !newlyShown.isEmpty() && !isAsSeen(page, newlyShown, seen)) {
+            throw changedSince();
+        }
         return store(before, after, gameMaster, auth);
     }
 
     /**
-     * Makes sure that the author of a change saw who reads what they change.
+     * Compares what somebody is about to get with what the author saw, and always the page: who has it decides
+     * who gets the things on it. Only the page may be missing in {@code seen}.
+     */
+    private boolean isAsSeen(VisiblePage page, List<JournalItem> newlyShown, Map<String, String> seen) {
+        Map<String, String> now = JournalRevision.stampsOn(page);
+        return Stream.concat(Stream.of(page.id()), newlyShown.stream().map(JournalItem::id))
+                .allMatch(id -> now.get(id).equals(seen.get(id)) || id.equals(page.id()) && !seen.containsKey(id));
+    }
+
+    /**
+     * Makes sure that the author of a change saw who reads what they change. This is for saving a text: who
+     * would read it. For giving one, {@link #give} compares stamps: what would be read.
      *
      * @param now the readers before the change, from {@link JournalRevision}
      * @param seen the readers as the author saw them, or null to leave that unchecked

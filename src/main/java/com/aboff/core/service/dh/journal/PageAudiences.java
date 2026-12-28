@@ -81,7 +81,19 @@ record PageAudiences(JournalItem page, Map<JournalItem, JournalAudience> audienc
      * @return true if there is a player who sees something here that they don't see there
      */
     boolean showsMoreThan(PageAudiences other) {
-        return audiences.keySet().stream().anyMatch(item -> !readersOf(item).isWithin(other.readersOf(item)));
+        return !shownMoreThanIn(other).isEmpty();
+    }
+
+    /**
+     * Compares with the same page at another time.
+     *
+     * @param other the same things with other audiences
+     * @return whatever a player sees here that they don't see there
+     */
+    List<JournalItem> shownMoreThanIn(PageAudiences other) {
+        return audiences.keySet().stream()
+                .filter(item -> !readersOf(item).isWithin(other.readersOf(item)))
+                .toList();
     }
 
     /**
@@ -93,12 +105,13 @@ record PageAudiences(JournalItem page, Map<JournalItem, JournalAudience> audienc
      */
     JournalAudienceChangeDto changeTo(VisiblePage stored) {
         PageAudiences after = of(stored);
+        Map<String, String> stamps = JournalRevision.stampsOn(stored);
         List<JournalItem> changed = after.audiences.keySet().stream()
                 .filter(item -> !after.audienceOf(item).equals(audienceBefore(item)))
                 .toList();
         return new JournalAudienceChangeDto(
-                changed.stream().map(item -> toDto(item, after.audienceOf(item))).toList(),
-                changed.stream().map(item -> toDto(item, audienceBefore(item))).toList(),
+                changed.stream().map(item -> toDto(item, after.audienceOf(item), stamps.get(item.id()))).toList(),
+                changed.stream().map(item -> toDto(item, audienceBefore(item), null)).toList(),
                 JournalRevision.of(stored),
                 JournalRevision.ofReaders(stored));
     }
@@ -107,8 +120,8 @@ record PageAudiences(JournalItem page, Map<JournalItem, JournalAudience> audienc
         return audiences.getOrDefault(item, JournalAudience.GAME_MASTERS);
     }
 
-    private static JournalAudienceChangeDto.Item toDto(JournalItem item, JournalAudience audience) {
-        return new JournalAudienceChangeDto.Item(item.type(), item.id(), audience.toDto());
+    private static JournalAudienceChangeDto.Item toDto(JournalItem item, JournalAudience audience, String stamp) {
+        return new JournalAudienceChangeDto.Item(item.type(), item.id(), audience.toDto(), stamp);
     }
 
     /** Who really sees something: they need the page as well. */

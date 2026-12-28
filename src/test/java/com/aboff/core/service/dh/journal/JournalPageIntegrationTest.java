@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.json.JsonAssert;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -35,6 +36,8 @@ import java.util.List;
 import static com.aboff.core.model.enums.JournalAudienceKind.ALL;
 import static com.aboff.core.model.enums.JournalAudienceKind.GM;
 import static com.aboff.core.service.dh.journal.JournalRequests.body;
+import static com.aboff.core.service.dh.journal.JournalRequests.stampsIn;
+import static com.aboff.core.service.dh.journal.JournalRequests.withoutStamps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -138,9 +141,9 @@ class JournalPageIntegrationTest {
         JournalPart open = fixture.part(page, ALL, "Rooms", "See [nobody](page:zzzzzzzzzzzz)");
         JournalPart hidden = fixture.part(page, GM, null, "A cellar");
 
-        requests.asGameMaster(get(PAGE, campaign.getId(), page.getId()))
-                .andExpect(status().isOk())
-                .andExpect(content().json("""
+        String answer = body(requests.asGameMaster(get(PAGE, campaign.getId(), page.getId())).andExpect(status().isOk()));
+        assertThat(stampsIn(answer)).containsOnlyKeys(page.getId(), open.getId(), hidden.getId());
+        JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch("""
                         { "id": "%s", "version": 0, "kind": "PLACE", "title": "The inn", "audience": { "kind": "ALL" },
                           "readers": "%s",
                           "parts": [
@@ -148,7 +151,7 @@ class JournalPageIntegrationTest {
                               "audience": { "kind": "ALL" } },
                             { "id": "%s", "text": "A cellar", "audience": { "kind": "GM" } } ],
                           "lines": [], "pins": [], "pictures": [], "mentionedIn": [] }
-                        """.formatted(page.getId(), readersOf(page), open.getId(), hidden.getId()), JsonCompareMode.STRICT));
+                        """.formatted(page.getId(), readersOf(page), open.getId(), hidden.getId()), withoutStamps(answer));
     }
 
     // ==================== POST /gm/pages ====================

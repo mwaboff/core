@@ -81,7 +81,8 @@ At most one is.
 - `at`: when it was written (UTC).
 - `live`: `true` while a game master is writing it and everyone reads along, otherwise left out. At most one
   line is live, and only for 30 seconds after its last change. Its text can be empty.
-- For game masters `audience` and [`readers`](#readers) instead of `forYou`, and `step`, the number of its last change.
+- For game masters `audience`, [`readers`](#readers) and [`stamp`](#stamp) instead of `forYou`, and `step`, the number of
+  its last change.
 
 ### Pin
 
@@ -101,7 +102,8 @@ A pin on a `MAP` page.
   `SKULL`, `EYE`, `COIN`, `WAVE`, `FIRE` or `CHEST`.
 - `link`: the page it leads to. Left out if it leads nowhere, and if the reader may not see that page: the two can't be
   told apart. On the table only pages that are `ALL` are linked.
-- For game masters `audience` and [`readers`](#readers) instead of `forYou`, and `link` has only `id`, `kind` and `title`.
+- For game masters `audience`, [`readers`](#readers) and [`stamp`](#stamp) instead of `forYou`, and `link` has only `id`,
+  `kind` and `title`.
 
 ### Picture
 
@@ -161,6 +163,30 @@ isn't so any more, the change is refused with `Readers Changed` and nothing is s
 - What only game masters read has the value `GM`, whatever the parts of a hidden page are for. So it is known for
   something new before any answer. Otherwise it is opaque; the same readers always give the same value.
 - A request for what is stored already always succeeds, so it can be repeated.
+
+### Stamp
+
+```json
+"Hc8vN2wQe4RtY6uIoP1aSd"
+```
+
+Stands for what one thing says and who it is for. Only answers for game masters have it: a page, each part, line and
+pin, and everything in `now` of an [AudienceChange](#audiencechange). When something is given to players, send the
+stamps that belong to what the author sees as `seen`, by the IDs of the things:
+
+```json
+{ "k3x9m2qp7d4w": "Hc8vN2wQe4RtY6uIoP1aSd", "x4wk3x9m2qp7": "b7KpLm3XzQ9sDfGhJ2kWvA" }
+```
+
+- Checked are the page and whatever a player would newly see by the change. If one of them has another stamp by now, or
+  none in `seen`, the change is refused with `Edit Conflict` and nothing is given. Only the page may be missing.
+- A change that gives nobody anything new isn't checked. Nothing else on the page matters, so `seen` can name everything
+  the author sees.
+- The stamp of a page is about its title, summary, picture and audience, and about who of those are players now. That
+  of a part or line is about its texts and audience, that of a pin about its name, link and audience.
+- `readers` is for saving a text: who would read it. `seen` is for giving one: what would be read. With `seen`, `readers`
+  isn't needed.
+- It is opaque.
 
 ### Revision
 
@@ -438,8 +464,9 @@ One page with everything on it. Texts are as typed.
   "npc": { "sheetId": 44, "name": "Silas" },
   "audience": { "kind": "GM" },
   "readers": "GM",
+  "stamp": "Hc8vN2wQe4RtY6uIoP1aSd",
   "parts": [
-    { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "audience": { "kind": "ALL" } }
+    { "id": "x4wk3x9m2qp7", "heading": "A debt", "text": "He owes [Pell](page:q8d4wk3x9m2q) money.", "audience": { "kind": "ALL" }, "stamp": "b7KpLm3XzQ9sDfGhJ2kWvA" }
   ],
   "lines": [],
   "pins": [],
@@ -451,6 +478,7 @@ One page with everything on it. Texts are as typed.
 - `session` and `character` as for players.
 - `shown`: only on `SESSION` pages, the pages that were on the table while it ran, as `id`, `kind` and `title`.
 - `readers`: the [Readers](#readers) of the page and its parts.
+- `stamp`: the [Stamp](#stamp) of the page itself, and of each part.
 
 ### POST /api/dh/campaigns/{campaignId}/journal/gm/pages
 
@@ -628,8 +656,8 @@ What a change did, and all that is needed to undo it.
 ```json
 {
   "now": [
-    { "type": "PAGE", "id": "k3x9m2qp7d4w", "audience": { "kind": "ALL" } },
-    { "type": "PART", "id": "x4wk3x9m2qp7", "audience": { "kind": "SOME", "userIds": [7] } }
+    { "type": "PAGE", "id": "k3x9m2qp7d4w", "audience": { "kind": "ALL" }, "stamp": "Hc8vN2wQe4RtY6uIoP1aSd" },
+    { "type": "PART", "id": "x4wk3x9m2qp7", "audience": { "kind": "SOME", "userIds": [7] }, "stamp": "b7KpLm3XzQ9sDfGhJ2kWvA" }
   ],
   "before": [
     { "type": "PAGE", "id": "k3x9m2qp7d4w", "audience": { "kind": "SOME", "userIds": [7] } },
@@ -644,6 +672,7 @@ What a change did, and all that is needed to undo it.
   if everything was as asked for already.
 - `state` stands for the whole page right after the change. It is only for sending back.
 - `readers`: the [Readers](#readers) of the page right after the change. Not needed for undoing.
+- `stamp`: the new [Stamp](#stamp) of each thing in `now`, for what is given next. Not needed for undoing.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/gm/audience
 
@@ -652,7 +681,10 @@ Changes who a page, a part or a pin is for.
 **Request Body:**
 
 ```json
-{ "type": "PART", "id": "x4wk3x9m2qp7", "audience": { "kind": "ALL" }, "openPage": true }
+{
+  "type": "PART", "id": "x4wk3x9m2qp7", "audience": { "kind": "ALL" }, "openPage": true,
+  "seen": { "k3x9m2qp7d4w": "Hc8vN2wQe4RtY6uIoP1aSd", "x4wk3x9m2qp7": "b7KpLm3XzQ9sDfGhJ2kWvA" }
+}
 ```
 
 | Field | Type | Required | Description |
@@ -661,7 +693,8 @@ Changes who a page, a part or a pin is for.
 | `id` | String | Yes | The ID of the page, part or pin |
 | `audience` | Audience | Yes | Who it is for from now on. `400` on `audience.userIds` for somebody who isn't in the list of players |
 | `openPage` | Boolean | No | For a part or pin: whoever it is for gets the page too, if they don't have it. Default `false` |
-| `readers` | String | No | The `readers` of the page as the author sees them. Left out: not checked |
+| `seen` | Object | No | The [stamps](#stamp) of the page and the things on it as the author sees them, by their IDs. Left out: not checked |
+| `readers` | String | No | The `readers` of the page as the author sees them. Left out: not checked. Not needed with `seen` |
 
 - Without `openPage` the page stays as it is, so a part can be for somebody who doesn't see it yet.
 - With `openPage`, the players who get the page see this part or pin and nothing else on it: all others with
@@ -672,8 +705,9 @@ Changes who a page, a part or a pin is for.
 **Response:** `200 OK` with an AudienceChange.
 
 **Errors:** `400` for a value that isn't valid or an ended campaign, `404` if the campaign's journal has
-no such page, part or pin, `409` with `Readers Changed` if the page has other `readers` than the request says. A
-request for what is so already always succeeds; its answer has the `readers` of now.
+no such page, part or pin, `409` with `Edit Conflict` if a player would newly see something that isn't as in
+`seen`, and with `Readers Changed` if the page has other `readers` than the request says. A request for what is so already
+always succeeds; its answer has the `readers` of now.
 
 ### PUT /api/dh/campaigns/{campaignId}/journal/gm/audience/undo
 
@@ -733,7 +767,7 @@ Writes a line of the running session.
 
 ```json
 {
-  "line": { "id": "m2qp7d4wk3x9", "text": "The river runs backwards.", "at": "2026-12-20T20:14:00", "step": 0, "audience": { "kind": "ALL" }, "readers": "Zk3uT0vWm1sQxY7bR9dLfA" },
+  "line": { "id": "m2qp7d4wk3x9", "text": "The river runs backwards.", "at": "2026-12-20T20:14:00", "step": 0, "audience": { "kind": "ALL" }, "readers": "Zk3uT0vWm1sQxY7bR9dLfA", "stamp": "b7KpLm3XzQ9sDfGhJ2kWvA" },
   "change": { "now": [], "before": [], "state": "q0F3mM8cVd1yT6sLw2ZbKg" }
 }
 ```
@@ -779,14 +813,16 @@ For everybody but game masters these addresses are a `404`.
 Puts a page on the table in place of what was there.
 
 **Request Body:** `{ "pageId": "k3x9m2qp7d4w", "share": true }`. `share` (default `false`) makes a page that isn't `ALL`
-so in the same step; its parts keep their audience. With `share` also `readers`, the [Readers](#readers) of the page as the
-author sees them. Left out: not checked.
+so in the same step; its parts keep their audience. With `share` also `seen`, the [stamps](#stamp) of the page and the
+things on it as the author sees them, by their IDs, or `readers`, the [Readers](#readers) of the page. Left out: not
+checked.
 
 **Response:** `200 OK` with `{ "table": TableNote, "change": AudienceChange }`. Undoing the change takes the page back
 and so off the table.
 
-**Errors:** `409` if the page isn't `ALL` and `share` isn't `true`, and with `Readers Changed` if it isn't `ALL` and has
-other `readers` than the request says; then it is neither shared nor shown.
+**Errors:** `409` if the page isn't `ALL` and `share` isn't `true`, also if a player would newly see something
+that isn't as in `seen`, and with `Readers Changed` if it isn't `ALL` and has other `readers` than the request says. Then
+it is neither shared nor shown.
 
 ### DELETE /api/dh/campaigns/{campaignId}/journal/gm/table
 

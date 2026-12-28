@@ -32,6 +32,7 @@ import java.util.Map;
 
 import static com.aboff.core.service.dh.journal.JournalFixture.asLine;
 import static com.aboff.core.service.dh.journal.JournalRequests.body;
+import static com.aboff.core.service.dh.journal.JournalRequests.stampsIn;
 import static com.aboff.core.service.dh.journal.JournalRequests.succeed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -581,6 +582,23 @@ class JournalSessionIntegrationTest {
         typeFor(seen, id, "They lie", 4).andExpect(status().isConflict());
         assertThat(linesOf(session)).containsExactly("They");
         typeFor("GM", id, "They lie", 4).andExpect(status().isOk()).andExpect(jsonPath("$.step").value(4));
+    }
+
+    /** A line that waited is given on its own answer, whatever else was written in the meantime. */
+    @Test
+    void aLineIsGivenAsItsAuthorSawIt() throws Exception {
+        start(6);
+        String written = write("They arrive", "GM");
+        String id = JsonPath.read(written, "$.line.id");
+        write("They leave", "ALL");
+
+        Map<String, String> seen = Map.of(id, stampsIn(written).get(id));
+        succeed(requests.giveAsSeen(seen, JournalItemType.PART, id, "{ \"kind\": \"ALL\" }"));
+
+        succeed(requests.giveTo(JournalItemType.PART, id, "{ \"kind\": \"GM\" }"));
+        succeed(requests.asGameMaster(put(LINE, campaign.getId(), id), "{ \"text\": \"They lie\" }"));
+        requests.giveAsSeen(seen, JournalItemType.PART, id, "{ \"kind\": \"ALL\" }")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("Edit Conflict"));
     }
 
     // ==================== helpers ====================
